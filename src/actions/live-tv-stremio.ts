@@ -8,6 +8,7 @@ import { getCronSecret, getServiceRoleKey } from "@/lib/env";
 import { isMissingLiveTvRelation, liveTvMigrationMessage } from "@/lib/live-tv/admin-data";
 import { LIVE_TV_STREMIO_SQL } from "@/lib/constants";
 import { assessUrl } from "@/lib/live-tv/ssrf";
+import { browseTargets, releaseYearLabel, toBrowseHit, type BrowseCatalog } from "@/lib/live-tv/stremio-browse";
 import {
   addonResourceUrl,
   catalogRequestPath,
@@ -17,6 +18,7 @@ import {
   type AddonResource,
 } from "@/lib/live-tv/stremio-protocol";
 import {
+  catalogPageSize,
   classifyStremioStream,
   disconnectStremioAccount,
   fetchAddonJson,
@@ -308,6 +310,116 @@ export async function browseStremioCatalogAction(input: unknown): Promise<
   }
 }
 
+const browseFiltersSchema = z.object({
+  query: z.string().max(80).optional(),
+  type: z.enum(["movie", "series", ""]).optional(),
+  addonId: z.string().max(120).optional(),
+  catalogKey: z.string().max(130).optional(),
+  genre: z.string().max(80).optional(),
+  skip: z.number().int().min(0).max(5000).optional(),
+});
+
+function catalogsFrom(addons: PreparedAddon[]): BrowseCatalog[] {
+  return addons.flatMap((addon) =>
+    addon.catalogs.map((catalog) => ({
+      addonId: addon.id,
+      addonName: addon.name,
+      type: catalog.type,
+      id: catalog.id,
+      name: catalog.name,
+      genres: catalog.genres,
+      searchRequired: catalog.searchRequired,
+      searchSupported: catalog.searchSupported,
+      genreSupported: catalog.genreSupported,
+      skipSupported: catalog.skipSupported,
+    })),
+  );
+}
+
+async function mapPoolResults<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>) {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      const item = items[index];
+      if (item !== undefined) results[index] = await task(item);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+  return results;
+}
+
+export async function searchStremioTitlesAction(input: unknown): Promise<
+  | { ok: true; items: ReturnType<typeof toBrowseHit>[]; canLoadMore: boolean; nextSkip: number }
+  | { ok: false; message: string }
+> {
+  const gateResult = await gate();
+  if (!gateResult.ok) return gateResult;
+  const parsed = browseFiltersSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "That search isn't valid." };
+  const sealed = await readSealed(gateResult.supabase, gateResult.context.venue.id);
+  if (!sealed.ok) return sealed;
+  const filters = {
+    query: parsed.data.query?.trim() ?? "",
+    type: parsed.data.type ?? "",
+    addonId: parsed.data.addonId ?? "",
+    catalogKey: parsed.data.catalogKey ?? "",
+    genre: parsed.data.genre?.trim() ?? "",
+  };
+  const skip = parsed.data.skip ?? 0;
+  try {
+    const addons = await prepareAddons(gateResult.supabase, gateResult.context.venue.id, sealed.authKey);
+    const targets = browseTargets(catalogsFrom(addons), filters).slice(0, 12);
+    if (targets.length === 0) return { ok: true, items: [], canLoadMore: false, nextSkip: skip };
+    const deadline = Date.now() + 8000;
+    const pages = await mapPoolResults(targets, 4, async (catalog) => {
+      if (Date.now() > deadline) return { items: [], rawCount: 0, skipSupported: false, failed: false };
+      const addon = addons.find((item) => item.id === catalog.addonId);
+      if (!addon || !assessUrl(addon.transport).ok) return { items: [], rawCount: 0, skipSupported: false, failed: true };
+      const path = catalogRequestPath(catalog.type, catalog.id, readCatalogBehavior({
+        extraRequired: catalog.searchRequired ? ["search"] : [],
+        extraSupported: [
+          ...(catalog.searchSupported ? ["search"] : []),
+          ...(catalog.genreSupported ? ["genre"] : []),
+          ...(catalog.skipSupported ? ["skip"] : []),
+        ],
+      }), { search: filters.query, genre: filters.genre, skip });
+      if (!path) return { items: [], rawCount: 0, skipSupported: false, failed: false };
+      try {
+        const payload = await fetchAddonJson(addonResourceUrl(addon.transport, path));
+        const items = readCatalogItems(payload).map((item) =>
+          toBrowseHit(item, {
+            addonId: addon.id,
+            addonName: addon.name,
+            catalogId: catalog.id,
+            catalogName: catalog.name,
+          }),
+        );
+        return { items, rawCount: catalogPageSize(payload), skipSupported: catalog.skipSupported, failed: false };
+      } catch {
+        return { items: [], rawCount: 0, skipSupported: false, failed: true };
+      }
+    });
+    const seen = new Set<string>();
+    const items = pages.flatMap((page) => page?.items ?? []).filter((item) => {
+      const key = `${item.type}:${item.id}`;
+      if (!item.id || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (pages.length > 0 && pages.every((page) => page?.failed)) {
+      return { ok: false, message: "Those catalogs didn't respond." };
+    }
+    const rawCount = pages.reduce((max, page) => Math.max(max, page?.rawCount ?? 0), 0);
+    const canLoadMore = pages.some((page) => page?.skipSupported && page.rawCount > 0);
+    return { ok: true, items, canLoadMore, nextSkip: skip + rawCount };
+  } catch (error) {
+    return { ok: false, message: publicStremioError(error, sealed.authKey) };
+  }
+}
+
 export async function getStremioMetaAction(input: unknown) {
   const gateResult = await gate();
   if (!gateResult.ok) return gateResult;
@@ -335,6 +447,7 @@ export async function getStremioMetaAction(input: unknown) {
         type: parsed.data.videoType,
         name: typeof meta.name === "string" ? meta.name : "Title",
         description: typeof meta.description === "string" ? meta.description.slice(0, 600) : null,
+        year: releaseYearLabel(meta),
         posterUrl: typeof meta.poster === "string" && meta.poster.startsWith("https://") ? meta.poster : null,
         backgroundUrl: typeof meta.background === "string" && meta.background.startsWith("https://") ? meta.background : null,
         videos: videos.slice(0, 80).flatMap((video) => {
@@ -493,7 +606,7 @@ export async function playStremioStreamAction(input: unknown): Promise<Result> {
     );
     if (error) return { ok: false, message: migrationMessage(error.message) };
     revalidate();
-    return { ok: true, message: `Playing ${parsed.data.title}.` };
+    return { ok: true, message: `Playing ${parsed.data.title} on the wall.` };
   } catch (error) {
     return { ok: false, message: publicStremioError(error, sealed.authKey) };
   }

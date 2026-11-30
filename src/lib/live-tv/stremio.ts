@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { capStream, safeGet } from "@/lib/live-tv/ssrf";
 import { streamKind } from "@/lib/live-tv/selection";
 import { sanitizeErrorMessage } from "@/lib/live-tv/secrets";
+import { releaseYearLabel } from "@/lib/live-tv/stremio-browse";
 
 const API = "https://api.strem.io/api";
 
@@ -28,6 +29,7 @@ export type StremioCatalogItem = {
   name: string;
   posterUrl: string | null;
   description: string | null;
+  year: string | null;
 };
 
 export type StremioStreamChoice = {
@@ -249,12 +251,26 @@ export function summarizeAddons(payload: unknown): { summaries: StremioAddonSumm
   return { summaries, transports };
 }
 
+export function catalogPageSize(payload: unknown) {
+  const result = resultOf(payload);
+  return Array.isArray(result.metas) ? result.metas.length : 0;
+}
+
 export function readCatalogItems(payload: unknown): StremioCatalogItem[] {
   const result = resultOf(payload);
   const metas = Array.isArray(result.metas) ? result.metas : [];
-  return metas.slice(0, 60).flatMap((meta) => {
+  return metas.slice(0, 100).flatMap((meta) => {
     if (!meta || typeof meta !== "object") return [];
-    const row = meta as { id?: unknown; type?: unknown; name?: unknown; poster?: unknown; description?: unknown };
+    const row = meta as {
+      id?: unknown;
+      type?: unknown;
+      name?: unknown;
+      poster?: unknown;
+      description?: unknown;
+      year?: unknown;
+      releaseInfo?: unknown;
+      released?: unknown;
+    };
     const id = text(row.id, 180);
     const type = text(row.type, 40);
     const name = text(row.name, 180);
@@ -266,6 +282,7 @@ export function readCatalogItems(payload: unknown): StremioCatalogItem[] {
         name,
         posterUrl: httpsUrl(row.poster),
         description: text(row.description, 240) || null,
+        year: releaseYearLabel(row),
       },
     ];
   });
