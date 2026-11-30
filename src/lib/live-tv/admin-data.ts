@@ -92,6 +92,26 @@ export async function loadStremioStatus(client: Client, venueId: string) {
   return { connected: Boolean(hint), emailHint: hint, needsMigration: false };
 }
 
+function headerRecord(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {} as Record<string, string>;
+  const headers: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(value)) {
+    if (typeof raw === "string" && raw && key.length < 80 && raw.length < 500) headers[key] = raw;
+  }
+  return headers;
+}
+
+function subtitleCues(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as { lang?: unknown; label?: unknown };
+    const lang = typeof row.lang === "string" && row.lang ? row.lang : "en";
+    const label = typeof row.label === "string" && row.label ? row.label : lang;
+    return [{ lang, label, href: "" }];
+  });
+}
+
 function iso(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
 }
@@ -270,7 +290,7 @@ function mapChannel(row: Record<string, unknown>): LiveTvChannelRow {
 export async function loadProxyGrant(client: Client, venueId: string, channelId: string | null) {
   const { data, error } = await client
     .from("live_tv_settings" as never)
-    .select("proxy_enabled, proxy_hosts, selected_channel_id, playing, external_stream_url")
+    .select("proxy_enabled, proxy_hosts, selected_channel_id, playing, external_stream_url, external_headers")
     .eq("venue_id", venueId)
     .maybeSingle();
   if (error || !data) return null;
@@ -280,6 +300,7 @@ export async function loadProxyGrant(client: Client, venueId: string, channelId:
     selected_channel_id?: string | null;
     playing?: boolean;
     external_stream_url?: string | null;
+    external_headers?: Record<string, string> | null;
   };
   if (settings.proxy_enabled !== true || settings.playing !== true) return null;
   const id = channelId ?? settings.selected_channel_id ?? null;
@@ -289,6 +310,7 @@ export async function loadProxyGrant(client: Client, venueId: string, channelId:
         streamHost: new URL(settings.external_stream_url).hostname,
         allowlist: Array.isArray(settings.proxy_hosts) ? settings.proxy_hosts : [],
         blockedUrls: [] as string[],
+        requestHeaders: headerRecord(settings.external_headers),
       };
     } catch {
       return null;
@@ -320,6 +342,7 @@ export async function loadProxyGrant(client: Client, venueId: string, channelId:
     streamHost,
     allowlist: Array.isArray(settings.proxy_hosts) ? settings.proxy_hosts : [],
     blockedUrls: [playlist.source_url, playlist.epg_url].filter((value): value is string => Boolean(value)),
+    requestHeaders: {} as Record<string, string>,
   };
 }
 
@@ -332,11 +355,11 @@ export async function loadPublicPlayback(
   let settingsQuery = await client
     .from("live_tv_settings" as never)
     .select(
-      "playing, selected_channel_id, volume, muted, show_channel_bug, proxy_enabled, updated_at, external_title, external_stream_url",
+      "playing, selected_channel_id, volume, muted, show_channel_bug, proxy_enabled, updated_at, external_title, external_stream_url, external_kind, external_youtube_id, external_subtitles, external_headers",
     )
     .eq("venue_id", venueId)
     .maybeSingle();
-  if (settingsQuery.error && /external_title|external_stream_url/i.test(settingsQuery.error.message)) {
+  if (settingsQuery.error && /external_/i.test(settingsQuery.error.message)) {
     settingsQuery = await client
       .from("live_tv_settings" as never)
       .select("playing, selected_channel_id, volume, muted, show_channel_bug, proxy_enabled, updated_at")
@@ -355,6 +378,10 @@ export async function loadPublicPlayback(
     updated_at?: string;
     external_title?: string | null;
     external_stream_url?: string | null;
+    external_kind?: string | null;
+    external_youtube_id?: string | null;
+    external_subtitles?: unknown;
+    external_headers?: unknown;
   } | null;
   const playing = settings?.playing === true;
   const channelId = pinnedChannelId ?? (playing ? (settings?.selected_channel_id ?? null) : null);
@@ -372,14 +399,22 @@ export async function loadPublicPlayback(
       groupTitle: string | null;
       logoUrl: string | null;
       streamUrl: string;
-      kind: "hls" | "file";
+      kind: "hls" | "file" | "youtube";
+      youtubeId: string | null;
+      subtitles: { lang: string; label: string; href: string }[];
+      mustProxy: boolean;
       nowTitle: string | null;
       nextTitle: string | null;
     },
   };
   if (!playing) return { ok: true as const, state: base };
-  if (!channelId && settings?.external_stream_url) {
-    const kind: "hls" | "file" = /\.m3u8?($|\?)/i.test(settings.external_stream_url) ? "hls" : "file";
+  if (!channelId && (settings?.external_stream_url || settings?.external_youtube_id)) {
+    const kind: "hls" | "file" | "youtube" =
+      settings.external_kind === "youtube" || settings.external_youtube_id
+        ? "youtube"
+        : /\.m3u8?($|\?)/i.test(settings.external_stream_url ?? "")
+          ? "hls"
+          : "file";
     return {
       ok: true as const,
       state: {
@@ -390,8 +425,11 @@ export async function loadPublicPlayback(
           name: settings.external_title || "Stremio",
           groupTitle: null,
           logoUrl: null,
-          streamUrl: settings.external_stream_url,
+          streamUrl: kind === "youtube" ? "" : (settings.external_stream_url ?? ""),
           kind,
+          youtubeId: settings.external_youtube_id ?? null,
+          subtitles: subtitleCues(settings.external_subtitles),
+          mustProxy: Object.keys(headerRecord(settings.external_headers)).length > 0,
           nowTitle: null,
           nextTitle: null,
         },
@@ -453,6 +491,9 @@ export async function loadPublicPlayback(
         logoUrl: logo,
         streamUrl: channel.stream_url,
         kind,
+        youtubeId: null,
+        subtitles: [],
+        mustProxy: false,
         nowTitle,
         nextTitle,
       },

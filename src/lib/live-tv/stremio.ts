@@ -34,7 +34,7 @@ export type StremioStreamChoice = {
   fingerprint: string;
   playable: boolean;
   label: string;
-  kind: "hls" | "file" | null;
+  kind: "hls" | "file" | "youtube" | null;
   reason: string | null;
 };
 
@@ -132,24 +132,35 @@ function httpsUrl(value: unknown): string | null {
  * Keep direct HTTPS HLS/MP4 (and other direct HTTPS URLs).
  * Torrent, external, header-protected, DRM, and not-web-ready streams stay off the OBS page.
  */
-export function classifyStremioStream(stream: RawStream): StremioStreamChoice {
+export function classifyStremioStream(
+  stream: RawStream,
+  options: { allowProxyHeaders?: boolean } = {},
+): StremioStreamChoice {
   const label = text(stream.name) || text(stream.title) || "Stream";
   const infoHash = text(stream.infoHash, 80);
   if (infoHash) {
-    return skipped(label, "Torrent streams need Stremio's local server and aren't supported on the cloud OBS page.");
+    return skipped(label, "Needs Stremio local server. Torrent streams cannot play on the cloud OBS page.");
   }
   if (text(stream.externalUrl, 2000)) {
-    return skipped(label, "This opens outside the player. The OBS page can't follow an external link.");
-  }
-  const headers = stream.behaviorHints?.proxyHeaders?.request;
-  if (headers && Object.keys(headers).some((key) => text(headers[key], 20))) {
-    return skipped(label, "This stream needs custom headers, which the OBS browser page cannot send.");
+    return skipped(label, "Needs Stremio local server. This opens outside the player.");
   }
   if (stream.behaviorHints?.notWebReady === true) {
-    return skipped(label, "Stremio marked this stream not web-ready. It needs Stremio's local server.");
+    return skipped(label, "Needs Stremio local server. Stremio marked this stream not web-ready.");
   }
-  if (text(stream.ytId, 40)) {
-    return skipped(label, "YouTube links aren't a direct video URL on this page.");
+  const youtubeId = text(stream.ytId, 20);
+  if (/^[A-Za-z0-9_-]{11}$/.test(youtubeId)) {
+    return {
+      fingerprint: streamFingerprint(`youtube:${youtubeId}`),
+      playable: true,
+      label,
+      kind: "youtube",
+      reason: null,
+    };
+  }
+  const headers = stream.behaviorHints?.proxyHeaders?.request;
+  const needsHeaders = Boolean(headers && Object.keys(headers).some((key) => text(headers[key], 200)));
+  if (needsHeaders && !options.allowProxyHeaders) {
+    return skipped(label, "Needs Stremio local server unless the optional proxy is on. This stream requires custom headers.");
   }
   const url = httpsUrl(stream.url);
   if (!url) {
@@ -160,7 +171,7 @@ export function classifyStremioStream(stream: RawStream): StremioStreamChoice {
     playable: true,
     label,
     kind: streamKind(url),
-    reason: null,
+    reason: needsHeaders ? "Playing through the venue proxy so the required headers stay on the server." : null,
   };
 }
 
@@ -168,9 +179,12 @@ function skipped(label: string, reason: string): StremioStreamChoice {
   return { fingerprint: "", playable: false, label, kind: null, reason };
 }
 
-export function classifyStremioStreams(streams: unknown): StremioStreamChoice[] {
+export function classifyStremioStreams(
+  streams: unknown,
+  options: { allowProxyHeaders?: boolean } = {},
+): StremioStreamChoice[] {
   if (!Array.isArray(streams)) return [];
-  return streams.map((stream) => classifyStremioStream((stream ?? {}) as RawStream));
+  return streams.map((stream) => classifyStremioStream((stream ?? {}) as RawStream, options));
 }
 
 function resultOf(payload: unknown): Record<string, unknown> {

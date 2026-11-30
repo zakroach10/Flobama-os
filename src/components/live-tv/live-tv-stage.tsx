@@ -165,7 +165,7 @@ export function LiveTvStage({
 
     video.muted = forceMute || state.muted;
     video.volume = state.volume;
-    void start(false).catch(() => schedule("Reconnecting…"));
+    void start(Boolean(state.channel?.mustProxy)).catch(() => schedule("Reconnecting…"));
 
     const onPlaying = () => {
       attempt = 0;
@@ -220,15 +220,30 @@ export function LiveTvStage({
         className="relative origin-center shrink-0 overflow-hidden"
         style={{ width: LIVE_TV_WIDTH, height: LIVE_TV_HEIGHT, transform: `scale(${scale})` }}
       >
-        <video
-          ref={videoRef}
-          className="pointer-events-none h-full w-full bg-black object-contain"
-          autoPlay
-          playsInline
-          controls={false}
-          disablePictureInPicture
-          controlsList="nodownload noplaybackrate nofullscreen noremoteplayback"
-        />
+        {state.channel?.kind === "youtube" && state.channel.youtubeId ? (
+          <iframe
+            title={state.channel.name}
+            src={`https://www.youtube.com/embed/${state.channel.youtubeId}?autoplay=1&rel=0`}
+            className="pointer-events-none h-full w-full border-0"
+            allow="autoplay; fullscreen"
+          />
+        ) : (
+          <video
+            ref={videoRef}
+            className="pointer-events-none h-full w-full bg-black object-contain"
+            autoPlay
+            playsInline
+            muted={forceMute || state.muted}
+            controls={false}
+            disablePictureInPicture
+            controlsList="nodownload noplaybackrate nofullscreen noremoteplayback"
+            src={state.channel?.kind === "file" ? state.channel.streamUrl : undefined}
+          >
+            {state.channel?.subtitles.map((cue) => (
+              <track key={cue.href || cue.lang} kind="subtitles" src={cue.href} srcLang={cue.lang} label={cue.label} />
+            ))}
+          </video>
+        )}
         {overlay ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-[#07090d] px-16 text-center text-white">
             <FlobamaLogo className="w-[420px]" priority />

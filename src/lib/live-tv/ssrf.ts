@@ -98,6 +98,7 @@ function requestOnce(
   url: URL,
   pinned: { address: string; family: 4 | 6 },
   timeoutMs: number,
+  headers: Record<string, string>,
 ): Promise<http.IncomingMessage> {
   return new Promise((resolve, reject) => {
     const send = url.protocol === "https:" ? https.request : http.request;
@@ -108,6 +109,7 @@ function requestOnce(
         headers: {
           "user-agent": "FloBamaLiveTV/1.0",
           accept: "*/*",
+          ...headers,
         },
         lookup: (_hostname, options, callback) => {
           const cb = typeof options === "function" ? options : callback;
@@ -135,14 +137,14 @@ function requestOnce(
 
 export async function safeGet(
   rawUrl: string,
-  options: { timeoutMs: number },
+  options: { timeoutMs: number; headers?: Record<string, string> },
 ): Promise<{ stream: Readable; finalUrl: string; status: number; contentType: string }> {
   let current = rawUrl;
   for (let hop = 0; hop <= 3; hop += 1) {
     const assessed = assessUrl(current);
     if (!assessed.ok) throw new SafeFetchError(assessed.reason, "blocked");
     const pinned = await pinAddress(assessed.url.hostname);
-    const response = await requestOnce(assessed.url, pinned, options.timeoutMs);
+    const response = await requestOnce(assessed.url, pinned, options.timeoutMs, options.headers ?? {});
     const status = response.statusCode ?? 0;
     if (status >= 300 && status < 400) {
       const location = response.headers.location;

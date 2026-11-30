@@ -12,7 +12,10 @@ export type PublicLiveTvChannel = {
   groupTitle: string | null;
   logoUrl: string | null;
   streamUrl: string;
-  kind: "hls" | "file";
+  kind: "hls" | "file" | "youtube";
+  youtubeId: string | null;
+  subtitles: { lang: string; label: string; href: string }[];
+  mustProxy: boolean;
   nowTitle: string | null;
   nextTitle: string | null;
 };
@@ -128,6 +131,9 @@ export function toPublicLiveTvState(input: {
           logoUrl: httpsLogo(channel.logoUrl),
           streamUrl: channel.streamUrl,
           kind: streamKind(channel.streamUrl),
+          youtubeId: null,
+          subtitles: [],
+          mustProxy: false,
           nowTitle: channel.nowTitle,
           nextTitle: channel.nextTitle,
         }
@@ -139,4 +145,18 @@ export function toPublicLiveTvState(input: {
     }
   }
   return state;
+}
+
+export function attachSubtitleHrefs(state: PublicLiveTvState, token: string): PublicLiveTvState {
+  if (!state.channel?.subtitles.length) return state;
+  return {
+    ...state,
+    channel: {
+      ...state.channel,
+      subtitles: state.channel.subtitles.map((cue, index) => ({
+        ...cue,
+        href: `/api/public/v1/live-tv/${encodeURIComponent(token)}/subs/${index}`,
+      })),
+    },
+  };
 }

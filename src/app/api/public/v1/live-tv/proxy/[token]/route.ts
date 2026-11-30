@@ -60,7 +60,10 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
   }
 
   try {
-    const upstream = await safeGet(target, { timeoutMs: 8000 });
+    const upstream = await safeGet(target, {
+      timeoutMs: 8000,
+      headers: grant.requestHeaders,
+    });
     const head = await new Promise<Buffer>((resolve, reject) => {
       const timer = setTimeout(() => {
         upstream.stream.destroy();

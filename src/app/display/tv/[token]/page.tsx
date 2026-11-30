@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { LiveTvStage } from "@/components/live-tv/live-tv-stage";
 import { loadPublicPlayback } from "@/lib/live-tv/admin-data";
-import type { PublicLiveTvState } from "@/lib/live-tv/selection";
+import { attachSubtitleHrefs, type PublicLiveTvState } from "@/lib/live-tv/selection";
 import {
   liveTvBackground,
   liveTvChannelParam,
@@ -13,7 +13,7 @@ import { createServiceRoleClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-const DEMO_STREAM = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
+const DEMO_STREAM = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
 
 function demoState(): PublicLiveTvState {
   return {
@@ -29,8 +29,11 @@ function demoState(): PublicLiveTvState {
       groupTitle: "Demo",
       logoUrl: null,
       streamUrl: DEMO_STREAM,
-      kind: "hls",
-      nowTitle: "Big Buck Bunny",
+      kind: "file",
+      youtubeId: null,
+      subtitles: [],
+      mustProxy: false,
+      nowTitle: "Flower",
       nextTitle: "Still frame",
     },
   };
@@ -88,7 +91,7 @@ export default async function LiveTvDisplayPage({
   }
   return (
     <LiveTvStage
-      initial={frame.state}
+      initial={attachSubtitleHrefs(frame.state, token)}
       pollPath={pollPath}
       background={background}
       forceMute={forceMute}

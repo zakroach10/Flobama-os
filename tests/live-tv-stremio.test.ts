@@ -59,7 +59,7 @@ describe("Stremio stream filtering", () => {
       reason: expect.stringContaining("local server"),
     });
     expect(classifyStremioStream({ url: "https://cdn.example/a.mp4", infoHash: "abc" }).playable).toBe(false);
-    expect(classifyStremioStream({ externalUrl: "https://watch.example/title" }).reason).toMatch(/external/i);
+    expect(classifyStremioStream({ externalUrl: "https://watch.example/title" }).reason).toMatch(/outside the player/i);
     expect(
       classifyStremioStream({
         url: "https://cdn.example/a.mp4",
@@ -70,7 +70,7 @@ describe("Stremio stream filtering", () => {
       classifyStremioStream({ url: "https://cdn.example/a.m3u8", behaviorHints: { notWebReady: true } }).reason,
     ).toMatch(/not web-ready/i);
     expect(classifyStremioStream({ url: "http://cdn.example/a.mp4" }).playable).toBe(false);
-    expect(classifyStremioStream({ ytId: "dQw4w9WgXcQ" }).playable).toBe(false);
+    expect(classifyStremioStream({ ytId: "dQw4w9WgXcQ" })).toMatchObject({ playable: true, kind: "youtube" });
     const playable = classifyStremioStream({ url: "https://cdn.example/a.mp4", name: "Direct" });
     expect(playable.fingerprint).toHaveLength(16);
     expect(playable.reason).toBeNull();

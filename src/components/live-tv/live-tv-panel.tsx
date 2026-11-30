@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -95,7 +95,12 @@ function LiveTvControls({
     setGroups(snapshot.groups);
   }
 
+  const skipFirstSearch = useRef(true);
   useEffect(() => {
+    if (skipFirstSearch.current && page === 0 && !search && group === null && !favoritesOnly) {
+      skipFirstSearch.current = false;
+      return;
+    }
     let cancelled = false;
     const handle = window.setTimeout(() => {
       void searchLiveTvChannelsAction({
