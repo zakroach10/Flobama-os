@@ -21,6 +21,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, string[]> = {
     "Manage vertical ads",
     "Start and end Shoals trivia; upload question spreadsheets",
     "Run Live Audience Interactor tools on the wall",
+    "Switch Live TV channels for the OBS browser source",
     "Configure FloBama Ticketing, table maps, comps, blocks, and refunds",
     "Manage the customer app menu, merch, recordings, and orders",
     "View the calendar and settings",
@@ -36,6 +37,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, string[]> = {
     "Publish Performance Library shows to Server Station and rename station labels",
     "Start and end Shoals trivia; upload question spreadsheets",
     "Run Live Audience Interactor tools on the wall",
+    "Switch Live TV channels for the OBS browser source",
     "Configure FloBama Ticketing, table maps, comps, blocks, and refunds",
     "Manage the customer app menu, merch, recordings, and orders",
     "View the staff directory",
@@ -45,6 +47,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, string[]> = {
     "Run Live Audience Interactor tools on the LED wall",
     "Start audience sessions, polls, Q&A, hot takes, messages, and cards",
     "Run Guess the Player and Guess the Lyric on the LED wall",
+    "Switch Live TV channels for the OBS browser source",
     "Save and reuse presets for each game mode before a show",
     "Activate the Audience Interactor LED scene",
     "Audience console only — no sidebar, dashboard, or settings",
@@ -207,6 +210,15 @@ export function authorizeAudienceRun(role: StaffRole | null): AuthzDecision {
   if (!access.allowed) return access;
   if (!canRunAudienceInteractor(role!)) {
     return { allowed: false, reason: "Your role cannot run Audience Interactor tools." };
+  }
+  return { allowed: true };
+}
+
+export function authorizeLiveTv(role: StaffRole | null): AuthzDecision {
+  const access = requireRole(role);
+  if (!access.allowed) return access;
+  if (!canRunAudienceInteractor(role!)) {
+    return { allowed: false, reason: "Your role cannot run Live TV." };
   }
   return { allowed: true };
 }
