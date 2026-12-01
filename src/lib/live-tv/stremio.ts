@@ -240,7 +240,7 @@ export function summarizeAddons(payload: unknown): { summaries: StremioAddonSumm
         const type = text(item.type, 40);
         const catalogId = text(item.id, 80);
         if (!type || !catalogId) return null;
-        if (!["tv", "channel", "movie", "series"].includes(type)) return null;
+        if (!["tv", "channel", "events", "movie", "series"].includes(type)) return null;
         return { type, id: catalogId, name: text(item.name, 80) || catalogId };
       })
       .filter((catalog): catalog is StremioCatalogRef => Boolean(catalog));

@@ -35,6 +35,7 @@ function demoState(): PublicLiveTvState {
       mustProxy: false,
       nowTitle: "Flower",
       nextTitle: "Still frame",
+      fallbackUrls: [],
     },
   };
 }

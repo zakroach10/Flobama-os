@@ -79,6 +79,7 @@ async function readSealed(supabase: NonNullable<Awaited<ReturnType<typeof create
 function revalidate() {
   revalidatePath("/audience");
   revalidatePath("/audience/tv");
+  revalidatePath("/server/tv");
   revalidatePath("/display/tv", "layout");
 }
 
@@ -173,6 +174,7 @@ async function prepareAddons(
   supabase: NonNullable<Awaited<ReturnType<typeof createServerSupabaseClient>>>,
   venueId: string,
   authKey: string,
+  options: { refresh?: boolean } = {},
 ): Promise<PreparedAddon[]> {
   const payload = await stremioRequest("addonCollectionGet", stremioAddonCollectionBody(authKey));
   const { summaries, transports } = summarizeAddons(payload);
@@ -192,14 +194,14 @@ async function prepareAddons(
     .select("addon_id, manifest, fetched_at")
     .eq("venue_id", venueId);
   const cache = new Map<string, Record<string, unknown>>();
-  if (!cached.error) {
+  if (!options.refresh && !cached.error) {
     for (const row of (cached.data ?? []) as Array<{ addon_id: string; manifest: Record<string, unknown>; fetched_at: string }>) {
       if (Date.now() - Date.parse(row.fetched_at) < 6 * 60 * 60 * 1000) cache.set(row.addon_id, row.manifest);
     }
   }
-  const manifests = new Map<string, Record<string, unknown>>(cache);
+  const manifests = new Map<string, Record<string, unknown>>(options.refresh ? [] : cache);
   await mapPool(summaries, 4, async (addon) => {
-    if (manifests.has(addon.id)) return;
+    if (!options.refresh && manifests.has(addon.id)) return;
     const transport = transports.get(addon.id);
     if (!transport || !assessUrl(transport).ok) return;
     try {
@@ -216,6 +218,12 @@ async function prepareAddons(
       if (fallback) manifests.set(addon.id, fallback);
     }
   });
+  if (options.refresh) {
+    const ids = summaries.map((addon) => addon.id).filter((id) => !id.includes(","));
+    const stale = supabase.from("live_tv_stremio_manifests" as never).delete().eq("venue_id", venueId);
+    if (ids.length > 0) await stale.not("addon_id", "in", `(${ids.map((id) => `"${id.replaceAll('"', "")}"`).join(",")})`);
+    else await stale;
+  }
   return summaries.flatMap((addon) => {
     const transport = transports.get(addon.id);
     const manifest = manifests.get(addon.id) ?? embedded.get(addon.id);
@@ -252,6 +260,21 @@ async function prepareAddons(
 
 function publicAddon(addon: PreparedAddon) {
   return { id: addon.id, name: addon.name, catalogs: addon.catalogs };
+}
+
+export async function refreshStremioManifestsAction(): Promise<Result> {
+  const gateResult = await gate();
+  if (!gateResult.ok) return gateResult;
+  const sealed = await readSealed(gateResult.supabase, gateResult.context.venue.id);
+  if (!sealed.ok) return sealed;
+  try {
+    const addons = await prepareAddons(gateResult.supabase, gateResult.context.venue.id, sealed.authKey, { refresh: true });
+    const catalogs = addons.reduce((count, addon) => count + addon.catalogs.length, 0);
+    revalidate();
+    return { ok: true, message: `Addon manifest refreshed. ${catalogs} catalogs replaced.` };
+  } catch (error) {
+    return { ok: false, message: publicStremioError(error, sealed.authKey) };
+  }
 }
 
 export async function listStremioAddonsAction(): Promise<
@@ -312,7 +335,7 @@ export async function browseStremioCatalogAction(input: unknown): Promise<
 
 const browseFiltersSchema = z.object({
   query: z.string().max(80).optional(),
-  type: z.enum(["movie", "series", ""]).optional(),
+  type: z.enum(["movie", "series", "tv", "events", ""]).optional(),
   addonId: z.string().max(120).optional(),
   catalogKey: z.string().max(130).optional(),
   genre: z.string().max(80).optional(),

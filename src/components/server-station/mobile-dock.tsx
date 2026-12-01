@@ -15,6 +15,7 @@ import {
   SmartphoneIcon,
   UtensilsCrossedIcon,
   XIcon,
+  TvIcon,
   TvMinimalPlayIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -99,6 +100,13 @@ const MORE_ITEMS: Array<{
     label: "Rotation",
     hint: "What’s live or queued",
     icon: ClapperboardIcon,
+  },
+  {
+    key: "tv",
+    href: "/server/tv",
+    label: "Live TV",
+    hint: "Pick a channel for the wall",
+    icon: TvIcon,
   },
 ];
 

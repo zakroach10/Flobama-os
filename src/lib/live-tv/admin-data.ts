@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { LIVE_TV_CHANNEL_PAGE_SIZE, LIVE_TV_SQL } from "@/lib/constants";
-import { maskSecretUrl } from "@/lib/live-tv/secrets";
+import { LIVE_TV_CHANNEL_PAGE_SIZE, LIVE_TV_FLIX_SQL, LIVE_TV_SQL } from "@/lib/constants";
+import { channelNameKey, fallbackStreamUrls } from "@/lib/live-tv/lineup";
 import type { LiveTvSelection } from "@/lib/live-tv/selection";
 
 type Client = SupabaseClient;
@@ -8,7 +8,7 @@ type Client = SupabaseClient;
 export type LiveTvPlaylistCard = {
   id: string;
   label: string;
-  sourceKind: "url" | "text";
+  sourceKind: "url" | "text" | "xtream";
   maskedSourceUrl: string | null;
   hasEpg: boolean;
   maskedEpgUrl: string | null;
@@ -33,6 +33,8 @@ export type LiveTvChannelRow = {
   nextTitle: string | null;
   nextStart: string | null;
   nextStop: string | null;
+  nameKey: string;
+  playbackCode: string | null;
 };
 
 export type LiveTvGroupOption = {
@@ -73,6 +75,10 @@ export function isMissingLiveTvRelation(message: string | null | undefined) {
 
 export function liveTvMigrationMessage() {
   return `Apply ${LIVE_TV_SQL} in the Supabase SQL editor, then reload Live TV.`;
+}
+
+export function liveTvFlixMigrationMessage() {
+  return `Apply ${LIVE_TV_FLIX_SQL} in the Supabase SQL editor, then save the Xtream login again. Do not run it from the app.`;
 }
 
 export async function loadStremioStatus(client: Client, venueId: string) {
@@ -126,7 +132,7 @@ export async function loadLiveTvAdmin(
   const search = (query.search ?? "").trim().slice(0, 80);
   const group = query.group === undefined ? null : query.group;
 
-  const [settingsRes, playlistRes, channelRes, groupRes] = await Promise.all([
+  const [settingsRes, playlistQuery, channelRes, groupRes] = await Promise.all([
     client
       .from("live_tv_settings" as never)
       .select(
@@ -137,7 +143,7 @@ export async function loadLiveTvAdmin(
     client
       .from("live_tv_playlists" as never)
       .select(
-        "id, label, source_url, epg_url, last_refreshed_at, last_error, last_channel_count, last_epg_at, last_epg_error",
+        "id, label, source_url, source_kind, epg_url, last_refreshed_at, last_error, last_channel_count, last_epg_at, last_epg_error",
       )
       .eq("venue_id", venueId)
       .order("created_at", { ascending: true }),
@@ -166,7 +172,17 @@ export async function loadLiveTvAdmin(
       .maybeSingle();
   }
 
-  const firstError = settingsResult.error ?? playlistRes.error ?? channelRes.error ?? groupRes.error;
+  let playlistRes = playlistQuery;
+  const playlistDenied = Boolean(playlistRes.error && /permission denied|row-level security|42501/i.test(playlistRes.error.message));
+  if (playlistRes.error && /source_kind/i.test(playlistRes.error.message)) {
+    playlistRes = await client
+      .from("live_tv_playlists" as never)
+      .select("id, label, source_url, epg_url, last_refreshed_at, last_error, last_channel_count, last_epg_at, last_epg_error")
+      .eq("venue_id", venueId)
+      .order("created_at", { ascending: true });
+  }
+
+  const firstError = settingsResult.error ?? (playlistDenied ? null : playlistRes.error) ?? channelRes.error ?? groupRes.error;
   if (firstError) {
     return {
       ok: false,
@@ -187,10 +203,11 @@ export async function loadLiveTvAdmin(
     external_title?: string | null;
   } | null;
 
-  const playlistRows = (playlistRes.data ?? []) as Array<{
+  const playlistRows = (playlistDenied ? [] : playlistRes.data ?? []) as Array<{
     id: string;
     label: string;
     source_url: string | null;
+    source_kind?: string | null;
     epg_url: string | null;
     last_refreshed_at: string | null;
     last_error: string | null;
@@ -248,11 +265,11 @@ export async function loadLiveTvAdmin(
       stremio: await loadStremioStatus(client, venueId),
       playlists: playlistRows.map((row) => ({
         id: row.id,
-        label: row.label || (row.source_url ? "Live playlist" : "Pasted playlist"),
-        sourceKind: row.source_url ? "url" : "text",
-        maskedSourceUrl: row.source_url ? maskSecretUrl(row.source_url) : null,
+        label: row.label || (row.source_kind === "xtream" ? "Xtream playlist" : row.source_url ? "Live playlist" : "Pasted playlist"),
+        sourceKind: row.source_kind === "xtream" ? "xtream" : row.source_url ? "url" : "text",
+        maskedSourceUrl: null,
         hasEpg: Boolean(row.epg_url),
-        maskedEpgUrl: row.epg_url ? maskSecretUrl(row.epg_url) : null,
+        maskedEpgUrl: null,
         lastRefreshedAt: row.last_refreshed_at,
         lastError: row.last_error,
         lastChannelCount: row.last_channel_count,
@@ -284,6 +301,8 @@ function mapChannel(row: Record<string, unknown>): LiveTvChannelRow {
     nextTitle: iso(row.next_title),
     nextStart: iso(row.next_start),
     nextStop: iso(row.next_stop),
+    nameKey: typeof row.name_key === "string" && row.name_key ? row.name_key : channelNameKey(String(row.name ?? "")),
+    playbackCode: typeof row.playback_code === "string" && row.playback_code ? row.playback_code : null,
   };
 }
 
@@ -405,6 +424,7 @@ export async function loadPublicPlayback(
       mustProxy: boolean;
       nowTitle: string | null;
       nextTitle: string | null;
+      fallbackUrls: string[];
     },
   };
   if (!playing) return { ok: true as const, state: base };
@@ -432,18 +452,28 @@ export async function loadPublicPlayback(
           mustProxy: Object.keys(headerRecord(settings.external_headers)).length > 0,
           nowTitle: null,
           nextTitle: null,
+          fallbackUrls: [],
         },
       },
     };
   }
   if (!channelId) return { ok: true as const, state: base };
 
-  const { data: channelData } = await client
+  let channelQuery = await client
     .from("live_tv_channels" as never)
-    .select("id, name, group_title, tvg_logo, tvg_id, stream_url, playlist_id, refresh_generation")
+    .select("id, name, group_title, tvg_logo, tvg_id, stream_url, playlist_id, refresh_generation, name_key, playback_code, sort_order")
     .eq("id", channelId)
     .eq("venue_id", venueId)
     .maybeSingle();
+  if (channelQuery.error && /name_key|playback_code/i.test(channelQuery.error.message)) {
+    channelQuery = await client
+      .from("live_tv_channels" as never)
+      .select("id, name, group_title, tvg_logo, tvg_id, stream_url, playlist_id, refresh_generation")
+      .eq("id", channelId)
+      .eq("venue_id", venueId)
+      .maybeSingle();
+  }
+  const channelData = channelQuery.data;
   const channel = channelData as {
     id: string;
     name: string;
@@ -453,6 +483,9 @@ export async function loadPublicPlayback(
     stream_url: string;
     playlist_id: string;
     refresh_generation: number;
+    name_key?: string | null;
+    playback_code?: string | null;
+    sort_order?: number;
   } | null;
   if (!channel?.stream_url) return { ok: true as const, state: base };
 
@@ -479,6 +512,44 @@ export async function loadPublicPlayback(
   }
   const logo = channel.tvg_logo?.startsWith("https://") ? channel.tvg_logo : null;
   const kind: "hls" | "file" = /\.m3u8?($|\?)/i.test(channel.stream_url) ? "hls" : "file";
+  const nameKey = channel.name_key && channel.name_key.length >= 3 ? channel.name_key : "";
+  let fallbackUrls: string[] = [];
+  if (nameKey) {
+    const siblings = await client
+      .from("live_tv_channels" as never)
+      .select("id, stream_url, playback_code, sort_order, playlist_id, refresh_generation")
+      .eq("venue_id", venueId)
+      .eq("name_key", nameKey)
+      .limit(24);
+    const rows = (siblings.data ?? []) as Array<{
+      id: string;
+      stream_url: string;
+      playback_code: string | null;
+      sort_order: number;
+      playlist_id: string;
+      refresh_generation: number;
+    }>;
+    if (!siblings.error && rows.length > 1) {
+      const playlistIds = [...new Set(rows.map((row) => row.playlist_id))];
+      const generations = await client
+        .from("live_tv_playlists" as never)
+        .select("id, refresh_generation")
+        .in("id", playlistIds);
+      const published = new Map(
+        ((generations.data ?? []) as Array<{ id: string; refresh_generation: number }>).map((row) => [row.id, row.refresh_generation]),
+      );
+      fallbackUrls = fallbackStreamUrls(
+        channel.stream_url,
+        rows
+          .filter((row) => row.id !== channel.id && published.get(row.playlist_id) === row.refresh_generation)
+          .map((row) => ({
+            streamUrl: row.stream_url,
+            playbackCode: row.playback_code,
+            sortOrder: row.sort_order,
+          })),
+      );
+    }
+  }
   return {
     ok: true as const,
     state: {
@@ -496,6 +567,7 @@ export async function loadPublicPlayback(
         mustProxy: false,
         nowTitle,
         nextTitle,
+        fallbackUrls,
       },
     },
   };

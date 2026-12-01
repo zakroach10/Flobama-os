@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCronSecret } from "@/lib/env";
+import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
 import { refreshDueLiveTv } from "@/lib/live-tv/refresh";
+import { advanceFlixSync } from "@/lib/live-tv/sync";
 import { sanitizeErrorMessage } from "@/lib/live-tv/secrets";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 
@@ -25,7 +27,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Service role is not configured." }, { status: 503 });
   }
   try {
-    const result = await refreshDueLiveTv(admin, { budgetMs: 45_000 });
+    await advanceFlixSync(admin, FLO_BAMA_VENUE_ID, { budgetMs: 20_000 });
+    const result = await refreshDueLiveTv(admin, { budgetMs: 20_000 });
     return NextResponse.json(result);
   } catch (error) {
     return NextResponse.json({ ok: false, error: sanitizeErrorMessage(error) }, { status: 500 });

@@ -9,6 +9,7 @@ import {
   Music2Icon,
   SmartphoneIcon,
   UtensilsCrossedIcon,
+  TvIcon,
   TvMinimalPlayIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -99,6 +100,14 @@ const TILES: Array<{
     description: "What’s live or queued from this station.",
     icon: ClapperboardIcon,
     accent: "gold",
+  },
+  {
+    key: "tv",
+    href: "/server/tv",
+    title: "Live TV",
+    description: "Pick a channel for the wall.",
+    icon: TvIcon,
+    accent: "cool",
   },
 ];
 

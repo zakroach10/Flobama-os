@@ -4,16 +4,15 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  deleteLiveTvPlaylistAction,
+  continueLiveTvSyncAction,
+  liveTvWallStatusAction,
   moveLiveTvChannelAction,
+  refreshFlixChannelsAction,
   reorderLiveTvChannelsAction,
-  saveLiveTvPlaylistAction,
   searchLiveTvChannelsAction,
   setLiveTvFavoriteAction,
   setLiveTvPlaybackAction,
   setLiveTvProxyAction,
-  setLiveTvRefreshIntervalAction,
-  updateLiveTvPlaylistAction,
 } from "@/actions/live-tv";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,8 +20,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { StremioPanel } from "@/components/live-tv/stremio-panel";
 import { LIVE_TV_FPS, LIVE_TV_HEIGHT, LIVE_TV_WIDTH } from "@/lib/constants";
-import type { LiveTvChannelRow, LiveTvGroupOption, LiveTvPlaylistCard, LiveTvSnapshot } from "@/lib/live-tv/admin-data";
+import type { LiveTvChannelRow, LiveTvGroupOption, LiveTvSnapshot } from "@/lib/live-tv/admin-data";
 import { reorderItems } from "@/lib/audience/order";
+import { playbackIssueCopy } from "@/lib/live-tv/playback";
 import type { LiveTvBackground } from "@/lib/live-tv/share";
 
 export function LiveTvPanel({
@@ -31,14 +31,18 @@ export function LiveTvPanel({
   solidUrl,
   transparentUrl,
   canControl,
+  canOwn = false,
   standalone = false,
+  syncing = false,
 }: {
   snapshot: LiveTvSnapshot | null;
   message: string | null;
   solidUrl: string | null;
   transparentUrl: string | null;
   canControl: boolean;
+  canOwn?: boolean;
   standalone?: boolean;
+  syncing?: boolean;
 }) {
   if (!snapshot) {
     return (
@@ -54,7 +58,9 @@ export function LiveTvPanel({
       solidUrl={solidUrl}
       transparentUrl={transparentUrl}
       canControl={canControl}
+      canOwn={canOwn}
       standalone={standalone}
+      syncing={syncing}
     />
   );
 }
@@ -64,13 +70,17 @@ function LiveTvControls({
   solidUrl,
   transparentUrl,
   canControl,
+  canOwn,
   standalone,
+  syncing,
 }: {
   snapshot: LiveTvSnapshot;
   solidUrl: string | null;
   transparentUrl: string | null;
   canControl: boolean;
+  canOwn: boolean;
   standalone: boolean;
+  syncing: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -83,8 +93,59 @@ function LiveTvControls({
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState<string | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [refreshing, setRefreshing] = useState<string | null>(null);
   const [volume, setVolume] = useState(Math.round(snapshot.settings.volume * 100));
+  const [lineSync, setLineSync] = useState(syncing);
+  const [wall, setWall] = useState({
+    playing: snapshot.settings.playing,
+    selectedChannelId: snapshot.settings.selectedChannelId,
+    selectedName: snapshot.settings.selectedName,
+  });
+  const wallKey = `${snapshot.settings.playing}:${snapshot.settings.selectedChannelId ?? ""}:${snapshot.settings.selectedName ?? ""}`;
+  const [seenWall, setSeenWall] = useState(wallKey);
+  if (seenWall !== wallKey) {
+    setSeenWall(wallKey);
+    setWall({
+      playing: snapshot.settings.playing,
+      selectedChannelId: snapshot.settings.selectedChannelId,
+      selectedName: snapshot.settings.selectedName,
+    });
+  }
+
+  useEffect(() => {
+    if (!lineSync) return;
+    let cancelled = false;
+    const id = window.setInterval(() => {
+      void continueLiveTvSyncAction().then((result) => {
+        if (cancelled) return;
+        if (!result.ok || !result.syncing) {
+          setLineSync(false);
+          router.refresh();
+        }
+      });
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [lineSync, router]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const id = window.setInterval(() => {
+      void liveTvWallStatusAction().then((result) => {
+        if (cancelled || !result.ok) return;
+        setWall({
+          playing: result.playing,
+          selectedChannelId: result.selectedChannelId,
+          selectedName: result.selectedName,
+        });
+      });
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
 
   const listKey = snapshot.channels.map((channel) => `${channel.id}:${channel.sortOrder}:${channel.favorite}`).join("|");
   const [seenList, setSeenList] = useState(listKey);
@@ -137,41 +198,6 @@ function LiveTvControls({
     });
   }
 
-  async function refreshPlaylist(playlistId: string) {
-    if (!canControl) return;
-    setRefreshing(playlistId);
-    let resumeToken: string | null = null;
-    try {
-      for (let step = 0; step < 40; step += 1) {
-        const response = await fetch("/api/staff/live-tv/refresh", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ playlistId, resumeToken }),
-        });
-        const body = (await response.json()) as {
-          ok?: boolean;
-          done?: boolean;
-          busy?: boolean;
-          message?: string;
-          resumeToken?: string;
-        };
-        if (!body.ok || body.busy) {
-          toast.error(body.message ?? "The playlist could not be refreshed.");
-          return;
-        }
-        if (body.done) {
-          toast.success(body.message ?? "Playlist refreshed.");
-          router.refresh();
-          return;
-        }
-        resumeToken = body.resumeToken ?? null;
-      }
-      toast.error("The playlist is still loading. Run refresh again to continue.");
-    } finally {
-      setRefreshing(null);
-    }
-  }
-
   const pageCount = Math.max(1, Math.ceil(total / snapshot.pageSize));
 
   return (
@@ -180,8 +206,8 @@ function LiveTvControls({
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">Live TV</h2>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            A separate OBS browser source for this venue. It follows the channel you pick here, including after a
-            reload. Playlist and guide links stay on the server.
+          A separate OBS browser source for this venue. It follows the channel you pick here, including after a
+          reload, without reloading the OBS page. The channel list already combines every provider.
           </p>
         </div>
         {standalone ? (
@@ -198,11 +224,11 @@ function LiveTvControls({
       <ObsCard url={displayUrl} lockedUrl={lockedUrl} background={background} muteSource={muteSource} onBackground={setBackground} onMute={setMuteSource} />
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" disabled={!canControl || pending || (!snapshot.settings.selectedChannelId && !snapshot.settings.externalTitle)} onClick={() => run(() => setLiveTvPlaybackAction({ playing: true }))}>
-          Play
+        <Button type="button" disabled={!canControl || pending || (!wall.selectedChannelId && !snapshot.settings.externalTitle)} onClick={() => run(() => setLiveTvPlaybackAction({ playing: true }))}>
+          Play on wall
         </Button>
         <Button type="button" variant="outline" disabled={!canControl || pending} onClick={() => run(() => setLiveTvPlaybackAction({ playing: false }))}>
-          Stop
+          Stop / back to standby
         </Button>
         <label className="flex items-center gap-2 text-sm">
           Volume
@@ -236,87 +262,60 @@ function LiveTvControls({
           />
           Channel name bug
         </label>
-        <p className="text-sm text-muted-foreground">
-          {snapshot.settings.playing ? "On air" : "Stopped"}
-          {snapshot.settings.selectedName ? ` · ${snapshot.settings.selectedName}` : ""}
-          {snapshot.settings.nowTitle ? ` · Now ${snapshot.settings.nowTitle}` : ""}
-          {snapshot.settings.nextTitle ? ` · Next ${snapshot.settings.nextTitle}` : ""}
+        <p className="text-sm font-medium" role="status">
+          {wall.playing && wall.selectedName ? `Playing on wall: ${wall.selectedName}` : "Wall is on standby."}
+          {wall.playing && snapshot.settings.nowTitle ? ` · Now ${snapshot.settings.nowTitle}` : ""}
+          {wall.playing && snapshot.settings.nextTitle ? ` · Next ${snapshot.settings.nextTitle}` : ""}
         </p>
       </div>
 
       <Limitations proxyEnabled={snapshot.settings.proxyEnabled} />
 
-      <ProxyForm
-        enabled={snapshot.settings.proxyEnabled}
-        hosts={snapshot.settings.proxyHosts}
-        disabled={!canControl || pending}
-        onSave={(enabled, hosts) => run(() => setLiveTvProxyAction({ enabled, hosts }))}
-      />
+      {canOwn ? (
+        <ProxyForm
+          enabled={snapshot.settings.proxyEnabled}
+          hosts={snapshot.settings.proxyHosts}
+          disabled={!canControl || pending}
+          onSave={(enabled, hosts) => run(() => setLiveTvProxyAction({ enabled, hosts }))}
+        />
+      ) : null}
 
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          const minutes = Number(data.get("minutes"));
-          run(() => setLiveTvRefreshIntervalAction({ minutes }));
-        }}
-      >
-        <div className="space-y-1">
-          <Label htmlFor="live-tv-interval">Refresh playlists every</Label>
-          <Input
-            id="live-tv-interval"
-            name="minutes"
-            type="number"
-            min={15}
-            max={1440}
-            defaultValue={snapshot.settings.refreshIntervalMinutes}
-            className="w-28"
-            disabled={!canControl}
-          />
-        </div>
-        <span className="pb-2 text-sm text-muted-foreground">minutes</span>
-        <Button type="submit" variant="outline" disabled={!canControl || pending}>
-          Save interval
-        </Button>
-      </form>
+      {canOwn ? (
+        <StremioPanel
+          connected={snapshot.stremio.connected}
+          emailHint={snapshot.stremio.emailHint}
+          needsMigration={snapshot.stremio.needsMigration}
+          disabled={!canControl || pending}
+        />
+      ) : null}
 
-      <StremioPanel
-        connected={snapshot.stremio.connected}
-        emailHint={snapshot.stremio.emailHint}
-        needsMigration={snapshot.stremio.needsMigration}
-        disabled={!canControl || pending}
-      />
-
-      <PlaylistForm
-        disabled={!canControl || pending}
-        onSave={async (input) => {
-          const result = await saveLiveTvPlaylistAction(input);
-          if (!result.ok) toast.error(result.message);
-          else {
-            toast.success(result.message);
-            router.refresh();
-          }
-          return result.ok;
-        }}
-      />
-
-      <div className="space-y-3">
-        {snapshot.playlists.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No playlists yet.</p>
-        ) : (
-          snapshot.playlists.map((playlist) => (
-            <PlaylistCard
-              key={playlist.id}
-              playlist={playlist}
-              disabled={!canControl || pending}
-              refreshing={refreshing === playlist.id}
-              onRefresh={() => void refreshPlaylist(playlist.id)}
-              onDelete={() => run(() => deleteLiveTvPlaylistAction({ playlistId: playlist.id }))}
-              onReplace={(input) => run(() => updateLiveTvPlaylistAction({ playlistId: playlist.id, ...input }))}
-            />
-          ))
-        )}
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-sm text-muted-foreground">
+          The lineup updates on its own. Staff do not add providers or paste playlist links.
+        </p>
+        {syncing || lineSync ? <p role="status">Updating the channel list…</p> : null}
+        {canOwn ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending || lineSync}
+            onClick={() => {
+              setLineSync(true);
+              void refreshFlixChannelsAction().then((result) => {
+                if (!result.ok) {
+                  setLineSync(false);
+                  toast.error(result.message);
+                  return;
+                }
+                toast.success(result.message);
+                setLineSync(result.syncing !== false);
+                router.refresh();
+              });
+            }}
+          >
+            Refresh channels
+          </Button>
+        ) : null}
       </div>
 
       <ChannelBrowser
@@ -361,7 +360,8 @@ function LiveTvControls({
           setChannels(next);
           run(() => reorderLiveTvChannelsAction({ channelIds: next.map((channel) => channel.id) }));
         }}
-        selectedId={snapshot.settings.selectedChannelId}
+        selectedId={wall.playing ? wall.selectedChannelId : null}
+        selectedName={wall.playing ? wall.selectedName : null}
       />
     </section>
   );
@@ -466,7 +466,8 @@ function Limitations({ proxyEnabled }: { proxyEnabled: boolean }) {
         <li>The OBS page is HTTPS. Browsers block HTTP video on that page. Use an HTTPS stream, or turn on the optional proxy.</li>
         <li>Many providers omit CORS headers, so the browser refuses a valid stream. The player then shows the FloBama frame and retries.</li>
         <li>
-          The optional proxy is off until you turn it on. It is {proxyEnabled ? "on" : "off"} right now. Vercel ends each
+          The optional proxy stays off unless you turn it on above. It is {proxyEnabled ? "on" : "off"} right now. Leave it
+          off so the wall does not use a second Flix-Streams location. Vercel ends each
           proxy request at the plan time limit (often 10–60 seconds) and this app caps a proxied file at 6 MB. A
           continuous MPEG-TS or long MP4 cannot stay open for a whole show. HLS can work when each playlist and segment
           finishes inside those limits. The proxy only fetches the host of the channel that is on, plus extra hosts you
@@ -494,9 +495,16 @@ function ProxyForm({
   const [text, setText] = useState(hosts.join("\n"));
   return (
     <div className="space-y-2">
-      <label className="flex items-center gap-2 text-sm font-medium">
-        <input type="checkbox" checked={on} disabled={disabled} onChange={(event) => setOn(event.target.checked)} />
-        Optional server proxy
+      <label className="flex items-start gap-2 text-sm font-medium">
+        <input className="mt-1" type="checkbox" checked={on} disabled={disabled} onChange={(event) => setOn(event.target.checked)} />
+        <span>
+          Optional server proxy
+          <span className="mt-1 block font-normal text-amber-800">
+            Leave this off. Video then plays straight from the wall browser to the stream host, which is one Flix-Streams
+            location. Turning it on sends the video through this server and counts as a second location. The plan allows
+            3 locations, and a location stays counted for about 20 minutes after playback stops.
+          </span>
+        </span>
       </label>
       <Label htmlFor="live-tv-hosts">Extra hosts (one per line)</Label>
       <Textarea id="live-tv-hosts" value={text} disabled={disabled} onChange={(event) => setText(event.target.value)} placeholder="cdn.example.com" />
@@ -504,180 +512,6 @@ function ProxyForm({
         Save proxy
       </Button>
     </div>
-  );
-}
-
-function PlaylistForm({
-  disabled,
-  onSave,
-}: {
-  disabled: boolean;
-  onSave: (input: { label?: string; sourceUrl?: string; sourceText?: string; epgUrl?: string }) => Promise<boolean>;
-}) {
-  const [label, setLabel] = useState("");
-  const [sourceUrl, setSourceUrl] = useState("");
-  const [sourceText, setSourceText] = useState("");
-  const [epgUrl, setEpgUrl] = useState("");
-  return (
-    <form
-      className="space-y-3 rounded-lg border p-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void onSave({
-          label,
-          sourceUrl: sourceUrl.trim() || undefined,
-          sourceText: sourceText.trim() || undefined,
-          epgUrl: epgUrl.trim() || undefined,
-        }).then((saved) => {
-          if (!saved) return;
-          setSourceUrl("");
-          setSourceText("");
-          setEpgUrl("");
-        });
-      }}
-    >
-      <h3 className="font-medium">Add a playlist</h3>
-      <div className="space-y-1">
-        <Label htmlFor="live-tv-label">Label</Label>
-        <Input id="live-tv-label" value={label} disabled={disabled} onChange={(event) => setLabel(event.target.value)} placeholder="Live" />
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor="live-tv-url">Playlist URL</Label>
-        <Input
-          id="live-tv-url"
-          type="password"
-          autoComplete="off"
-          value={sourceUrl}
-          disabled={disabled}
-          onChange={(event) => setSourceUrl(event.target.value)}
-          placeholder="https://host/u/…/live/playlist.m3u8"
-        />
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor="live-tv-paste">Or paste M3U text</Label>
-        <Textarea id="live-tv-paste" value={sourceText} disabled={disabled} onChange={(event) => setSourceText(event.target.value)} placeholder="#EXTM3U" />
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor="live-tv-epg">Guide URL (optional XMLTV, gzip is fine)</Label>
-        <Input
-          id="live-tv-epg"
-          type="password"
-          autoComplete="off"
-          value={epgUrl}
-          disabled={disabled}
-          onChange={(event) => setEpgUrl(event.target.value)}
-          placeholder="https://host/u/…/live/epg.xml.gz"
-        />
-      </div>
-      <Button type="submit" disabled={disabled}>
-        Save playlist
-      </Button>
-    </form>
-  );
-}
-
-function PlaylistCard({
-  playlist,
-  disabled,
-  refreshing,
-  onRefresh,
-  onDelete,
-  onReplace,
-}: {
-  playlist: LiveTvPlaylistCard;
-  disabled: boolean;
-  refreshing: boolean;
-  onRefresh: () => void;
-  onDelete: () => void;
-  onReplace: (input: { label?: string; sourceUrl?: string; sourceText?: string; epgUrl?: string; clearEpg?: boolean }) => void;
-}) {
-  const [sourceUrl, setSourceUrl] = useState("");
-  const [epgUrl, setEpgUrl] = useState("");
-  const [sourceText, setSourceText] = useState("");
-  return (
-    <article className="space-y-2 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">{playlist.label}</h3>
-        <p className="text-sm text-muted-foreground">
-          {playlist.lastChannelCount} channels
-          {playlist.lastRefreshedAt ? ` · refreshed ${new Date(playlist.lastRefreshedAt).toLocaleString()}` : ""}
-        </p>
-      </div>
-      {playlist.maskedSourceUrl ? (
-        <p className="font-mono text-xs break-all text-muted-foreground">{playlist.maskedSourceUrl}</p>
-      ) : (
-        <p className="text-sm text-muted-foreground">Pasted playlist. The text stays on the server.</p>
-      )}
-      {playlist.maskedEpgUrl ? (
-        <p className="font-mono text-xs break-all text-muted-foreground">Guide · {playlist.maskedEpgUrl}</p>
-      ) : (
-        <p className="text-sm text-muted-foreground">No guide link.</p>
-      )}
-      {playlist.lastError ? <p className="text-sm text-destructive">{playlist.lastError}</p> : null}
-      {playlist.lastEpgError ? <p className="text-sm text-destructive">Guide: {playlist.lastEpgError}</p> : null}
-      {playlist.lastEpgAt && !playlist.lastEpgError ? (
-        <p className="text-sm text-muted-foreground">Guide updated {new Date(playlist.lastEpgAt).toLocaleString()}.</p>
-      ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" disabled={disabled || refreshing} onClick={onRefresh}>
-          {refreshing ? "Refreshing…" : "Refresh"}
-        </Button>
-        <Button type="button" variant="ghost" disabled={disabled} onClick={onDelete}>
-          Remove
-        </Button>
-      </div>
-      <div className="grid gap-2 md:grid-cols-2">
-        <Input
-          aria-label={`Replace playlist link for ${playlist.label}`}
-          type="password"
-          autoComplete="off"
-          value={sourceUrl}
-          disabled={disabled}
-          placeholder="Replace playlist link"
-          onChange={(event) => setSourceUrl(event.target.value)}
-        />
-        <Input
-          aria-label={`Replace guide link for ${playlist.label}`}
-          type="password"
-          autoComplete="off"
-          value={epgUrl}
-          disabled={disabled}
-          placeholder="Replace guide link"
-          onChange={(event) => setEpgUrl(event.target.value)}
-        />
-      </div>
-      <Textarea
-        aria-label={`Replace pasted playlist for ${playlist.label}`}
-        value={sourceText}
-        disabled={disabled}
-        placeholder="Replace with pasted M3U text"
-        onChange={(event) => setSourceText(event.target.value)}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={disabled || (!sourceUrl.trim() && !epgUrl.trim() && !sourceText.trim())}
-          onClick={() => {
-            onReplace({
-              sourceUrl: sourceUrl.trim() || undefined,
-              epgUrl: epgUrl.trim() || undefined,
-              sourceText: sourceText.trim() || undefined,
-            });
-            setSourceUrl("");
-            setEpgUrl("");
-            setSourceText("");
-          }}
-        >
-          Replace saved links
-        </Button>
-        {playlist.hasEpg ? (
-          <Button type="button" variant="ghost" disabled={disabled} onClick={() => onReplace({ clearEpg: true })}>
-            Remove guide link
-          </Button>
-        ) : null}
-      </div>
-    </article>
   );
 }
 
@@ -693,6 +527,7 @@ function ChannelBrowser({
   favoritesOnly,
   disabled,
   selectedId,
+  selectedName,
   onSearch,
   onGroup,
   onFavorites,
@@ -713,6 +548,7 @@ function ChannelBrowser({
   favoritesOnly: boolean;
   disabled: boolean;
   selectedId: string | null;
+  selectedName: string | null;
   onSearch: (value: string) => void;
   onGroup: (value: string | null) => void;
   onFavorites: (value: boolean) => void;
@@ -727,6 +563,10 @@ function ChannelBrowser({
   const to = Math.min(total, page * pageSize + channels.length);
   return (
     <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        One list for every provider. The same channel name is shown once, using a source the browser can play. If that
+        stream fails on the wall, another source for that channel is tried automatically.
+      </p>
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-48 flex-1 space-y-1">
           <Label htmlFor="live-tv-search">Search channels</Label>
@@ -761,6 +601,8 @@ function ChannelBrowser({
       <ul aria-label="Channels" className="max-h-[32rem] space-y-2 overflow-y-auto pr-1">
         {channels.map((channel, index) => {
           const globalIndex = page * pageSize + index;
+          const onWall = channel.id === selectedId || (Boolean(selectedName) && channel.name === selectedName);
+          const issue = playbackIssueCopy(channel.playbackCode);
           return (
             <li
               key={channel.id}
@@ -775,9 +617,7 @@ function ChannelBrowser({
                 if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
                 onReorder(reorderItems(channels, fromIndex, toIndex));
               }}
-              className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${
-                channel.id === selectedId ? "border-primary" : ""
-              }`}
+              className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${onWall ? "border-primary" : ""}`}
               style={{ contentVisibility: "auto" }}
             >
               <div className="flex gap-1">
@@ -806,12 +646,18 @@ function ChannelBrowser({
                   {channel.nowTitle ? ` · Now ${channel.nowTitle}${clock(channel.nowStop)}` : ""}
                   {channel.nextTitle ? ` · Next ${channel.nextTitle}${clock(channel.nextStart)}` : ""}
                 </p>
+                {onWall ? <p className="text-xs font-medium">Playing on wall</p> : null}
+                {issue ? (
+                  <p className="text-xs text-destructive">
+                    {issue.message} {issue.suggestion}
+                  </p>
+                ) : null}
               </div>
               <Button type="button" size="sm" variant={channel.favorite ? "default" : "outline"} disabled={disabled} onClick={() => onFavorite(channel.id, !channel.favorite)}>
                 {channel.favorite ? "Favorited" : "Favorite"}
               </Button>
-              <Button type="button" size="sm" disabled={disabled} onClick={() => onPlay(channel.id)}>
-                {channel.id === selectedId ? "On air" : "Play"}
+              <Button type="button" size="sm" disabled={disabled || channel.playbackCode === "drm" || channel.playbackCode === "unsupported"} onClick={() => onPlay(channel.id)}>
+                {channel.playbackCode === "drm" || channel.playbackCode === "unsupported" ? "Cannot play here" : onWall ? "Playing on wall" : "Play on wall"}
               </Button>
             </li>
           );

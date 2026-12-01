@@ -9,6 +9,7 @@ import {
   getStremioMetaAction,
   listStremioAddonsAction,
   playStremioStreamAction,
+  refreshStremioManifestsAction,
   searchStremioTitlesAction,
   stremioStreamsAction,
 } from "@/actions/live-tv-stremio";
@@ -18,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import {
   browseTargets,
   catalogKey as catalogKeyOf,
+  catalogTypeLabel,
   filterByReleaseYear,
   filterLocalCatalog,
   genreOptions,
@@ -25,6 +27,7 @@ import {
   STREMIO_SEARCH_DEBOUNCE_MS,
   type BrowseCatalog,
   type BrowseFilters,
+  type BrowseType,
 } from "@/lib/live-tv/stremio-browse";
 import { groupByAddon } from "@/lib/live-tv/stremio-protocol";
 import type { StremioCatalogItem, StremioStreamChoice } from "@/lib/live-tv/stremio";
@@ -98,7 +101,7 @@ export function StremioPanel({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [addons, setAddons] = useState<Addon[] | null>(preview?.addons ?? null);
-  const [type, setType] = useState<"" | "movie" | "series">("");
+  const [type, setType] = useState<BrowseType>("");
   const [addonId, setAddonId] = useState("");
   const openingCatalog = preview?.addons.flatMap((addon) =>
     addon.catalogs.filter((catalog) => !catalog.searchRequired).map((catalog) => ({ addonId: addon.id, ...catalog })),
@@ -341,12 +344,15 @@ export function StremioPanel({
 
   return (
     <details ref={detailsRef} className="rounded-lg border p-3" open={preview ? true : undefined}>
-      <summary className="cursor-pointer font-medium">Stremio movies and series</summary>
+      <summary className="cursor-pointer font-medium">Stremio movies, series, and Live TV</summary>
       <div className="mt-3 space-y-3 text-sm">
         <p className="text-muted-foreground">
-          Search the movie and series catalogs on this account, then send a web-playable stream to the Live TV OBS
-          source. The password is sent only to Stremio and is not stored. Torrent and external streams stay listed
-          and cannot play on the wall.
+          Browse movies, series, and the Live TV / Sports catalogs from the Flix-Streams addon, then send a
+          web-playable stream to the wall. Live TV uses the same path as a title: catalog, details, then stream.
+          After you change Live TV categories, filters, or events, use Refresh addon manifest so the saved catalogs
+          are replaced.
+          The password is sent only to Stremio and is not stored. Torrent and external streams stay listed and
+          cannot play on the wall.
         </p>
         {needsMigration ? (
           <p className="text-muted-foreground">Apply supabase/migrations/20261130000077_live_tv_timeout_and_stremio_browser.sql before connecting an account.</p>
@@ -354,6 +360,29 @@ export function StremioPanel({
         {connected || preview ? (
           <div className="flex flex-wrap items-center gap-2">
             <p>{preview ? "Preview account" : `Connected as ${emailHint}`}</p>
+            {connected ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={disabled || pending}
+                onClick={() => {
+                  setPending(true);
+                  void (async () => {
+                    const result = await refreshStremioManifestsAction();
+                    setPending(false);
+                    if (!result.ok) toast.error(result.message);
+                    else {
+                      toast.success(result.message);
+                      const listed = await listStremioAddonsAction();
+                      if (listed.ok) setAddons(listed.addons);
+                      router.refresh();
+                    }
+                  })();
+                }}
+              >
+                Refresh addon manifest
+              </Button>
+            ) : null}
             {connected ? (
               <Button
                 type="button"
@@ -423,10 +452,12 @@ export function StremioPanel({
               </label>
               <label className="space-y-1">
                 <span className="block text-sm font-medium">Type</span>
-                <select className={selectClass} aria-label="Type" value={type} onChange={(event) => setType(event.target.value as "" | "movie" | "series")}>
-                  <option value="">Movies and series</option>
+                <select className={selectClass} aria-label="Type" value={type} onChange={(event) => setType(event.target.value as BrowseType)}>
+                  <option value="">All catalogs</option>
                   <option value="movie">Movies</option>
                   <option value="series">Series</option>
+                  <option value="tv">Live TV</option>
+                  <option value="events">Events</option>
                 </select>
               </label>
               <label className="space-y-1">
@@ -442,7 +473,7 @@ export function StremioPanel({
                   <option value="">All catalogs</option>
                   {catalogChoices.map((item) => (
                     <option key={`${item.addonId}:${catalogKeyOf(item)}`} value={catalogKeyOf(item)}>
-                      {item.addonName} · {item.type === "movie" ? "Movies" : item.type === "series" ? "Series" : item.type} · {item.name}
+                      {item.addonName} · {catalogTypeLabel(item.type)} · {item.name}
                     </option>
                   ))}
                 </select>
@@ -479,7 +510,7 @@ export function StremioPanel({
                       )}
                       <span className="mt-1 block truncate font-medium">{item.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {[item.year, item.type === "series" ? "Series" : "Movie", item.addonName].filter(Boolean).join(" · ")}
+                        {[item.year, catalogTypeLabel(item.type), item.addonName].filter(Boolean).join(" · ")}
                       </span>
                     </button>
                   </li>

@@ -13,13 +13,40 @@ export type BrowseCatalog = {
   skipSupported: boolean;
 };
 
+export type BrowseType = "" | "movie" | "series" | "tv" | "events";
+
 export type BrowseFilters = {
   query: string;
-  type: "" | "movie" | "series";
+  type: BrowseType;
   addonId: string;
   catalogKey: string;
   genre: string;
 };
+
+export function catalogMatchesBrowseType(
+  catalog: { type: string; id: string; name: string },
+  type: BrowseType,
+) {
+  if (!type) return true;
+  if (type === "tv") return catalog.type === "tv" || catalog.type === "channel";
+  if (type === "events") {
+    if (catalog.type === "events") return true;
+    return (catalog.type === "tv" || catalog.type === "channel") && /event/i.test(`${catalog.id} ${catalog.name}`);
+  }
+  return catalog.type === type;
+}
+
+export function isLiveCatalogType(type: string) {
+  return type === "tv" || type === "channel" || type === "events";
+}
+
+export function catalogTypeLabel(type: string) {
+  if (type === "movie") return "Movie";
+  if (type === "series") return "Series";
+  if (type === "events") return "Events";
+  if (type === "tv" || type === "channel") return "Live TV";
+  return type;
+}
 
 export type BrowseHitSource = {
   addonId: string;
@@ -60,7 +87,7 @@ export function filterByReleaseYear<T extends { year: string | null }>(items: T[
 export function browseTargets(catalogs: BrowseCatalog[], filters: BrowseFilters) {
   const query = filters.query.trim();
   return catalogs.filter((catalog) => {
-    if (filters.type && catalog.type !== filters.type) return false;
+    if (!catalogMatchesBrowseType(catalog, filters.type)) return false;
     if (filters.addonId && catalog.addonId !== filters.addonId) return false;
     if (filters.catalogKey && catalogKey(catalog) !== filters.catalogKey) return false;
     if (query) {
@@ -81,7 +108,7 @@ export function browseTargets(catalogs: BrowseCatalog[], filters: BrowseFilters)
 export function genreOptions(catalogs: BrowseCatalog[], filters: Omit<BrowseFilters, "genre">) {
   const names = new Set<string>();
   for (const catalog of catalogs) {
-    if (filters.type && catalog.type !== filters.type) continue;
+    if (!catalogMatchesBrowseType(catalog, filters.type)) continue;
     if (filters.addonId && catalog.addonId !== filters.addonId) continue;
     if (filters.catalogKey && catalogKey(catalog) !== filters.catalogKey) continue;
     if (!catalog.genreSupported) continue;

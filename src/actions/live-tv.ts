@@ -4,8 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { authorizeLiveTv } from "@/lib/auth/permissions";
 import { getStaffContext } from "@/lib/auth/staff";
-import { isMissingLiveTvRelation, liveTvMigrationMessage } from "@/lib/live-tv/admin-data";
+import { isMissingLiveTvRelation, liveTvFlixMigrationMessage, liveTvMigrationMessage } from "@/lib/live-tv/admin-data";
+import { channelNameKey } from "@/lib/live-tv/lineup";
 import { hostnameLabel, sanitizeErrorMessage } from "@/lib/live-tv/secrets";
+import { sealSecret } from "@/lib/live-tv/stremio";
+import { LIVE_TV_PROVIDER_LABELS, normalizeXtreamServer } from "@/lib/live-tv/xtream";
+import { getCronSecret, getServiceRoleKey } from "@/lib/env";
+import { createServiceRoleClient } from "@/lib/supabase/admin";
+import { advanceFlixSync, markFlixRefreshDue } from "@/lib/live-tv/sync";
 import {
   emptySelection,
   selectChannel,
@@ -21,8 +27,24 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 export type LiveTvActionResult = { ok: true; message: string } | { ok: false; message: string };
 
 function sqlHint(message: string) {
+  if (/source_kind|xtream_|name_key|playback_code/i.test(message) && /does not exist|schema cache|could not find|check constraint|live_tv_playlists_source/i.test(message)) {
+    return liveTvFlixMigrationMessage();
+  }
   if (isMissingLiveTvRelation(message)) return liveTvMigrationMessage();
   return sanitizeErrorMessage(message);
+}
+
+function sealLogin(value: string) {
+  const secret = getCronSecret() || getServiceRoleKey();
+  if (!secret) return { ok: false as const, message: "Set CRON_SECRET, or the service role key, before saving an Xtream login." };
+  return { ok: true as const, sealed: sealSecret(value, secret) };
+}
+
+function playlistLabel(label: string | undefined, fallback: string) {
+  const trimmed = label?.trim() ?? "";
+  if (!trimmed) return fallback.slice(0, 120);
+  if ((LIVE_TV_PROVIDER_LABELS as readonly string[]).includes(trimmed)) return trimmed;
+  return trimmed.slice(0, 120);
 }
 
 async function gate() {
@@ -41,6 +63,7 @@ async function gate() {
 function revalidateLiveTv() {
   revalidatePath("/audience");
   revalidatePath("/audience/tv");
+  revalidatePath("/server/tv");
   revalidatePath("/display/tv", "layout");
 }
 
@@ -133,26 +156,66 @@ export async function saveLiveTvPlaylistAction(input: unknown): Promise<LiveTvAc
       sourceUrl: z.string().max(2000).optional(),
       sourceText: z.string().max(2_000_000).optional(),
       epgUrl: z.string().max(2000).optional(),
+      sourceKind: z.enum(["m3u", "xtream"]).optional(),
+      xtreamServer: z.string().max(2000).optional(),
+      xtreamUsername: z.string().max(200).optional(),
+      xtreamPassword: z.string().max(200).optional(),
     })
     .safeParse(input);
   if (!parsed.success) return { ok: false, message: "Check the playlist fields." };
-  const sourceUrl = optionalUrl(parsed.data.sourceUrl, "Playlist link");
-  if (!sourceUrl.ok) return sourceUrl;
   const epgUrl = optionalUrl(parsed.data.epgUrl, "Guide link");
   if (!epgUrl.ok) return epgUrl;
+  if (parsed.data.sourceKind === "xtream") {
+    const server = normalizeXtreamServer(parsed.data.xtreamServer ?? "");
+    if (!server.ok) return { ok: false, message: server.message };
+    const username = parsed.data.xtreamUsername?.trim() ?? "";
+    const password = parsed.data.xtreamPassword ?? "";
+    if (username.length < 1 || username.length > 80) return { ok: false, message: "Enter the Xtream username." };
+    if (password.length < 1 || password.length > 200) return { ok: false, message: "Enter the Xtream password." };
+    const sealedServer = sealLogin(server.server);
+    if (!sealedServer.ok) return sealedServer;
+    const sealedUser = sealLogin(username);
+    if (!sealedUser.ok) return sealedUser;
+    const sealedPassword = sealLogin(password);
+    if (!sealedPassword.ok) return sealedPassword;
+    const { error } = await gateResult.supabase.from("live_tv_playlists" as never).insert({
+      venue_id: gateResult.context.venue.id,
+      label: playlistLabel(parsed.data.label, "Xtream"),
+      source_kind: "xtream",
+      source_url: null,
+      source_text: null,
+      epg_url: epgUrl.url,
+      xtream_server_sealed: sealedServer.sealed,
+      xtream_username_sealed: sealedUser.sealed,
+      xtream_password_sealed: sealedPassword.sealed,
+    } as never);
+    if (error) return { ok: false, message: sqlHint(error.message) };
+    revalidateLiveTv();
+    return { ok: true, message: "Xtream playlist saved. Refresh it to load channels." };
+  }
+  const sourceUrl = optionalUrl(parsed.data.sourceUrl, "Playlist link");
+  if (!sourceUrl.ok) return sourceUrl;
   const sourceText = parsed.data.sourceText?.trim() ?? "";
   if (!sourceUrl.url && sourceText.length < 8) {
     return { ok: false, message: "Add a playlist link or paste M3U text." };
   }
   if (sourceUrl.url && sourceText) return { ok: false, message: "Use a playlist link or pasted text, not both." };
-  const label = parsed.data.label?.trim() || (sourceUrl.url ? hostnameLabel(sourceUrl.url) : "Pasted playlist");
-  const { error } = await gateResult.supabase.from("live_tv_playlists" as never).insert({
+  const label = playlistLabel(parsed.data.label, sourceUrl.url ? hostnameLabel(sourceUrl.url) : "Pasted playlist");
+  const payload: Record<string, unknown> = {
     venue_id: gateResult.context.venue.id,
-    label: label.slice(0, 120),
+    label,
+    source_kind: "m3u",
     source_url: sourceUrl.url,
     source_text: sourceText || null,
     epg_url: epgUrl.url,
-  } as never);
+  };
+  let { error } = await gateResult.supabase.from("live_tv_playlists" as never).insert(payload as never);
+  if (error && /source_kind/i.test(error.message)) {
+    const withoutKind = { ...payload };
+    delete withoutKind.source_kind;
+    const retry = await gateResult.supabase.from("live_tv_playlists" as never).insert(withoutKind as never);
+    error = retry.error;
+  }
   if (error) return { ok: false, message: sqlHint(error.message) };
   revalidateLiveTv();
   return { ok: true, message: "Playlist saved. Refresh it to load channels." };
@@ -169,6 +232,10 @@ export async function updateLiveTvPlaylistAction(input: unknown): Promise<LiveTv
       sourceText: z.string().max(2_000_000).optional(),
       epgUrl: z.string().max(2000).optional(),
       clearEpg: z.boolean().optional(),
+      sourceKind: z.enum(["m3u", "xtream"]).optional(),
+      xtreamServer: z.string().max(2000).optional(),
+      xtreamUsername: z.string().max(200).optional(),
+      xtreamPassword: z.string().max(200).optional(),
     })
     .safeParse(input);
   if (!parsed.success) return { ok: false, message: "Check the playlist fields." };
@@ -189,6 +256,27 @@ export async function updateLiveTvPlaylistAction(input: unknown): Promise<LiveTv
   }
   if (parsed.data.clearEpg) patch.epg_url = null;
   else if (epgUrl.url) patch.epg_url = epgUrl.url;
+  if (parsed.data.sourceKind === "xtream") {
+    const server = normalizeXtreamServer(parsed.data.xtreamServer ?? "");
+    if (!server.ok) return { ok: false, message: server.message };
+    const username = parsed.data.xtreamUsername?.trim() ?? "";
+    const password = parsed.data.xtreamPassword ?? "";
+    if (username.length < 1) return { ok: false, message: "Enter the Xtream username." };
+    if (password.length < 1) return { ok: false, message: "Enter the Xtream password." };
+    const sealedServer = sealLogin(server.server);
+    if (!sealedServer.ok) return sealedServer;
+    const sealedUser = sealLogin(username);
+    if (!sealedUser.ok) return sealedUser;
+    const sealedPassword = sealLogin(password);
+    if (!sealedPassword.ok) return sealedPassword;
+    patch.source_kind = "xtream";
+    patch.source_url = null;
+    patch.source_text = null;
+    patch.xtream_server_sealed = sealedServer.sealed;
+    patch.xtream_username_sealed = sealedUser.sealed;
+    patch.xtream_password_sealed = sealedPassword.sealed;
+    patch.label = playlistLabel(parsed.data.label, typeof patch.label === "string" ? patch.label : "Xtream");
+  }
   if (Object.keys(patch).length === 0) return { ok: true, message: "No changes." };
   const { error } = await gateResult.supabase
     .from("live_tv_playlists" as never)
@@ -313,6 +401,32 @@ export async function setLiveTvFavoriteAction(input: unknown): Promise<LiveTvAct
   if (!gateResult.ok) return gateResult;
   const parsed = z.object({ channelId: z.string().uuid(), favorite: z.boolean() }).safeParse(input);
   if (!parsed.success) return { ok: false, message: "That channel could not be updated." };
+  let current = await gateResult.supabase
+    .from("live_tv_channels" as never)
+    .select("name, name_key")
+    .eq("id", parsed.data.channelId)
+    .eq("venue_id", gateResult.context.venue.id)
+    .maybeSingle();
+  if (current.error && /name_key/i.test(current.error.message)) {
+    current = await gateResult.supabase
+      .from("live_tv_channels" as never)
+      .select("name")
+      .eq("id", parsed.data.channelId)
+      .eq("venue_id", gateResult.context.venue.id)
+      .maybeSingle();
+  }
+  if (current.error) return { ok: false, message: sqlHint(current.error.message) };
+  const named = current.data as { name?: string; name_key?: string | null } | null;
+  if (!named) return { ok: false, message: "That channel could not be updated." };
+  const nameKey = named.name_key || (named.name ? channelNameKey(named.name) : "");
+  if (nameKey.length >= 3) {
+    const updated = await gateResult.supabase
+      .from("live_tv_channels" as never)
+      .update({ favorite: parsed.data.favorite } as never)
+      .eq("venue_id", gateResult.context.venue.id)
+      .eq("name_key", nameKey);
+    if (updated.error && !/name_key/i.test(updated.error.message)) return { ok: false, message: sqlHint(updated.error.message) };
+  }
   const { error } = await gateResult.supabase
     .from("live_tv_channels" as never)
     .update({ favorite: parsed.data.favorite } as never)
@@ -397,5 +511,69 @@ export async function searchLiveTvChannelsAction(input: unknown) {
     groups: loaded.snapshot.groups,
     page: loaded.snapshot.page,
     pageSize: loaded.snapshot.pageSize,
+  };
+}
+
+export async function continueLiveTvSyncAction() {
+  const gateResult = await gate();
+  if (!gateResult.ok) return { ok: false as const, message: gateResult.message, syncing: false };
+  const writer = createServiceRoleClient() ?? gateResult.supabase;
+  const sync = await advanceFlixSync(writer, gateResult.context.venue.id, { budgetMs: 8000 });
+  return { ok: true as const, syncing: sync.syncing };
+}
+
+export async function refreshFlixChannelsAction(): Promise<LiveTvActionResult & { syncing?: boolean }> {
+  const gateResult = await gate();
+  if (!gateResult.ok) return gateResult;
+  if (gateResult.context.role !== "admin") {
+    return { ok: false, message: "Only the owner can refresh channels." };
+  }
+  const writer = createServiceRoleClient() ?? gateResult.supabase;
+  await markFlixRefreshDue(writer, gateResult.context.venue.id);
+  const sync = await advanceFlixSync(writer, gateResult.context.venue.id, { budgetMs: 8000 });
+  revalidateLiveTv();
+  return { ok: true, message: "Refreshing channels.", syncing: sync.syncing };
+}
+
+export async function liveTvWallStatusAction() {
+  const gateResult = await gate();
+  if (!gateResult.ok) return { ok: false as const, message: gateResult.message };
+  const { data, error } = await gateResult.supabase
+    .from("live_tv_settings" as never)
+    .select("playing, selected_channel_id, external_title")
+    .eq("venue_id", gateResult.context.venue.id)
+    .maybeSingle();
+  if (error && /external_title/i.test(error.message)) {
+    const retry = await gateResult.supabase
+      .from("live_tv_settings" as never)
+      .select("playing, selected_channel_id")
+      .eq("venue_id", gateResult.context.venue.id)
+      .maybeSingle();
+    if (retry.error) return { ok: false as const, message: sqlHint(retry.error.message) };
+    const row = retry.data as { playing?: boolean; selected_channel_id?: string | null } | null;
+    return {
+      ok: true as const,
+      playing: row?.playing === true,
+      selectedChannelId: row?.selected_channel_id ?? null,
+      selectedName: null as string | null,
+    };
+  }
+  if (error) return { ok: false as const, message: sqlHint(error.message) };
+  const row = data as { playing?: boolean; selected_channel_id?: string | null; external_title?: string | null } | null;
+  let selectedName = row?.external_title ?? null;
+  if (row?.selected_channel_id) {
+    const named = await gateResult.supabase
+      .from("live_tv_channels" as never)
+      .select("name")
+      .eq("id", row.selected_channel_id)
+      .maybeSingle();
+    const channel = named.data as { name?: string } | null;
+    if (channel?.name) selectedName = channel.name;
+  }
+  return {
+    ok: true as const,
+    playing: row?.playing === true,
+    selectedChannelId: row?.selected_channel_id ?? null,
+    selectedName,
   };
 }

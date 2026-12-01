@@ -303,6 +303,8 @@ describe("secrets, SSRF, and the admin panel", () => {
           nextTitle: "Sports",
           nextStart: null,
           nextStop: null,
+          nameKey: "cnn",
+          playbackCode: null,
         },
       ],
       totalChannels: 1,

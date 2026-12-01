@@ -1,9 +1,16 @@
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getCronSecret, getServiceRoleKey } from "@/lib/env";
+import { LIVE_TV_FLIX_SQL } from "@/lib/constants";
 import { parseXmltvStream } from "@/lib/live-tv/epg";
+import { channelNameKey } from "@/lib/live-tv/lineup";
 import { chunkItems, generateM3uChannels, iterateByteLines, iterateTextLines } from "@/lib/live-tv/m3u";
+import { assessBrowserPlayback } from "@/lib/live-tv/playback";
 import { sanitizeErrorMessage } from "@/lib/live-tv/secrets";
-import { assessUrl, capStream, safeGet } from "@/lib/live-tv/ssrf";
+import { openSecret } from "@/lib/live-tv/stremio";
+import { fetchFlixResource } from "@/lib/live-tv/flix";
+import { assessUrl, capStream } from "@/lib/live-tv/ssrf";
+import { normalizeXtreamServer, xtreamEpgUrl, xtreamLiveM3uUrl } from "@/lib/live-tv/xtream";
 
 type Client = SupabaseClient;
 
@@ -19,6 +26,10 @@ type PlaylistRow = {
   source_url: string | null;
   source_text: string | null;
   epg_url: string | null;
+  source_kind: "m3u" | "xtream";
+  xtream_server_sealed: string | null;
+  xtream_username_sealed: string | null;
+  xtream_password_sealed: string | null;
   refresh_generation: number;
   pending_generation: number | null;
   pending_started_at: string | null;
@@ -26,6 +37,8 @@ type PlaylistRow = {
   epg_pending: boolean;
   last_refreshed_at: string | null;
 };
+
+type XtreamFetch = { m3u: string; epg: string; base: string };
 
 export type RefreshOutcome =
   | { ok: true; done: true; message: string; channelCount: number }
@@ -45,7 +58,51 @@ async function readPlaylist(client: Client, playlistId: string): Promise<Playlis
     .eq("id", playlistId)
     .maybeSingle();
   if (error) throw new Error("The playlist could not be read.");
-  return (data as PlaylistRow | null) ?? null;
+  if (!data) return null;
+  const row = data as Omit<PlaylistRow, "source_kind" | "xtream_server_sealed" | "xtream_username_sealed" | "xtream_password_sealed">;
+  const extra = await client
+    .from("live_tv_playlists" as never)
+    .select("source_kind, xtream_server_sealed, xtream_username_sealed, xtream_password_sealed")
+    .eq("id", playlistId)
+    .maybeSingle();
+  if (extra.error) {
+    if (/source_kind|xtream_/i.test(extra.error.message)) {
+      return { ...row, source_kind: "m3u", xtream_server_sealed: null, xtream_username_sealed: null, xtream_password_sealed: null };
+    }
+    throw new Error("The playlist could not be read.");
+  }
+  const sealed = (extra.data ?? {}) as {
+    source_kind?: string;
+    xtream_server_sealed?: string | null;
+    xtream_username_sealed?: string | null;
+    xtream_password_sealed?: string | null;
+  };
+  return {
+    ...row,
+    source_kind: sealed.source_kind === "xtream" ? "xtream" : "m3u",
+    xtream_server_sealed: sealed.xtream_server_sealed ?? null,
+    xtream_username_sealed: sealed.xtream_username_sealed ?? null,
+    xtream_password_sealed: sealed.xtream_password_sealed ?? null,
+  };
+}
+
+function openXtream(playlist: PlaylistRow): XtreamFetch | null {
+  if (playlist.source_kind !== "xtream") return null;
+  const secret = getCronSecret() || getServiceRoleKey();
+  if (!secret) throw new Error("Set CRON_SECRET, or the service role key, before refreshing an Xtream playlist.");
+  const server = openSecret(playlist.xtream_server_sealed ?? "", secret);
+  const username = openSecret(playlist.xtream_username_sealed ?? "", secret);
+  const password = openSecret(playlist.xtream_password_sealed ?? "", secret);
+  if (!server || !username || !password) {
+    throw new Error(`The Xtream login could not be read. Save it again after applying ${LIVE_TV_FLIX_SQL}.`);
+  }
+  const normalized = normalizeXtreamServer(server);
+  if (!normalized.ok) throw new Error(normalized.message);
+  return {
+    m3u: xtreamLiveM3uUrl(normalized.server, username, password),
+    epg: xtreamEpgUrl(normalized.server, username, password),
+    base: normalized.server,
+  };
 }
 
 async function maxSort(client: Client, venueId: string) {
@@ -99,37 +156,60 @@ async function countGeneration(client: Client, playlistId: string, generation: n
   return count ?? 0;
 }
 
+function withoutLineupColumns(row: Record<string, unknown>) {
+  const copy = { ...row };
+  delete copy.name_key;
+  delete copy.playback_code;
+  return copy;
+}
+
 async function importChannels(
   client: Client,
   playlist: PlaylistRow,
   pendingGeneration: number,
   deadline: number,
+  fetched: XtreamFetch | null,
 ): Promise<"complete" | "partial"> {
   const existing = await loadExisting(client, playlist.id);
   let nextSort = (await maxSort(client, playlist.venue_id)) + 1;
   const batch: Record<string, unknown>[] = [];
 
+  let lineupColumns = true;
   async function flush() {
     if (batch.length === 0) return;
     const rows = batch.splice(0, batch.length);
-    const { error } = await client.from("live_tv_channels" as never).upsert(rows as never, {
+    const payload = lineupColumns ? rows : rows.map(withoutLineupColumns);
+    const { error } = await client.from("live_tv_channels" as never).upsert(payload as never, {
       onConflict: "playlist_id,source_key",
     });
+    if (error && lineupColumns && /name_key|playback_code/i.test(error.message)) {
+      lineupColumns = false;
+      const retry = await client.from("live_tv_channels" as never).upsert(rows.map(withoutLineupColumns) as never, {
+        onConflict: "playlist_id,source_key",
+      });
+      if (retry.error) throw new Error("A channel batch could not be saved.");
+      return;
+    }
     if (error) throw new Error("A channel batch could not be saved.");
   }
 
   let lines: AsyncIterable<string>;
-  if (playlist.source_url) {
-    const response = await safeGet(playlist.source_url, { timeoutMs: Math.max(3000, deadline - Date.now()) });
+  let baseUrl: string | null;
+  if (fetched) {
+    const response = await fetchFlixResource(fetched.m3u, Math.max(3000, deadline - Date.now()));
+    lines = iterateByteLines(capStream(response.stream, PLAYLIST_MAX_BYTES));
+    baseUrl = fetched.base;
+  } else if (playlist.source_url) {
+    const response = await fetchFlixResource(playlist.source_url, Math.max(3000, deadline - Date.now()));
     lines = iterateByteLines(capStream(response.stream, PLAYLIST_MAX_BYTES));
     playlist = { ...playlist, source_url: response.finalUrl };
+    baseUrl = playlist.source_url;
   } else if (playlist.source_text) {
     lines = iterateTextLines(playlist.source_text);
+    baseUrl = null;
   } else {
     throw new Error("This playlist has no link or pasted text.");
   }
-
-  const baseUrl = playlist.source_url;
   for await (const channel of generateM3uChannels(lines, baseUrl)) {
     const prev = existing.get(channel.sourceKey);
     if (prev?.generation === pendingGeneration) continue;
@@ -148,6 +228,8 @@ async function importChannels(
       sort_order: sortOrder,
       favorite,
       refresh_generation: pendingGeneration,
+      name_key: channelNameKey(channel.name) || null,
+      playback_code: assessBrowserPlayback(channel.streamUrl),
     });
     if (batch.length >= CHANNEL_BATCH) {
       await flush();
@@ -162,7 +244,7 @@ async function importEpg(client: Client, playlist: PlaylistRow, now: Date, deadl
   if (!playlist.epg_url) return;
   const assessed = assessUrl(playlist.epg_url);
   if (!assessed.ok) throw new Error(assessed.reason);
-  const response = await safeGet(playlist.epg_url, { timeoutMs: Math.max(3000, deadline - Date.now()) });
+  const response = await fetchFlixResource(playlist.epg_url, Math.max(3000, deadline - Date.now()));
   const hinted = /\.gz($|\?)/i.test(assessed.url.pathname) || /gzip/i.test(response.contentType);
   const programmes = await parseXmltvStream(capStream(response.stream, EPG_MAX_BYTES), now, hinted);
   if (programmes.length === 0) throw new Error("The guide did not include current programmes.");
@@ -291,7 +373,8 @@ export async function refreshLiveTvPlaylist(
     if (playlist.epg_pending && playlist.pending_generation == null && resume && !stale) {
       const channelCount = await countGeneration(client, playlist.id, playlist.refresh_generation);
       try {
-        await importEpg(client, playlist, now, deadline);
+        const resumed = openXtream(playlist);
+        await importEpg(client, { ...playlist, epg_url: playlist.epg_url ?? resumed?.epg ?? null }, now, deadline);
         await client
           .from("live_tv_playlists" as never)
           .update({ pending_token: null, pending_started_at: null, epg_pending: false } as never)
@@ -316,6 +399,14 @@ export async function refreshLiveTvPlaylist(
     const token = starting ? newToken() : (playlist.pending_token ?? newToken());
     const pendingGeneration = starting ? playlist.refresh_generation + 1 : (playlist.pending_generation ?? playlist.refresh_generation + 1);
 
+    let fetched: XtreamFetch | null = null;
+    try {
+      fetched = openXtream(playlist);
+    } catch (error) {
+      const message = sanitizeErrorMessage(error);
+      await client.from("live_tv_playlists" as never).update({ last_error: message.slice(0, 300) } as never).eq("id", playlist.id);
+      return { ok: false, message };
+    }
     if (playlist.source_url) {
       const assessed = assessUrl(playlist.source_url);
       if (!assessed.ok) {
@@ -325,7 +416,7 @@ export async function refreshLiveTvPlaylist(
           .eq("id", playlist.id);
         return { ok: false, message: assessed.reason };
       }
-    } else if (!playlist.source_text) {
+    } else if (!playlist.source_text && !fetched) {
       return { ok: false, message: "This playlist has no link or pasted text." };
     }
 
@@ -354,20 +445,21 @@ export async function refreshLiveTvPlaylist(
         .eq("id", playlist.id);
     }
 
-    const phase = await importChannels(client, playlist, pendingGeneration, deadline);
+    const phase = await importChannels(client, playlist, pendingGeneration, deadline, fetched);
     const channelCount = await countGeneration(client, playlist.id, pendingGeneration);
     if (phase === "partial") {
       return partial(token, channelCount, "Still loading channels.");
     }
 
-    const wantsEpg = Boolean(playlist.epg_url);
+    const epgUrl = playlist.epg_url ?? fetched?.epg ?? null;
+    const wantsEpg = Boolean(epgUrl);
     await finalizeChannels(client, playlist, pendingGeneration, wantsEpg, token);
     if (!wantsEpg) return { ok: true, done: true, message: "Playlist refreshed.", channelCount };
     if (Date.now() >= deadline - 1000) {
       return partial(token, channelCount, "Channels saved. The guide is next.");
     }
     try {
-      await importEpg(client, { ...playlist, refresh_generation: pendingGeneration }, now, deadline);
+      await importEpg(client, { ...playlist, epg_url: epgUrl, refresh_generation: pendingGeneration }, now, deadline);
       await client
         .from("live_tv_playlists" as never)
         .update({ pending_token: null, pending_started_at: null, epg_pending: false } as never)

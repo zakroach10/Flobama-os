@@ -9,6 +9,7 @@ import { ServerStationPerformances } from "@/components/server-station/performan
 import { ServerStationPhoneUploadPanel } from "@/components/server-station/phone-upload-panel";
 import { useStationNav } from "@/components/server-station/station-nav";
 import { ServerStationWallControls } from "@/components/server-station/wall-controls";
+import { ServerStationLiveTv } from "@/components/server-station/live-tv";
 import { ServerStationYoutubeWall } from "@/components/server-station/youtube-wall";
 import {
   isServerStationMenuEnabled,
@@ -43,6 +44,9 @@ export function StationScreen() {
     return <DisabledMenuNotice title="Menu unavailable" />;
   }
 
+  if (path.startsWith("/server/tv")) {
+    return <ServerStationLiveTv actorName={session.actorName} wall={session.wall} />;
+  }
   if (path.startsWith("/server/youtube")) {
     return <ServerStationYoutubeWall actorName={session.actorName} wall={session.wall} />;
   }

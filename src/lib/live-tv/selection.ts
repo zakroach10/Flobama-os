@@ -18,6 +18,8 @@ export type PublicLiveTvChannel = {
   mustProxy: boolean;
   nowTitle: string | null;
   nextTitle: string | null;
+  /** Other provider URLs for this same channel. The wall tries these only after the first fails. */
+  fallbackUrls: string[];
 };
 
 export type PublicLiveTvState = {
@@ -136,6 +138,7 @@ export function toPublicLiveTvState(input: {
           mustProxy: false,
           nowTitle: channel.nowTitle,
           nextTitle: channel.nextTitle,
+          fallbackUrls: [],
         }
       : null,
   };

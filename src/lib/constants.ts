@@ -173,6 +173,7 @@ export const LIVE_TV_CHANNEL_PAGE_SIZE = 40;
 export const LIVE_TV_SQL = "supabase/migrations/20261130000075_live_tv.sql";
 export const LIVE_TV_STREMIO_SQL = "supabase/migrations/20261130000076_live_tv_stremio.sql";
 export const LIVE_TV_TIMEOUT_SQL = "supabase/migrations/20261130000077_live_tv_timeout_and_stremio_browser.sql";
+export const LIVE_TV_FLIX_SQL = "supabase/migrations/20261130000079_live_tv_flix_sources.sql";
 export const TRIVIA_OBS_SCENE_NAME = "LED Wall - Trivia";
 export const TRIVIA_OBS_BROWSER_SOURCE_NAME = "Trivia LED Browser";
 export const TRIVIA_OBS_COLLECTION_NAME = "FloBama LED Wall";

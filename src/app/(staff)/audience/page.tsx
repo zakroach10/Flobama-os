@@ -17,6 +17,8 @@ import { audienceWallShareUrl } from "@/lib/audience/wall-share";
 import { LiveTvPanel } from "@/components/live-tv/live-tv-panel";
 import { getPublicAppUrl, getPublicSupabaseEnv, getTriviaPublicUrl } from "@/lib/env";
 import { loadLiveTvAdmin } from "@/lib/live-tv/admin-data";
+import { advanceFlixSync } from "@/lib/live-tv/sync";
+import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { liveTvShareUrl } from "@/lib/live-tv/share";
 import { loadAudienceWorkspace } from "@/lib/queries/audience";
 import { AudienceWorkspace } from "@/components/audience/audience-workspace";
@@ -33,9 +35,11 @@ export default async function AudiencePage() {
   const supabase = await createServerSupabaseClient();
   if (!supabase) redirect("/login?next=/audience");
 
-  const [data, liveTv] = await Promise.all([
+  const writer = createServiceRoleClient() ?? supabase;
+  const [data, liveTv, sync] = await Promise.all([
     loadAudienceWorkspace(supabase, context.venue.id),
     loadLiveTvAdmin(supabase, context.venue.id),
+    advanceFlixSync(writer, context.venue.id, { budgetMs: 4000 }),
   ]);
   if (data.missingTable) {
     return (
@@ -71,6 +75,8 @@ export default async function AudiencePage() {
           solidUrl={liveTvShareUrl(getTriviaPublicUrl(), context.venue.id, { background: "solid" })}
           transparentUrl={liveTvShareUrl(getTriviaPublicUrl(), context.venue.id, { background: "transparent" })}
           canControl={authorizeLiveTv(context.role).allowed}
+          canOwn={context.role === "admin"}
+          syncing={sync.syncing}
         />
       }
     />
