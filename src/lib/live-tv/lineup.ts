@@ -39,7 +39,7 @@ export function channelDedupeKey(name: string, id: string): string {
 export function playbackRank(code: string | null | undefined): number {
   if (!code) return 0;
   if (code === "codec") return 1;
-  if (code === "mixed-content") return 2;
+  if (code === "mixed-content" || code === "proxied") return 2;
   return 3;
 }
 
@@ -76,6 +76,18 @@ export function mergeChannels<T extends LineupRow>(rows: T[]): T[] {
     merged.push({ ...best, favorite: list.some((row) => row.favorite) });
   }
   return merged.sort((left, right) => left.sortOrder - right.sortOrder || left.name.localeCompare(right.name) || (left.id < right.id ? -1 : 1));
+}
+
+/** Put a directly playable source ahead of one already marked mixed-content or proxied. */
+export function orderPlaybackUrls(
+  primary: { streamUrl: string; playbackCode: string | null },
+  rows: { streamUrl: string; playbackCode: string | null; sortOrder: number }[],
+): { streamUrl: string; fallbackUrls: string[] } {
+  const rest = fallbackStreamUrls(primary.streamUrl, rows);
+  const ranked = [{ streamUrl: primary.streamUrl, playbackCode: primary.playbackCode, sortOrder: -1 }, ...rows];
+  const byUrl = new Map(ranked.map((row) => [row.streamUrl, row.playbackCode]));
+  const ordered = [primary.streamUrl, ...rest].sort((left, right) => playbackRank(byUrl.get(left)) - playbackRank(byUrl.get(right)));
+  return { streamUrl: ordered[0] ?? primary.streamUrl, fallbackUrls: ordered.slice(1, 4) };
 }
 
 export function fallbackStreamUrls(

@@ -12,7 +12,7 @@ import {
 } from "@/actions/server-station-live-tv";
 import { ServerStationButton, ServerStationShell } from "@/components/server-station/shell";
 import { StationTitles, type StationTitleFixture } from "@/components/server-station/station-titles";
-import { playbackIssueCopy } from "@/lib/live-tv/playback";
+import { playbackDeliveryLabel, playbackIssueCopy } from "@/lib/live-tv/playback";
 import type { LiveTvGroupOption } from "@/lib/live-tv/admin-data";
 import type { ServerStationWallStatus } from "@/lib/server-station/wall-status-shared";
 
@@ -273,6 +273,9 @@ export function ServerStationLiveTv({
                       {channel.nextTitle ? ` · Next ${channel.nextTitle}` : ""}
                     </p>
                     {onWall ? <p className="text-sm font-semibold text-[#f0a58a]">Playing on wall</p> : null}
+                    {playbackDeliveryLabel(channel.playbackCode) ? (
+                      <p className="text-sm font-semibold text-[#f0a58a]">{playbackDeliveryLabel(channel.playbackCode)}</p>
+                    ) : null}
                     {issue ? (
                       <p className="text-sm text-amber-200">
                         {issue.message} {issue.suggestion}

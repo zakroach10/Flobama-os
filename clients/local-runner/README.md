@@ -67,6 +67,25 @@ CLI helpers: `--ecamm-discover`, `--ecamm-status`.
 
 Original Dropbox files are never renamed, moved, deleted, or placed in the ad media cache eviction pool.
 
+## Live TV relay
+
+Flix live playlists are HTTPS, but their video segments are often plain HTTP. An HTTPS OBS page blocks those segments. The Local Runner rewrites them through `http://127.0.0.1`, which Chromium treats as a trustworthy origin, so the venue's own connection still fetches the video.
+
+The relay starts with the Local Runner on port 4173. Health check: `http://127.0.0.1:4173/live-tv/health`.
+
+To run only the relay (or to start it at login):
+
+```bash
+cd clients/local-runner
+node lib/hls-relay.mjs
+```
+
+That listens on `http://127.0.0.1:4174` unless `FLOBAMA_LIVE_TV_RELAY_PORT` is set. It binds to loopback, issues a short-lived token from the health check, and only fetches hosts that appear in a Flix playlist chain (`live.flixnest.app` and `live2`–`live6`, then redirect and segment hosts from those playlists).
+
+macOS autostart for the full runner, which includes the relay: `macos/install.sh`.
+
+If the relay is not running, the wall uses the FloBama server proxy for that channel only. That path uses server bandwidth and counts as a second Flix-Streams location.
+
 ## Dev
 
 ```bash

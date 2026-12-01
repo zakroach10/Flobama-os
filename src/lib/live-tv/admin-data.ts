@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LIVE_TV_CHANNEL_PAGE_SIZE, LIVE_TV_FLIX_SQL, LIVE_TV_SQL } from "@/lib/constants";
-import { channelNameKey, fallbackStreamUrls } from "@/lib/live-tv/lineup";
+import { channelNameKey, orderPlaybackUrls } from "@/lib/live-tv/lineup";
 import type { LiveTvSelection } from "@/lib/live-tv/selection";
 
 type Client = SupabaseClient;
@@ -538,16 +538,19 @@ export async function loadPublicPlayback(
       const published = new Map(
         ((generations.data ?? []) as Array<{ id: string; refresh_generation: number }>).map((row) => [row.id, row.refresh_generation]),
       );
-      fallbackUrls = fallbackStreamUrls(
-        channel.stream_url,
-        rows
-          .filter((row) => row.id !== channel.id && published.get(row.playlist_id) === row.refresh_generation)
-          .map((row) => ({
-            streamUrl: row.stream_url,
-            playbackCode: row.playback_code,
-            sortOrder: row.sort_order,
-          })),
+      const siblings = rows
+        .filter((row) => row.id !== channel.id && published.get(row.playlist_id) === row.refresh_generation)
+        .map((row) => ({
+          streamUrl: row.stream_url,
+          playbackCode: row.playback_code,
+          sortOrder: row.sort_order,
+        }));
+      const ordered = orderPlaybackUrls(
+        { streamUrl: channel.stream_url, playbackCode: channel.playback_code ?? null },
+        siblings,
       );
+      channel.stream_url = ordered.streamUrl;
+      fallbackUrls = ordered.fallbackUrls;
     }
   }
   return {

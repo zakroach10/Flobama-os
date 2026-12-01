@@ -22,7 +22,7 @@ import { StremioPanel } from "@/components/live-tv/stremio-panel";
 import { LIVE_TV_FPS, LIVE_TV_HEIGHT, LIVE_TV_WIDTH } from "@/lib/constants";
 import type { LiveTvChannelRow, LiveTvGroupOption, LiveTvSnapshot } from "@/lib/live-tv/admin-data";
 import { reorderItems } from "@/lib/audience/order";
-import { playbackIssueCopy } from "@/lib/live-tv/playback";
+import { playbackDeliveryLabel, playbackIssueCopy } from "@/lib/live-tv/playback";
 import type { LiveTvBackground } from "@/lib/live-tv/share";
 
 export function LiveTvPanel({
@@ -466,8 +466,10 @@ function Limitations({ proxyEnabled }: { proxyEnabled: boolean }) {
         <li>The OBS page is HTTPS. Browsers block HTTP video on that page. Use an HTTPS stream, or turn on the optional proxy.</li>
         <li>Many providers omit CORS headers, so the browser refuses a valid stream. The player then shows the FloBama frame and retries.</li>
         <li>
-          The optional proxy stays off unless you turn it on above. It is {proxyEnabled ? "on" : "off"} right now. Leave it
-          off so the wall does not use a second Flix-Streams location. Vercel ends each
+          The optional proxy toggle stays off unless you turn it on above. It is {proxyEnabled ? "on" : "off"} right now.
+          Channels whose video segments are HTTP use the local relay on the OBS computer when it is running. If that
+          relay is not running, those channels are proxied automatically. That automatic proxy uses server bandwidth
+          and counts as another Flix-Streams location. Vercel ends each
           proxy request at the plan time limit (often 10–60 seconds) and this app caps a proxied file at 6 MB. A
           continuous MPEG-TS or long MP4 cannot stay open for a whole show. HLS can work when each playlist and segment
           finishes inside those limits. The proxy only fetches the host of the channel that is on, plus extra hosts you
@@ -647,6 +649,9 @@ function ChannelBrowser({
                   {channel.nextTitle ? ` · Next ${channel.nextTitle}${clock(channel.nextStart)}` : ""}
                 </p>
                 {onWall ? <p className="text-xs font-medium">Playing on wall</p> : null}
+                {playbackDeliveryLabel(channel.playbackCode) ? (
+                  <p className="text-xs font-medium">{playbackDeliveryLabel(channel.playbackCode)}</p>
+                ) : null}
                 {issue ? (
                   <p className="text-xs text-destructive">
                     {issue.message} {issue.suggestion}

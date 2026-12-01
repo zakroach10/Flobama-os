@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { FlobamaLogo } from "@/components/brand/flobama-logo";
 import { LIVE_TV_HEIGHT, LIVE_TV_POLL_MS, LIVE_TV_WIDTH } from "@/lib/constants";
-import { assessBrowserPlayback, classifyHlsFailure, nextPlaybackStep, playbackIssueCopy } from "@/lib/live-tv/playback";
+import { assessBrowserPlayback, channelUnavailable, chooseRecovery, classifyHlsFailure, type LiveDelivery, type PlaybackFailure } from "@/lib/live-tv/playback";
 import { liveTvProxyPath } from "@/lib/live-tv/proxy-path";
+import { detectLiveTvRelay, relayHlsUrl } from "@/lib/live-tv/relay-client";
 import type { PublicLiveTvState } from "@/lib/live-tv/selection";
 import type { LiveTvBackground } from "@/lib/live-tv/share";
 
@@ -36,9 +37,10 @@ export function LiveTvStage({
   const [statusKey, setStatusKey] = useState(channelKey);
   if (statusKey !== channelKey) {
     setStatusKey(channelKey);
-    setStatus(state.channel ? "Standing by." : null);
+    setStatus(state.playing && state.channel ? "Connecting…" : null);
   }
-  const overlay = preview === "standby" ? "Standing by." : preview === "on-air" ? null : state.channel ? status : standbyCopy(state);
+  const idleCopy = preview === "standby" ? "Standing by." : preview === "on-air" ? null : !state.playing || !state.channel ? standbyCopy(state) : null;
+  const chip = idleCopy || preview ? null : status;
 
   useEffect(() => {
     stateRef.current = state;
@@ -82,8 +84,10 @@ export function LiveTvStage({
     let hls: { destroy: () => void; startLoad: () => void; recoverMediaError: () => void } | null = null;
     let retry = 0;
     let strikes = 0;
-    let usingProxy = false;
+    let delivery: LiveDelivery = "direct";
     let sourceIndex = 0;
+    const relayRef = { current: null as { origin: string; token: string } | null };
+    const reported = new Set<string>();
     const channel = state.channel;
     const sources = channel ? [channel.streamUrl, ...(channel.fallbackUrls ?? [])].filter((url) => url.length > 0) : [];
 
@@ -102,87 +106,83 @@ export function LiveTvStage({
     }
     const active = channel;
 
-    function showIssue(code: "mixed-content" | "drm" | "unsupported" | "codec" | "cors") {
-      const issue = playbackIssueCopy(code);
-      setStatus(issue ? `${issue.message} ${issue.suggestion}` : "This stream cannot play in the browser.");
+    function report(code: "mixed-content" | "proxied" | "drm" | "unsupported" | "codec" | "cors") {
+      const key = `${active.id}:${code}`;
+      if (reported.has(key) || active.id === "external") return;
+      reported.add(key);
+      void fetch(`/api/public/v1/live-tv/${encodeURIComponent(proxyToken)}/status`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ channelId: active.id, code }),
+      }).catch(() => undefined);
     }
 
-    function failOver(failure: Parameters<typeof nextPlaybackStep>[0]["failure"]) {
-      const step = nextPlaybackStep({
+    function failOver(failure: PlaybackFailure) {
+      const step = chooseRecovery({
         failure,
-        strikes,
+        delivery,
+        relayUp: Boolean(relayRef.current),
         sourceIndex,
         sourceCount: sources.length,
-        proxyEnabled: stateRef.current.proxyEnabled,
-        usingProxy,
       });
       strikes += 1;
+      setStatus(step.label);
       if (step.action === "fail") {
-        if (failure === "drm" || failure === "codec" || failure === "cors") showIssue(failure);
-        else setStatus(step.suggestion ? `${step.message} ${step.suggestion}` : step.message);
+        if (failure === "mixed-content" || failure === "drm" || failure === "codec" || failure === "cors" || failure === "unsupported") {
+          report(failure);
+        }
+        setStatus(step.label.startsWith("Channel unavailable") ? step.label : channelUnavailable(failure));
         return;
       }
       if (step.action === "next-source") {
         sourceIndex += 1;
-        strikes = 0;
-        setStatus("Standing by.");
-        void start(false);
+        delivery = "direct";
+        void start();
+        return;
+      }
+      if (step.action === "relay") {
+        delivery = "relay";
+        void start();
         return;
       }
       if (step.action === "proxy") {
-        strikes = 0;
-        void start(true);
+        delivery = "proxy";
+        void start();
         return;
       }
-      if (step.action === "start-load" && hls) {
-        hls.startLoad();
-        return;
-      }
-      if (step.action === "recover-media" && hls) {
+      if (hls && failure === "media" && strikes <= 2) {
         hls.recoverMediaError();
         return;
       }
-      setStatus(step.message);
+      if (hls && strikes <= 2) {
+        hls.startLoad();
+        return;
+      }
       const delay = Math.min(15_000, 1000 * 2 ** Math.min(strikes, 4));
       retry = window.setTimeout(() => {
-        if (!destroyed) void start(usingProxy);
+        if (!destroyed) void start();
       }, delay);
     }
 
-    async function start(useProxy: boolean) {
+    async function start() {
       if (destroyed || !video) return;
       const direct = sources[sourceIndex];
       if (!direct) return;
+      if (!relayRef.current) relayRef.current = await detectLiveTvRelay();
       const code = assessBrowserPlayback(direct);
-      if (code === "drm" || code === "unsupported") {
-        if (sourceIndex + 1 < sources.length) {
-          sourceIndex += 1;
-          setStatus("Standing by.");
-          await start(false);
-          return;
-        }
-        showIssue(code);
+      if ((code === "drm" || code === "unsupported" || code === "mixed-content") && delivery === "direct") {
+        failOver(code);
         return;
       }
-      if (code === "mixed-content" && !useProxy) {
-        if (stateRef.current.proxyEnabled) {
-          await start(true);
-          return;
-        }
-        if (sourceIndex + 1 < sources.length) {
-          sourceIndex += 1;
-          setStatus("Standing by.");
-          await start(false);
-          return;
-        }
-        showIssue("mixed-content");
-        return;
-      }
-      usingProxy = useProxy;
-      const url = useProxy ? liveTvProxyPath(proxyToken, direct, pinnedChannelId) : direct;
+      const relay = relayRef.current;
+      const url = delivery === "relay" && relay
+        ? relayHlsUrl(relay.origin, relay.token, direct)
+        : delivery === "proxy"
+          ? liveTvProxyPath(proxyToken, direct, pinnedChannelId)
+          : direct;
       hls?.destroy();
       hls = null;
-      setStatus("Standing by.");
+      if (delivery === "direct") setStatus("Connecting…");
       const wantsHls = active.kind === "hls" || url.includes(".m3u8") || url.includes("/proxy/");
       if (wantsHls && active.kind !== "file") {
         const { default: Hls } = await import("hls.js");
@@ -201,11 +201,15 @@ export function LiveTvStage({
           player.attachMedia(video);
           player.on(Hls.Events.MANIFEST_PARSED, () => {
             strikes = 0;
+            if (delivery === "relay") report("mixed-content");
+            if (delivery === "proxy") report("proxied");
+            if (delivery === "direct") setStatus(null);
             void video.play().catch(() => failOver("network"));
           });
           player.on(Hls.Events.ERROR, (_event, data) => {
             if (!data.fatal) return;
-            const failure = classifyHlsFailure(String(data.details ?? ""), data.response?.code ?? null);
+            const fragUrl = typeof data.frag?.url === "string" ? data.frag.url : null;
+            const failure = classifyHlsFailure(String(data.details ?? ""), data.response?.code ?? null, fragUrl);
             if (failure === "drm" || failure === "codec") {
               player.destroy();
               hls = null;
@@ -221,11 +225,11 @@ export function LiveTvStage({
 
     video.muted = forceMute || state.muted;
     video.volume = state.volume;
-    void start(Boolean(active.mustProxy)).catch(() => failOver("network"));
+    void start().catch(() => failOver("network"));
 
     const onPlaying = () => {
       strikes = 0;
-      setStatus(null);
+      if (delivery === "direct") setStatus(null);
     };
     const onError = () => failOver("network");
     video.addEventListener("playing", onPlaying);
@@ -311,11 +315,16 @@ export function LiveTvStage({
             ))}
           </video>
         )}
-        {overlay ? (
+        {idleCopy ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-[#07090d] px-16 text-center text-white">
             <FlobamaLogo className="w-[420px]" priority />
             <p className="text-5xl font-semibold tracking-tight">Live TV</p>
-            <p className="max-w-3xl text-3xl text-white/80">{overlay}</p>
+            <p className="max-w-3xl text-3xl text-white/80">{idleCopy}</p>
+          </div>
+        ) : null}
+        {chip ? (
+          <div className="absolute top-8 right-8 left-8 z-10 rounded-2xl bg-black/80 px-6 py-4 text-white shadow-lg">
+            <p className="text-2xl font-semibold">{chip}</p>
           </div>
         ) : null}
         {bug && state.channel ? (

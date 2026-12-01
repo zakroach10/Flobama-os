@@ -24,7 +24,9 @@ import {
   fallbackStreamUrls,
   mergeChannels,
 } from "@/lib/live-tv/lineup";
-import { assessBrowserPlayback, classifyHlsFailure, nextPlaybackStep, playbackIssueCopy } from "@/lib/live-tv/playback";
+import { assessBrowserPlayback, chooseRecovery, classifyHlsFailure, nextPlaybackStep, playbackIssueCopy } from "@/lib/live-tv/playback";
+import { orderPlaybackUrls } from "@/lib/live-tv/lineup";
+import { rewritePlaylist, isLoopbackAddress, FLIX_ENTRY_HOSTS } from "../clients/local-runner/lib/hls-relay.mjs";
 import { catalogMatchesBrowseType } from "@/lib/live-tv/stremio-browse";
 import { FLIX_LIVE_HOSTS, FLIX_PROVIDERS, flixCandidateUrls, flixLiveUrl } from "@/lib/live-tv/flix";
 import { wallStreamChoice, type WallStreamChoice } from "@/lib/live-tv/stremio-wall";
@@ -79,6 +81,51 @@ describe("combined channel list", () => {
         { streamUrl: "https://cdn.example/cnn-2.m3u8", playbackCode: null, sortOrder: 4 },
       ]),
     ).toEqual(["https://cdn.example/cnn-2.m3u8", "https://cdn.example/cnn-alt.m3u8"]);
+  });
+});
+
+describe("mixed-content HLS", () => {
+  it("rewrites a redirected playlist whose segments are http", () => {
+    const playlist = [
+      "#EXTM3U",
+      "#EXT-X-KEY:METHOD=AES-128,URI=\"key.key\"",
+      "http://185.245.1.237:80/hls/hash/1.ts",
+    ].join("\n");
+    const finalUrl = "https://vps.example/svt/hls/index.m3u8";
+    const rewritten = rewritePlaylist(playlist, finalUrl, (absolute: string) => `relay:${absolute}`);
+    expect(rewritten).toContain("relay:http://185.245.1.237/hls/hash/1.ts");
+    expect(rewritten).toContain("relay:https://vps.example/svt/hls/key.key");
+    expect(rewritten).not.toContain("t=signed");
+    expect(classifyHlsFailure("fragLoadError", 0, "http://185.245.1.237/hls/hash/1.ts")).toBe("mixed-content");
+    expect(isLoopbackAddress("127.0.0.1")).toBe(true);
+    expect(isLoopbackAddress("8.8.8.8")).toBe(false);
+    expect(FLIX_ENTRY_HOSTS).toContain("live.flixnest.app");
+    expect(chooseRecovery({
+      failure: "mixed-content",
+      delivery: "direct",
+      relayUp: true,
+      sourceIndex: 0,
+      sourceCount: 2,
+    }).action).toBe("relay");
+    expect(chooseRecovery({
+      failure: "mixed-content",
+      delivery: "relay",
+      relayUp: false,
+      sourceIndex: 0,
+      sourceCount: 1,
+    }).action).toBe("proxy");
+    expect(chooseRecovery({
+      failure: "mixed-content",
+      delivery: "proxy",
+      relayUp: false,
+      sourceIndex: 0,
+      sourceCount: 1,
+    }).label).toContain("Channel unavailable");
+    const ordered = orderPlaybackUrls(
+      { streamUrl: "https://live.example/a.m3u8", playbackCode: "mixed-content" },
+      [{ streamUrl: "https://live.example/b.m3u8", playbackCode: null, sortOrder: 2 }],
+    );
+    expect(ordered.streamUrl).toBe("https://live.example/b.m3u8");
   });
 });
 

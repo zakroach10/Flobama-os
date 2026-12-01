@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { loadProxyGrant } from "@/lib/live-tv/admin-data";
 import { decodeProxyTarget, liveTvProxyPath, rewriteHlsPlaylist, proxyHostAllowed } from "@/lib/live-tv/proxy-path";
+import { signedProxyPath, verifyProxyTarget } from "@/lib/live-tv/proxy-sign";
 import { sanitizeErrorMessage } from "@/lib/live-tv/secrets";
 import { liveTvChannelParam, normalizeLiveTvToken, verifyLiveTvShareToken } from "@/lib/live-tv/share";
 import { assessUrl, capStream, safeGet, SafeFetchError } from "@/lib/live-tv/ssrf";
@@ -13,6 +14,32 @@ export const maxDuration = 15;
 
 const PLAYLIST_CAP = 1_500_000;
 const MEDIA_CAP = 6 * 1024 * 1024;
+
+async function matchesPlayingStream(
+  admin: NonNullable<ReturnType<typeof createServiceRoleClient>>,
+  venueId: string,
+  channelId: string | null,
+  target: string,
+) {
+  const settings = await admin
+    .from("live_tv_settings" as never)
+    .select("playing, selected_channel_id, external_stream_url")
+    .eq("venue_id", venueId)
+    .maybeSingle();
+  const row = settings.data as { playing?: boolean; selected_channel_id?: string | null; external_stream_url?: string | null } | null;
+  if (!row?.playing) return false;
+  if (row.external_stream_url && sameResource(row.external_stream_url, target)) return true;
+  const id = channelId ?? row.selected_channel_id ?? null;
+  if (!id) return false;
+  const channel = await admin
+    .from("live_tv_channels" as never)
+    .select("stream_url")
+    .eq("id", id)
+    .eq("venue_id", venueId)
+    .maybeSingle();
+  const stream = (channel.data as { stream_url?: string } | null)?.stream_url ?? "";
+  return Boolean(stream) && sameResource(stream, target);
+}
 
 function sameResource(left: string, right: string) {
   try {
@@ -50,19 +77,24 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
 
   const admin = createServiceRoleClient();
   if (!admin) return NextResponse.json({ error: "Live TV is not configured." }, { status: 503 });
-  const grant = await loadProxyGrant(admin, verified.venueId, liveTvChannelParam(requestUrl.searchParams.get("channel")));
-  if (!grant) return NextResponse.json({ error: "The proxy is off." }, { status: 404 });
-  if (grant.blockedUrls.some((blocked) => sameResource(blocked, target))) {
+  const channelId = liveTvChannelParam(requestUrl.searchParams.get("channel"));
+  const exp = Number(requestUrl.searchParams.get("exp"));
+  const sig = requestUrl.searchParams.get("sig") ?? "";
+  const signed = verifyProxyTarget(target, exp, sig);
+  const grant = await loadProxyGrant(admin, verified.venueId, channelId);
+  const autoRoot = signed ? false : await matchesPlayingStream(admin, verified.venueId, channelId, target);
+  if (!signed && !grant && !autoRoot) return NextResponse.json({ error: "The proxy is off." }, { status: 404 });
+  if (grant && !signed && grant.blockedUrls.some((blocked) => sameResource(blocked, target))) {
     return NextResponse.json({ error: "That link cannot be proxied." }, { status: 403 });
   }
-  if (!proxyHostAllowed(assessed.url.hostname, grant.streamHost, grant.allowlist)) {
+  if (grant && !signed && !autoRoot && !proxyHostAllowed(assessed.url.hostname, grant.streamHost, grant.allowlist)) {
     return NextResponse.json({ error: "That host is not allowed for this channel." }, { status: 403 });
   }
 
   try {
     const upstream = await safeGet(target, {
       timeoutMs: 8000,
-      headers: grant.requestHeaders,
+      headers: grant?.requestHeaders ?? {},
     });
     const head = await new Promise<Buffer>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -93,8 +125,8 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
       /mpegurl|m3u8/i.test(upstream.contentType) || head.subarray(0, 7).toString("utf8").startsWith("#EXTM3U");
     if (looksLikePlaylist) {
       const body = (await bufferStream(combined, PLAYLIST_CAP)).toString("utf8");
-      const channelId = liveTvChannelParam(requestUrl.searchParams.get("channel"));
       const rewritten = rewriteHlsPlaylist(body, upstream.finalUrl, (absolute) => {
+        if (signed || autoRoot || !grant) return signedProxyPath(token, absolute, channelId);
         let host = "";
         try {
           host = new URL(absolute).hostname;

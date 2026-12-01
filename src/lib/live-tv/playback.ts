@@ -28,7 +28,7 @@ export function playbackIssueCopy(code: string | null | undefined): { message: s
   if (code === "mixed-content") {
     return {
       message: "This stream is HTTP, and the wall page is HTTPS, so the browser blocks it.",
-      suggestion: "Use the provider's HTTPS link. The optional proxy can relay it, but that counts as another Flix-Streams location.",
+      suggestion: "Start the local relay on the OBS computer, or leave the wall on the automatic server proxy. The proxy counts as another Flix-Streams location.",
     };
   }
   if (code === "drm") {
@@ -58,7 +58,47 @@ export function playbackIssueCopy(code: string | null | undefined): { message: s
   return null;
 }
 
-export type PlaybackFailure = "network" | "media" | "drm" | "codec" | "cors" | "stall";
+export type PlaybackFailure = "network" | "media" | "drm" | "codec" | "cors" | "stall" | "mixed-content" | "unsupported";
+export type LiveDelivery = "direct" | "relay" | "proxy";
+
+export function playbackDeliveryLabel(code: string | null | undefined): "Needs relay" | "Proxied" | null {
+  if (code === "proxied") return "Proxied";
+  if (code === "mixed-content") return "Needs relay";
+  return null;
+}
+
+export function channelUnavailable(code: string): string {
+  const issue = playbackIssueCopy(code);
+  return `Channel unavailable: ${issue?.message ?? "The channel did not start."}`;
+}
+
+/**
+ * Direct playback first. HTTP segments go to the loopback relay, then the server proxy.
+ * A terminal failure stays on screen instead of being replaced by the idle standby line.
+ */
+export function chooseRecovery(input: {
+  failure: PlaybackFailure;
+  delivery: LiveDelivery;
+  relayUp: boolean;
+  sourceIndex: number;
+  sourceCount: number;
+}): { action: "relay" | "proxy" | "next-source" | "retry" | "fail"; label: string } {
+  const mixed = input.failure === "mixed-content";
+  if (input.failure === "drm" || input.failure === "codec" || input.failure === "unsupported") {
+    if (input.sourceIndex + 1 < input.sourceCount) return { action: "next-source", label: "Trying another source." };
+    return { action: "fail", label: channelUnavailable(input.failure) };
+  }
+  if (mixed && input.delivery === "direct" && input.relayUp) {
+    return { action: "relay", label: "Playing through the local relay." };
+  }
+  if (mixed && input.delivery !== "proxy") {
+    return { action: "proxy", label: "Proxied. This uses server bandwidth and counts as another location." };
+  }
+  if (input.sourceIndex + 1 < input.sourceCount) return { action: "next-source", label: "Trying another source." };
+  if (mixed) return { action: "fail", label: channelUnavailable("mixed-content") };
+  if (input.failure === "cors") return { action: "fail", label: channelUnavailable("cors") };
+  return { action: "retry", label: "Reconnecting." };
+}
 export type RecoveryAction = "start-load" | "recover-media" | "restart" | "next-source" | "proxy" | "fail";
 
 /**
@@ -114,8 +154,9 @@ export function nextPlaybackStep(input: {
   };
 }
 
-export function classifyHlsFailure(details: string, responseCode: number | null): PlaybackFailure {
+export function classifyHlsFailure(details: string, responseCode: number | null, resourceUrl?: string | null): PlaybackFailure {
   const text = details.toLowerCase();
+  if (resourceUrl?.startsWith("http:") || text.includes("mixed content") || text.includes("mixed-content")) return "mixed-content";
   if (/keysystem|drm|encrypted/.test(text)) return "drm";
   if (/codec|bufferaddcodec|manifestincompatible/.test(text)) return "codec";
   if (responseCode === 0 || text.includes("cors")) return "cors";
