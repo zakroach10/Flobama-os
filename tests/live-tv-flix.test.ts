@@ -45,6 +45,24 @@ describe("combined channel list", () => {
     expect(channelNameKey("CNN HD")).toBe("cnn");
     expect(channelNameKey("BBC One (FHD)")).toBe("bbc one");
     expect(channelDedupeKey("HD", "row-1")).toBe("row:row-1");
+    expect(channelNameKey("HD")).toBeNull();
+    expect(channelNameKey("ΣΚΑΪ HD")).toBe(channelNameKey("σκαϊ"));
+    expect(channelNameKey("Новости HD")).toBe(channelNameKey("новости"));
+    expect(channelNameKey("الجزيرة الرياضية HD")).toBe(channelNameKey("الجزيرة الرياضية"));
+    expect(channelNameKey("新闻频道")).toBe("新闻频道");
+    expect(channelNameKey("***")).toBeNull();
+    for (const key of ["ΣΚΑΪ HD", "Новости HD", "الجزيرة الرياضية", "新闻频道"]) {
+      expect(channelNameKey(key)).not.toBe("");
+    }
+    const greek = mergeChannels([
+      { id: "g1", name: "ΣΚΑΪ HD", playbackCode: "unsupported", sortOrder: 2, favorite: false, groupTitle: "GR" },
+      { id: "g2", name: "σκαϊ", playbackCode: null, sortOrder: 4, favorite: true, groupTitle: "GR" },
+      { id: "cjk", name: "新闻频道", playbackCode: null, sortOrder: 1, favorite: false, groupTitle: "CN" },
+      { id: "cjk2", name: "新闻频道 HD", playbackCode: "codec", sortOrder: 3, favorite: false, groupTitle: "CN" },
+    ]);
+    expect(greek.map((row) => row.id)).toEqual(["cjk", "g2"]);
+    expect(greek.find((row) => row.id === "g2")?.favorite).toBe(true);
+    expect(channelNameKey("ΣΚΑΪ HD")).not.toBe("");
     const merged = mergeChannels([
       { id: "b", name: "CNN HD", playbackCode: "unsupported", sortOrder: 2, favorite: false, groupTitle: "News" },
       { id: "a", name: "CNN", playbackCode: null, sortOrder: 5, favorite: true, groupTitle: "USA" },

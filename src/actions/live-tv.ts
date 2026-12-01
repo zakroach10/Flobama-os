@@ -418,8 +418,8 @@ export async function setLiveTvFavoriteAction(input: unknown): Promise<LiveTvAct
   if (current.error) return { ok: false, message: sqlHint(current.error.message) };
   const named = current.data as { name?: string; name_key?: string | null } | null;
   if (!named) return { ok: false, message: "That channel could not be updated." };
-  const nameKey = named.name_key || (named.name ? channelNameKey(named.name) : "");
-  if (nameKey.length >= 3) {
+  const nameKey = named.name_key || (named.name ? channelNameKey(named.name) : null);
+  if (nameKey && nameKey.length >= 3) {
     const updated = await gateResult.supabase
       .from("live_tv_channels" as never)
       .update({ favorite: parsed.data.favorite } as never)

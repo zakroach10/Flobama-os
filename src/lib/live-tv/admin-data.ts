@@ -33,7 +33,7 @@ export type LiveTvChannelRow = {
   nextTitle: string | null;
   nextStart: string | null;
   nextStop: string | null;
-  nameKey: string;
+  nameKey: string | null;
   playbackCode: string | null;
 };
 

@@ -69,8 +69,9 @@ alter table public.live_tv_channels
   check (playback_code is null or playback_code in ('mixed-content', 'drm', 'unsupported', 'codec'));
 
 -- Approximate the app's name key so existing rows can merge before the next refresh.
+-- Non-Latin names collapse to an empty string here; store null so the length check allows them.
 update public.live_tv_channels
-set name_key = left(
+set name_key = nullif(left(
   trim(both from regexp_replace(
     regexp_replace(
       regexp_replace(lower(name), '\[[^\]]*\]|\([^)]*\)', ' ', 'g'),
@@ -83,7 +84,7 @@ set name_key = left(
     'g'
   )),
   120
-)
+), '')
 where name_key is null;
 
 create index if not exists live_tv_channels_venue_name_key_idx

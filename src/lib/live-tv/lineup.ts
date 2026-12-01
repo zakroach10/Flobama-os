@@ -1,21 +1,38 @@
 export type PlaybackCode = "mixed-content" | "drm" | "unsupported" | "codec";
 
-export function channelNameKey(name: string): string {
-  const stripped = name
+/** Lowercased name with quality tags and punctuation removed. Keeps Greek, Arabic, Cyrillic, and CJK. */
+export function normalizedChannelName(name: string): string {
+  return name
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
-    .replace(/\b(hd|sd|fhd|uhd|4k|8k|hevc|h265|h264|1080p|720p|2160p|fullhd|high definition)\b/g, " ")
+    .replace(/\b(hd|sd|fhd|uhd|4k|8k|hevc|h265|h264|1080p|720p|2160p|fullhd|high definition)\b/gi, " ")
     .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return stripped.slice(0, 120);
 }
 
-/** Names shorter than three characters stay on their own row so a leftover "HD" cannot collapse the list. */
+/**
+ * Key stored on a channel row. Never returns "".
+ * Latin names keep the short ASCII key. Other scripts keep the normalized name.
+ * A name that is only a quality tag or punctuation returns null.
+ */
+export function channelNameKey(name: string): string | null {
+  const folded = normalizedChannelName(name);
+  const latin = folded.replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  const chosen = latin.length >= 3 ? latin : folded;
+  const clipped = chosen.slice(0, 120).trim();
+  return clipped.length > 0 ? clipped : null;
+}
+
+/** Merge on the stored-style key, or the normalized name when that key is missing or shorter than 3 characters. */
 export function channelDedupeKey(name: string, id: string): string {
   const key = channelNameKey(name);
-  return key.length >= 3 ? key : `row:${id}`;
+  if (key && key.length >= 3) return key;
+  const folded = normalizedChannelName(name);
+  if (folded.length > 0) return folded.slice(0, 120);
+  return `row:${id}`;
 }
 
 /** Lower is a better browser source. Null means the URL looks playable. */

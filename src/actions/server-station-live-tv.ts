@@ -152,8 +152,8 @@ export async function favoriteServerStationChannelAction(input: unknown) {
     .maybeSingle();
   const named = current.data as { name?: string; name_key?: string | null } | null;
   if (current.error || !named) return { ok: false as const, message: "That channel could not be updated." };
-  const nameKey = named.name_key || (named.name ? channelNameKey(named.name) : "");
-  if (nameKey.length >= 3) {
+  const nameKey = named.name_key || (named.name ? channelNameKey(named.name) : null);
+  if (nameKey && nameKey.length >= 3) {
     await gateResult.client
       .from("live_tv_channels" as never)
       .update({ favorite: parsed.data.favorite } as never)

@@ -228,7 +228,7 @@ async function importChannels(
       sort_order: sortOrder,
       favorite,
       refresh_generation: pendingGeneration,
-      name_key: channelNameKey(channel.name) || null,
+      name_key: channelNameKey(channel.name),
       playback_code: assessBrowserPlayback(channel.streamUrl),
     });
     if (batch.length >= CHANNEL_BATCH) {
