@@ -365,6 +365,7 @@ export async function loadProxyGrant(client: Client, venueId: string, channelId:
   };
 }
 
+/** Reads the saved stream address only. Direct playback must not fetch that URL from this server. */
 export async function loadPublicPlayback(
   client: Client,
   venueId: string,

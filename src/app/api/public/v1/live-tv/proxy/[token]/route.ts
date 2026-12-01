@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { loadProxyGrant } from "@/lib/live-tv/admin-data";
 import { decodeProxyTarget, liveTvProxyPath, rewriteHlsPlaylist, proxyHostAllowed } from "@/lib/live-tv/proxy-path";
 import { signedProxyPath, verifyProxyTarget } from "@/lib/live-tv/proxy-sign";
+import { parseRetryAfterMs } from "@/lib/live-tv/backoff";
 import { sanitizeErrorMessage } from "@/lib/live-tv/secrets";
 import { liveTvChannelParam, normalizeLiveTvToken, verifyLiveTvShareToken } from "@/lib/live-tv/share";
 import { assessUrl, capStream, safeGet, SafeFetchError } from "@/lib/live-tv/ssrf";
@@ -151,6 +152,13 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
       },
     });
   } catch (error) {
+    if (error instanceof SafeFetchError && error.status === 429) {
+      const wait = Math.max(1, Math.ceil((parseRetryAfterMs(error.retryAfter) ?? 5_000) / 1000));
+      return NextResponse.json(
+        { error: "The stream host asked us to slow down." },
+        { status: 429, headers: { "retry-after": String(wait) } },
+      );
+    }
     const status = error instanceof SafeFetchError && error.code === "blocked" ? 400 : 502;
     return NextResponse.json({ error: sanitizeErrorMessage(error, "The stream could not be fetched.") }, { status });
   }

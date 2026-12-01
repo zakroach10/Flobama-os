@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FlobamaLogo } from "@/components/brand/flobama-logo";
+import { rateLimitStatus, retryDelayMs } from "@/lib/live-tv/backoff";
 import { LIVE_TV_HEIGHT, LIVE_TV_POLL_MS, LIVE_TV_WIDTH } from "@/lib/constants";
 import { assessBrowserPlayback, channelUnavailable, chooseRecovery, classifyHlsFailure, type LiveDelivery, type PlaybackFailure } from "@/lib/live-tv/playback";
 import { liveTvProxyPath } from "@/lib/live-tv/proxy-path";
@@ -84,6 +85,8 @@ export function LiveTvStage({
     let hls: { destroy: () => void; startLoad: () => void; recoverMediaError: () => void } | null = null;
     let retry = 0;
     let strikes = 0;
+    let waiting = false;
+    let retryAfter: string | null = null;
     let delivery: LiveDelivery = "direct";
     let sourceIndex = 0;
     const relayRef = { current: null as { origin: string; token: string } | null };
@@ -118,6 +121,20 @@ export function LiveTvStage({
     }
 
     function failOver(failure: PlaybackFailure) {
+      if (waiting) return;
+      if (failure === "rate-limit") {
+        const delay = retryDelayMs(strikes, retryAfter);
+        strikes += 1;
+        waiting = true;
+        hls?.destroy();
+        hls = null;
+        setStatus(rateLimitStatus(delay / 1000));
+        retry = window.setTimeout(() => {
+          waiting = false;
+          if (!destroyed) void start();
+        }, delay);
+        return;
+      }
       const step = chooseRecovery({
         failure,
         delivery,
@@ -150,16 +167,16 @@ export function LiveTvStage({
         void start();
         return;
       }
-      if (hls && failure === "media" && strikes <= 2) {
+      if (hls && failure === "media" && strikes === 1) {
         hls.recoverMediaError();
         return;
       }
-      if (hls && strikes <= 2) {
-        hls.startLoad();
-        return;
-      }
-      const delay = Math.min(15_000, 1000 * 2 ** Math.min(strikes, 4));
+      const delay = retryDelayMs(strikes, null);
+      waiting = true;
+      hls?.destroy();
+      hls = null;
       retry = window.setTimeout(() => {
+        waiting = false;
         if (!destroyed) void start();
       }, delay);
     }
@@ -193,8 +210,14 @@ export function LiveTvStage({
             lowLatencyMode: false,
             backBufferLength: 30,
             liveSyncDurationCount: 3,
-            manifestLoadingMaxRetry: 2,
-            fragLoadingMaxRetry: 4,
+            manifestLoadingMaxRetry: 0,
+            levelLoadingMaxRetry: 0,
+            fragLoadingMaxRetry: 0,
+            xhrSetup: (xhr) => {
+              xhr.addEventListener("load", () => {
+                retryAfter = xhr.getResponseHeader("retry-after");
+              });
+            },
           });
           hls = player;
           player.loadSource(url);

@@ -10,6 +10,8 @@ export class SafeFetchError extends Error {
   constructor(
     message: string,
     readonly code: "blocked" | "http" | "timeout" | "size" | "network",
+    readonly status: number | null = null,
+    readonly retryAfter: string | null = null,
   ) {
     super(message);
   }
@@ -154,8 +156,14 @@ export async function safeGet(
       continue;
     }
     if (status < 200 || status >= 300) {
+      const retryAfter = response.headers["retry-after"];
       response.resume();
-      throw new SafeFetchError(`The link returned status ${status}.`, "http");
+      throw new SafeFetchError(
+        `The link returned status ${status}.`,
+        "http",
+        status,
+        typeof retryAfter === "string" ? retryAfter : null,
+      );
     }
     return {
       stream: response,

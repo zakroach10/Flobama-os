@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { nextUpstreamPlan } from "@/lib/live-tv/backoff";
 import { SafeFetchError, safeGet } from "@/lib/live-tv/ssrf";
 
 /** Public Flix-Streams live hosts. The account id is never part of this list. */
@@ -57,23 +58,46 @@ function basicAuthHeader(): Record<string, string> | null {
   return { authorization: `Basic ${Buffer.from(`${account.user}:${account.password}`).toString("base64")}` };
 }
 
-/** Download a playlist or guide. Tries the other Flix hosts, then the account password only after a 401. */
-export async function fetchFlixResource(url: string, timeoutMs: number) {
+/** Download a playlist or guide. A 429 stays on one host and waits. It does not fan out. */
+export async function fetchFlixResource(
+  url: string,
+  timeoutMs: number,
+  options: { sleep?: (ms: number) => Promise<void>; random?: number } = {},
+) {
   const candidates = flixCandidateUrls(url);
+  const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  let index = 0;
+  let attempt = 0;
   let last: unknown;
-  for (const candidate of candidates) {
+  while (index < candidates.length && attempt < 5) {
+    const candidate = candidates[index];
+    if (!candidate) break;
     try {
       return await safeGet(candidate, { timeoutMs });
     } catch (error) {
       last = error;
-      const denied = error instanceof SafeFetchError && error.code === "http" && /status 401/.test(error.message);
-      const auth = denied ? basicAuthHeader() : null;
-      if (!auth) continue;
-      try {
-        return await safeGet(candidate, { timeoutMs, headers: auth });
-      } catch (retryError) {
-        last = retryError;
+      const status = error instanceof SafeFetchError ? error.status : null;
+      const retryAfter = error instanceof SafeFetchError ? error.retryAfter : null;
+      const denied = error instanceof SafeFetchError && error.code === "http" && status === 401;
+      if (denied && basicAuthHeader()) {
+        try {
+          return await safeGet(candidate, { timeoutMs, headers: basicAuthHeader() ?? {} });
+        } catch (retryError) {
+          last = retryError;
+        }
       }
+      const plan = nextUpstreamPlan({
+        status,
+        attempt,
+        hostsLeft: candidates.length - index,
+        retryAfter,
+        random: options.random,
+      });
+      if (plan.action === "stop") break;
+      if (plan.delayMs > 5_000) break;
+      await sleep(plan.delayMs);
+      attempt += 1;
+      if (plan.action === "next-host") index += 1;
     }
   }
   if (last instanceof SafeFetchError) throw last;

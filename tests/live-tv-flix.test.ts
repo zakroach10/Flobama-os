@@ -24,7 +24,9 @@ import {
   fallbackStreamUrls,
   mergeChannels,
 } from "@/lib/live-tv/lineup";
+import { nextUpstreamPlan, rateLimitStatus, retryDelayMs } from "@/lib/live-tv/backoff";
 import { assessBrowserPlayback, chooseRecovery, classifyHlsFailure, nextPlaybackStep, playbackIssueCopy } from "@/lib/live-tv/playback";
+import { detectLiveTvRelay, LIVE_TV_RELAY_ORIGINS, resetRelayProbeCache } from "@/lib/live-tv/relay-client";
 import { orderPlaybackUrls } from "@/lib/live-tv/lineup";
 import { rewritePlaylist, isLoopbackAddress, FLIX_ENTRY_HOSTS } from "../clients/local-runner/lib/hls-relay.mjs";
 import { catalogMatchesBrowseType } from "@/lib/live-tv/stremio-browse";
@@ -126,6 +128,40 @@ describe("mixed-content HLS", () => {
       [{ streamUrl: "https://live.example/b.m3u8", playbackCode: null, sortOrder: 2 }],
     );
     expect(ordered.streamUrl).toBe("https://live.example/b.m3u8");
+  });
+});
+
+describe("rate limits", () => {
+  it("waits on 429 without a second host or a playback mark", () => {
+    expect(retryDelayMs(0, "30", 0, 0)).toBe(30_000);
+    expect(retryDelayMs(0, null, 0)).toBe(1_000);
+    expect(retryDelayMs(2, null, 0)).toBe(4_000);
+    expect(rateLimitStatus(4.2)).toBe("Flix is rate limiting this channel, retrying in 5s");
+    expect(nextUpstreamPlan({ status: 429, attempt: 0, hostsLeft: 6, retryAfter: "12", random: 0 }).action).toBe("retry-same");
+    expect(nextUpstreamPlan({ status: 429, attempt: 0, hostsLeft: 6, retryAfter: null, random: 0 }).delayMs).toBeGreaterThanOrEqual(1_000);
+    expect(chooseRecovery({
+      failure: "rate-limit",
+      delivery: "direct",
+      relayUp: false,
+      sourceIndex: 0,
+      sourceCount: 3,
+    }).action).toBe("wait");
+    expect(classifyHlsFailure("manifestLoadError", 429, "https://live.example/stream.m3u8")).toBe("rate-limit");
+  });
+
+  it("probes 4173 then 4174 once, then stays quiet", async () => {
+    resetRelayProbeCache();
+    const calls: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      throw new Error("connection refused");
+    }) as typeof fetch;
+    await detectLiveTvRelay({ now: 1_000, random: 0, fetchImpl });
+    await detectLiveTvRelay({ now: 2_000, random: 0, fetchImpl });
+    expect(calls).toEqual(LIVE_TV_RELAY_ORIGINS.map((origin) => `${origin}/live-tv/health`));
+    expect(calls[0]).toContain(":4173/");
+    expect(calls[1]).toContain(":4174/");
+    resetRelayProbeCache();
   });
 });
 

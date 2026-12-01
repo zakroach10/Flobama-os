@@ -58,7 +58,7 @@ export function playbackIssueCopy(code: string | null | undefined): { message: s
   return null;
 }
 
-export type PlaybackFailure = "network" | "media" | "drm" | "codec" | "cors" | "stall" | "mixed-content" | "unsupported";
+export type PlaybackFailure = "network" | "media" | "drm" | "codec" | "cors" | "stall" | "mixed-content" | "unsupported" | "rate-limit";
 export type LiveDelivery = "direct" | "relay" | "proxy";
 
 export function playbackDeliveryLabel(code: string | null | undefined): "Needs relay" | "Proxied" | null {
@@ -82,8 +82,11 @@ export function chooseRecovery(input: {
   relayUp: boolean;
   sourceIndex: number;
   sourceCount: number;
-}): { action: "relay" | "proxy" | "next-source" | "retry" | "fail"; label: string } {
+}): { action: "relay" | "proxy" | "next-source" | "retry" | "wait" | "fail"; label: string } {
   const mixed = input.failure === "mixed-content";
+  if (input.failure === "rate-limit") {
+    return { action: "wait", label: "Flix is rate limiting this channel, retrying in 1s" };
+  }
   if (input.failure === "drm" || input.failure === "codec" || input.failure === "unsupported") {
     if (input.sourceIndex + 1 < input.sourceCount) return { action: "next-source", label: "Trying another source." };
     return { action: "fail", label: channelUnavailable(input.failure) };
@@ -156,6 +159,7 @@ export function nextPlaybackStep(input: {
 
 export function classifyHlsFailure(details: string, responseCode: number | null, resourceUrl?: string | null): PlaybackFailure {
   const text = details.toLowerCase();
+  if (responseCode === 429 || (responseCode != null && responseCode >= 500)) return "rate-limit";
   if (resourceUrl?.startsWith("http:") || text.includes("mixed content") || text.includes("mixed-content")) return "mixed-content";
   if (/keysystem|drm|encrypted/.test(text)) return "drm";
   if (/codec|bufferaddcodec|manifestincompatible/.test(text)) return "codec";
