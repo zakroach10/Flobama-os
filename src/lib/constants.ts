@@ -164,6 +164,16 @@ export const TRIVIA_WALL_HEIGHT = 1080;
 export const AUDIENCE_WALL_WIDTH = 1920;
 export const AUDIENCE_WALL_HEIGHT = 1080;
 export const AUDIENCE_OBS_FPS = 30;
+/** OBS Browser Source size for the Live TV display. The page scales to this box. */
+export const LIVE_TV_WIDTH = 1920;
+export const LIVE_TV_HEIGHT = 1080;
+export const LIVE_TV_FPS = 30;
+export const LIVE_TV_POLL_MS = 1000;
+export const LIVE_TV_CHANNEL_PAGE_SIZE = 40;
+export const LIVE_TV_SQL = "supabase/migrations/20261130000075_live_tv.sql";
+export const LIVE_TV_STREMIO_SQL = "supabase/migrations/20261130000076_live_tv_stremio.sql";
+export const LIVE_TV_TIMEOUT_SQL = "supabase/migrations/20261130000077_live_tv_timeout_and_stremio_browser.sql";
+export const LIVE_TV_FLIX_SQL = "supabase/migrations/20261130000079_live_tv_flix_sources.sql";
 export const TRIVIA_OBS_SCENE_NAME = "LED Wall - Trivia";
 export const TRIVIA_OBS_BROWSER_SOURCE_NAME = "Trivia LED Browser";
 export const TRIVIA_OBS_COLLECTION_NAME = "FloBama LED Wall";

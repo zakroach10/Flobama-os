@@ -8,6 +8,7 @@ export const SERVER_STATION_MENU_KEYS = [
   "upload",
   "youtube",
   "active",
+  "tv",
 ] as const;
 
 export type ServerStationMenuKey = (typeof SERVER_STATION_MENU_KEYS)[number];
@@ -24,6 +25,7 @@ export const DEFAULT_SERVER_STATION_MENUS_ENABLED: ServerStationMenusEnabled = {
   upload: true,
   youtube: true,
   active: true,
+  tv: true,
 };
 
 export const SERVER_STATION_MENU_LABELS: Record<ServerStationMenuKey, string> = {
@@ -36,6 +38,7 @@ export const SERVER_STATION_MENU_LABELS: Record<ServerStationMenuKey, string> = 
   upload: "Phone Upload Library",
   youtube: "YouTube",
   active: "Your Rotation",
+  tv: "Live TV",
 };
 
 export const SERVER_STATION_MENU_PATHS: Record<ServerStationMenuKey, string> = {
@@ -48,6 +51,7 @@ export const SERVER_STATION_MENU_PATHS: Record<ServerStationMenuKey, string> = {
   upload: "/server/upload",
   youtube: "/server/youtube",
   active: "/server/active",
+  tv: "/server/tv",
 };
 
 export function normalizeServerStationMenusEnabled(raw: unknown): ServerStationMenusEnabled {

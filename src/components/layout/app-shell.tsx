@@ -111,6 +111,7 @@ function mobileSection(pathname: string) {
   if (pathname.startsWith("/programming") || pathname.startsWith("/events")) return "Programming";
   if (pathname.startsWith("/booking")) return "Booking";
   if (pathname.startsWith("/social")) return "Social";
+  if (pathname.startsWith("/audience/tv")) return "Live TV";
   if (pathname.startsWith("/audience")) return "Audience";
   if (pathname.startsWith("/ticketing")) return "Ticketing";
   if (pathname.startsWith("/artists")) return "Artists";

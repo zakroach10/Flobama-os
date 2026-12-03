@@ -13,6 +13,7 @@ import {
   MonitorPlayIcon,
   Music2Icon,
   SmartphoneIcon,
+  TvIcon,
   UtensilsCrossedIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -38,6 +39,7 @@ const STATION_MENUS: Array<{ href: string; label: string; icon: LucideIcon; exac
   { href: "/server/birthday", label: "Celebrate", icon: CakeIcon },
   { href: "/server/message", label: "Message", icon: MessageSquareTextIcon },
   { href: "/server/upload", label: "Upload", icon: SmartphoneIcon },
+  { href: "/server/tv", label: "Live TV", icon: TvIcon },
 ];
 
 function menuIsActive(pathname: string, href: string, exact?: boolean) {

@@ -73,6 +73,7 @@ export function AudienceWorkspace({
   missingCornerSponsorContact,
   obsSolidUrl,
   obsTransparentUrl,
+  liveTv,
 }: {
   session: StaffAudienceSession | null;
   tools: StaffAudienceTool[];
@@ -87,6 +88,7 @@ export function AudienceWorkspace({
   missingCornerSponsorContact?: boolean;
   obsSolidUrl: string | null;
   obsTransparentUrl: string | null;
+  liveTv?: React.ReactNode;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -280,6 +282,8 @@ export function AudienceWorkspace({
       </header>
 
       <AudienceObsSourcePanel solidUrl={obsSolidUrl} transparentUrl={obsTransparentUrl} />
+
+      {liveTv}
 
       {brandOpen ? (
         <section className="rounded-xl border bg-card p-4">

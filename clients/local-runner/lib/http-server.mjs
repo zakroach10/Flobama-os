@@ -21,6 +21,7 @@ import {
   reportLocalProgress,
 } from "./performance-controller.mjs";
 import { createShortcutsHandler } from "./ecamm/shortcuts.mjs";
+import { createRelayHandler } from "./hls-relay.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WALL_DIR = join(__dirname, "..", "wall-player");
@@ -235,11 +236,16 @@ export function startHttpServer(runtime) {
     sharedSecret: runtime.config?.ecammShortcutsSecret || null,
   });
 
+  const liveRelay = createRelayHandler();
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url || "/", `http://${host}:${port}`);
       const path = url.pathname;
       const method = (req.method || "GET").toUpperCase();
+      if (path.startsWith("/live-tv/")) {
+        const handled = await liveRelay(req, res);
+        if (handled !== false) return;
+      }
 
       if (path === "/health") {
         sendJson(res, 200, { ok: true, uptime: process.uptime(), version: runtime.version });
