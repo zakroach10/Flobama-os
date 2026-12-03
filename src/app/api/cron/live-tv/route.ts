@@ -6,6 +6,9 @@ import { advanceFlixSync } from "@/lib/live-tv/sync";
 import { sanitizeErrorMessage } from "@/lib/live-tv/secrets";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 
+// Vercel cron: 20 9 * * * (09:20 UTC, once a day). Not every 15 minutes.
+// One stale Flix provider at a time, and none while the account is suspended.
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;

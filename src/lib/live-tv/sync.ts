@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ensureFlixPlaylists } from "@/lib/live-tv/flix";
+import { readFlixLock } from "@/lib/live-tv/flix-guard";
+import { playlistRefreshDue } from "@/lib/live-tv/lockout";
 import { refreshLiveTvPlaylist } from "@/lib/live-tv/refresh";
 
 type Client = SupabaseClient;
@@ -7,6 +9,7 @@ type Client = SupabaseClient;
 type PlaylistDue = {
   id: string;
   last_refreshed_at: string | null;
+  last_channel_count: number | null;
   epg_pending: boolean;
   pending_generation: number | null;
   pending_token: string | null;
@@ -30,29 +33,26 @@ export async function advanceFlixSync(
   options: { budgetMs: number } = { budgetMs: 8000 },
 ): Promise<{ syncing: boolean }> {
   await ensureFlixPlaylists(client, venueId);
+  const lock = await readFlixLock(client, venueId);
+  if (lock) return { syncing: false };
   const { data, error } = await client
     .from("live_tv_playlists" as never)
-    .select("id, last_refreshed_at, epg_pending, pending_generation, pending_token, last_error")
+    .select("id, last_refreshed_at, last_channel_count, epg_pending, pending_generation, pending_token, last_error")
     .eq("venue_id", venueId)
     .order("last_refreshed_at", { ascending: true, nullsFirst: true });
   if (error) return { syncing: false };
   const playlists = (data ?? []) as PlaylistDue[];
   if (playlists.length === 0) return { syncing: false };
 
-  const settings = await client
-    .from("live_tv_settings" as never)
-    .select("refresh_interval_minutes")
-    .eq("venue_id", venueId)
-    .maybeSingle();
-  const minutes = Number((settings.data as { refresh_interval_minutes?: number } | null)?.refresh_interval_minutes ?? 360);
-  const intervalMs = (Number.isFinite(minutes) ? minutes : 360) * 60_000;
   const now = Date.now();
   const due = playlists
-    .filter((playlist) => {
-      if (playlist.epg_pending || playlist.pending_generation != null) return true;
-      if (!playlist.last_refreshed_at) return true;
-      return now - Date.parse(playlist.last_refreshed_at) >= intervalMs;
-    })
+    .filter((playlist) =>
+      playlistRefreshDue({
+        lastRefreshedAt: playlist.last_refreshed_at,
+        channelCount: Number(playlist.last_channel_count ?? 0),
+        now,
+      }),
+    )
     .sort((left, right) => {
       const pending = Number(right.pending_generation != null) - Number(left.pending_generation != null);
       if (pending !== 0) return pending;
@@ -66,8 +66,6 @@ export async function advanceFlixSync(
     budgetMs: options.budgetMs,
     resumeToken: next.pending_generation != null ? next.pending_token : null,
   });
-  if (!result.ok) {
-    return { syncing: due.some((playlist) => playlist.id !== next.id && !playlist.last_error) };
-  }
-  return { syncing: !result.done || due.length > 1 };
+  if (!result.ok) return { syncing: false };
+  return { syncing: result.done === false };
 }

@@ -12,6 +12,7 @@ export class SafeFetchError extends Error {
     readonly code: "blocked" | "http" | "timeout" | "size" | "network",
     readonly status: number | null = null,
     readonly retryAfter: string | null = null,
+    readonly body: string | null = null,
   ) {
     super(message);
   }
@@ -157,12 +158,14 @@ export async function safeGet(
     }
     if (status < 200 || status >= 300) {
       const retryAfter = response.headers["retry-after"];
-      response.resume();
+      const body = status === 403 || status === 429 ? await readErrorSnippet(response) : "";
+      if (!body) response.resume();
       throw new SafeFetchError(
         `The link returned status ${status}.`,
         "http",
         status,
         typeof retryAfter === "string" ? retryAfter : null,
+        body || null,
       );
     }
     return {
@@ -173,6 +176,25 @@ export async function safeGet(
     };
   }
   throw new SafeFetchError("The link redirected too many times.", "http");
+}
+
+async function readErrorSnippet(response: http.IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of response) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+      chunks.push(buffer);
+      size += buffer.length;
+      if (size >= 2048) {
+        response.destroy();
+        break;
+      }
+    }
+  } catch {
+    return Buffer.concat(chunks).subarray(0, 2048).toString("utf8");
+  }
+  return Buffer.concat(chunks).subarray(0, 2048).toString("utf8");
 }
 
 export function capStream(stream: Readable, maxBytes: number): Readable {

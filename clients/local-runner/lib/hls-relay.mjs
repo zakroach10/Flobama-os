@@ -16,6 +16,24 @@ export const FLIX_ENTRY_HOSTS = [
 const TOKEN_MS = 20 * 60 * 1000;
 const MAX_PLAYLIST_BYTES = 2_000_000;
 const MAX_SEGMENT_BYTES = 8_000_000;
+let accountLockedUntil = 0;
+
+function noteRelayLock(status, body, retryAfter) {
+  let until = 0;
+  try {
+    const json = JSON.parse(body || "");
+    const raw = Number(json.blocked_until);
+    if (Number.isFinite(raw) && raw > 0) until = raw < 1e12 ? raw * 1000 : raw;
+  } catch {
+    until = 0;
+  }
+  if (!until) {
+    const seconds = Number(retryAfter);
+    const wait = status === 403 ? 11 * 60 : 60;
+    until = Date.now() + (Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : wait * 1000);
+  }
+  if (until > accountLockedUntil) accountLockedUntil = until;
+}
 
 export function isLoopbackAddress(address) {
   if (!address) return false;
@@ -113,6 +131,29 @@ function fetchUpstream(target, redirectsLeft = 4) {
         fetchUpstream(next, redirectsLeft - 1).then(resolve, reject);
         return;
       }
+      if (status === 403 || status === 429) {
+        const chunks = [];
+        let size = 0;
+        response.on("data", (chunk) => {
+          size += chunk.length;
+          if (size <= 2048) chunks.push(chunk);
+        });
+        response.on("end", () => {
+          const error = new Error(`upstream ${status}`);
+          error.status = status;
+          error.body = Buffer.concat(chunks).subarray(0, 2048).toString("utf8");
+          error.retryAfter = response.headers["retry-after"] ?? null;
+          reject(error);
+        });
+        response.on("error", () => {
+          const error = new Error(`upstream ${status}`);
+          error.status = status;
+          error.body = "";
+          error.retryAfter = null;
+          reject(error);
+        });
+        return;
+      }
       if (status < 200 || status >= 300) {
         response.resume();
         reject(new Error(`upstream ${status}`));
@@ -170,8 +211,25 @@ export function createRelayHandler(session = createRelaySession()) {
       return;
     }
     if (!session.hostAllowed(host)) {
-      res.writeHead(403);
+      res.writeHead(400);
       res.end("host not in this channel chain");
+      return;
+    }
+    if (Date.now() < accountLockedUntil) {
+      const wait = Math.max(1, Math.ceil((accountLockedUntil - Date.now()) / 1000));
+      res.writeHead(403, {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "retry-after": String(wait),
+        "access-control-expose-headers": "retry-after",
+      });
+      res.end(JSON.stringify({
+        ok: false,
+        error: "supporter_token_suspended",
+        reason: "distinct_ip",
+        blocked_until: Math.floor(accountLockedUntil / 1000),
+        retry_after: wait,
+      }));
       return;
     }
     try {
@@ -212,7 +270,20 @@ export function createRelayHandler(session = createRelaySession()) {
       });
       upstream.response.on("end", () => res.end());
       upstream.response.on("error", () => res.destroy());
-    } catch {
+    } catch (error) {
+      const status = Number(error?.status);
+      if (status === 403 || status === 429) {
+        noteRelayLock(status, error.body, error.retryAfter);
+        const headers = {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+          "access-control-expose-headers": "retry-after",
+        };
+        if (error.retryAfter) headers["retry-after"] = String(error.retryAfter);
+        res.writeHead(status, headers);
+        res.end(error.body || JSON.stringify({ ok: false, error: "supporter_token_suspended", reason: "distinct_ip" }));
+        return;
+      }
       res.writeHead(502);
       res.end("relay fetch failed");
     }

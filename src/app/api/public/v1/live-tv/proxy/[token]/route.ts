@@ -4,6 +4,7 @@ import { loadProxyGrant } from "@/lib/live-tv/admin-data";
 import { decodeProxyTarget, liveTvProxyPath, rewriteHlsPlaylist, proxyHostAllowed } from "@/lib/live-tv/proxy-path";
 import { signedProxyPath, verifyProxyTarget } from "@/lib/live-tv/proxy-sign";
 import { parseRetryAfterMs } from "@/lib/live-tv/backoff";
+import { isFlixLiveHost } from "@/lib/live-tv/flix";
 import { sanitizeErrorMessage } from "@/lib/live-tv/secrets";
 import { liveTvChannelParam, normalizeLiveTvToken, verifyLiveTvShareToken } from "@/lib/live-tv/share";
 import { assessUrl, capStream, safeGet, SafeFetchError } from "@/lib/live-tv/ssrf";
@@ -75,6 +76,12 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
   if (!target) return NextResponse.json({ error: "Missing stream." }, { status: 400 });
   const assessed = assessUrl(target);
   if (!assessed.ok) return NextResponse.json({ error: assessed.reason }, { status: 400 });
+  if (isFlixLiveHost(target)) {
+    return NextResponse.json(
+      { error: "Flix streams play from the venue. This server does not fetch them." },
+      { status: 409 },
+    );
+  }
 
   const admin = createServiceRoleClient();
   if (!admin) return NextResponse.json({ error: "Live TV is not configured." }, { status: 503 });

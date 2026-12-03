@@ -11,7 +11,9 @@ import { sealSecret } from "@/lib/live-tv/stremio";
 import { LIVE_TV_PROVIDER_LABELS, normalizeXtreamServer } from "@/lib/live-tv/xtream";
 import { getCronSecret, getServiceRoleKey } from "@/lib/env";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
-import { advanceFlixSync, markFlixRefreshDue } from "@/lib/live-tv/sync";
+import { readFlixLock } from "@/lib/live-tv/flix-guard";
+import { lockoutStatus } from "@/lib/live-tv/lockout";
+import { advanceFlixSync } from "@/lib/live-tv/sync";
 import {
   emptySelection,
   selectChannel,
@@ -471,8 +473,8 @@ export async function setLiveTvProxyAction(input: unknown): Promise<LiveTvAction
 export async function setLiveTvRefreshIntervalAction(input: unknown): Promise<LiveTvActionResult> {
   const gateResult = await gate();
   if (!gateResult.ok) return gateResult;
-  const parsed = z.object({ minutes: z.number().int().min(15).max(1440) }).safeParse(input);
-  if (!parsed.success) return { ok: false, message: "Use an interval from 15 to 1440 minutes." };
+  const parsed = z.object({ minutes: z.number().int().min(1440).max(1440) }).safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Flix refreshes at most once a day." };
   const current = await ensureSettings(gateResult.supabase, gateResult.context.venue.id);
   if (!current.ok) return current;
   const { error } = await gateResult.supabase
@@ -529,10 +531,15 @@ export async function refreshFlixChannelsAction(): Promise<LiveTvActionResult & 
     return { ok: false, message: "Only the owner can refresh channels." };
   }
   const writer = createServiceRoleClient() ?? gateResult.supabase;
-  await markFlixRefreshDue(writer, gateResult.context.venue.id);
+  const lock = await readFlixLock(writer, gateResult.context.venue.id);
+  if (lock) return { ok: true, message: lockoutStatus(lock.untilMs), syncing: false };
   const sync = await advanceFlixSync(writer, gateResult.context.venue.id, { budgetMs: 8000 });
   revalidateLiveTv();
-  return { ok: true, message: "Refreshing channels.", syncing: sync.syncing };
+  return {
+    ok: true,
+    message: sync.syncing ? "Refreshing channels." : "The lineup is current. It refreshes at most once a day.",
+    syncing: sync.syncing,
+  };
 }
 
 export async function liveTvWallStatusAction() {

@@ -10,7 +10,7 @@
     },
     {
       "path": "/api/cron/live-tv",
-      "schedule": "*/15 * * * *"
+      "schedule": "20 9 * * *"
     }
   ]
 }

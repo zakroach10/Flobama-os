@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { FlobamaLogo } from "@/components/brand/flobama-logo";
 import { rateLimitStatus, retryDelayMs } from "@/lib/live-tv/backoff";
+import { isFlixLiveHost } from "@/lib/live-tv/flix";
+import { decideFlixLockout, lockoutStatus, publicLockDetail } from "@/lib/live-tv/lockout";
 import { LIVE_TV_HEIGHT, LIVE_TV_POLL_MS, LIVE_TV_WIDTH } from "@/lib/constants";
 import { assessBrowserPlayback, channelUnavailable, chooseRecovery, classifyHlsFailure, type LiveDelivery, type PlaybackFailure } from "@/lib/live-tv/playback";
 import { liveTvProxyPath } from "@/lib/live-tv/proxy-path";
@@ -85,8 +87,11 @@ export function LiveTvStage({
     let hls: { destroy: () => void; startLoad: () => void; recoverMediaError: () => void } | null = null;
     let retry = 0;
     let strikes = 0;
+    let lockStrikes = 0;
+    let lockUntil = 0;
     let waiting = false;
-    let retryAfter: string | null = null;
+    let forbiddenText: string | null = null;
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     let delivery: LiveDelivery = "direct";
     let sourceIndex = 0;
     const relayRef = { current: null as { origin: string; token: string } | null };
@@ -120,10 +125,53 @@ export function LiveTvStage({
       }).catch(() => undefined);
     }
 
-    function failOver(failure: PlaybackFailure) {
+    function hold(untilMs: number) {
+      lockUntil = Math.max(lockUntil, untilMs);
+      waiting = true;
+      window.clearTimeout(retry);
+      hls?.destroy();
+      hls = null;
+      setStatus(lockoutStatus(lockUntil, timeZone));
+      const delay = Math.max(1000, lockUntil - Date.now());
+      retry = window.setTimeout(() => {
+        waiting = false;
+        if (!destroyed) void start();
+      }, delay);
+    }
+
+    function reportLock(detail: string | null) {
+      if (reported.has("lock")) return;
+      reported.add("lock");
+      void fetch(`/api/public/v1/live-tv/${encodeURIComponent(proxyToken)}/status`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ lockout: true, detail: publicLockDetail(detail) }),
+      })
+        .then(async (response) => {
+          const payload = (await response.json()) as { until?: string };
+          const until = Date.parse(payload.until ?? "");
+          if (!destroyed && Number.isFinite(until) && until > lockUntil) hold(until);
+        })
+        .catch(() => undefined);
+    }
+
+    function failOver(failure: PlaybackFailure, detail: string | null = null) {
       if (waiting) return;
+      if (failure === "lockout") {
+        const decision = decideFlixLockout({
+          now: Date.now(),
+          bodyText: detail,
+          retryAfterHeader: null,
+          previousStrikes: lockStrikes,
+          headerReadable: false,
+        });
+        lockStrikes = decision.strikes;
+        reportLock(detail);
+        hold(decision.untilMs);
+        return;
+      }
       if (failure === "rate-limit") {
-        const delay = retryDelayMs(strikes, retryAfter);
+        const delay = retryDelayMs(strikes, null);
         strikes += 1;
         waiting = true;
         hls?.destroy();
@@ -141,6 +189,7 @@ export function LiveTvStage({
         relayUp: Boolean(relayRef.current),
         sourceIndex,
         sourceCount: sources.length,
+        serverProxy: !isFlixLiveHost(sources[sourceIndex] ?? ""),
       });
       strikes += 1;
       setStatus(step.label);
@@ -183,6 +232,12 @@ export function LiveTvStage({
 
     async function start() {
       if (destroyed || !video) return;
+      const serverUntil = Date.parse(stateRef.current.flixLockedUntil ?? "");
+      const until = Math.max(lockUntil, Number.isFinite(serverUntil) ? serverUntil : 0);
+      if (until > Date.now()) {
+        hold(until);
+        return;
+      }
       const direct = sources[sourceIndex];
       if (!direct) return;
       if (!relayRef.current) relayRef.current = await detectLiveTvRelay();
@@ -214,8 +269,10 @@ export function LiveTvStage({
             levelLoadingMaxRetry: 0,
             fragLoadingMaxRetry: 0,
             xhrSetup: (xhr) => {
-              xhr.addEventListener("load", () => {
-                retryAfter = xhr.getResponseHeader("retry-after");
+              xhr.addEventListener("loadend", () => {
+                if (xhr.status !== 403) return;
+                const text = typeof xhr.responseText === "string" ? xhr.responseText : "";
+                forbiddenText = text.includes("{") ? text.slice(0, 800) : null;
               });
             },
           });
@@ -233,11 +290,12 @@ export function LiveTvStage({
             if (!data.fatal) return;
             const fragUrl = typeof data.frag?.url === "string" ? data.frag.url : null;
             const failure = classifyHlsFailure(String(data.details ?? ""), data.response?.code ?? null, fragUrl);
-            if (failure === "drm" || failure === "codec") {
+            const responseText = typeof data.response?.text === "string" ? data.response.text : null;
+            if (failure === "drm" || failure === "codec" || failure === "lockout") {
               player.destroy();
               hls = null;
             }
-            failOver(failure);
+            failOver(failure, forbiddenText ?? responseText);
           });
           return;
         }
@@ -282,7 +340,7 @@ export function LiveTvStage({
     };
     // Volume and mute are applied below so a level change does not reload the stream.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, state.channel?.id, state.channel?.streamUrl, state.channel?.fallbackUrls?.join("|"), state.channel?.kind, state.playing, state.proxyEnabled, forceMute, pinnedChannelId, proxyToken]);
+  }, [preview, state.channel?.id, state.channel?.streamUrl, state.channel?.fallbackUrls?.join("|"), state.channel?.kind, state.playing, state.proxyEnabled, state.flixLockedUntil, forceMute, pinnedChannelId, proxyToken]);
 
   useEffect(() => {
     const video = videoRef.current;

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LIVE_TV_CHANNEL_PAGE_SIZE, LIVE_TV_FLIX_SQL, LIVE_TV_SQL } from "@/lib/constants";
+import { readFlixLock } from "@/lib/live-tv/flix-guard";
 import { channelNameKey, orderPlaybackUrls } from "@/lib/live-tv/lineup";
 import type { LiveTvSelection } from "@/lib/live-tv/selection";
 
@@ -387,6 +388,8 @@ export async function loadPublicPlayback(
       .maybeSingle();
   }
   if (settingsQuery.error) return { ok: false as const, message: "Live TV is unavailable." };
+  const lock = await readFlixLock(client, venueId);
+  const flixLockedUntil = lock ? new Date(lock.untilMs).toISOString() : null;
   const settingsData = settingsQuery.data;
   const settings = (settingsData ?? null) as {
     playing?: boolean;
@@ -413,6 +416,7 @@ export async function loadPublicPlayback(
     volume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1,
     showChannelBug: settings?.show_channel_bug !== false,
     proxyEnabled: settings?.proxy_enabled === true,
+    flixLockedUntil,
     channel: null as null | {
       id: string;
       name: string;

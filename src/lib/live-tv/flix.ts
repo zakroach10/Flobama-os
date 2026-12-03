@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { nextUpstreamPlan } from "@/lib/live-tv/backoff";
+import { parseRetryAfterMs } from "@/lib/live-tv/backoff";
+import { flixProcessPaused, pauseFlixProcess } from "@/lib/live-tv/flix-guard";
+import { decideFlixLockout } from "@/lib/live-tv/lockout";
 import { SafeFetchError, safeGet } from "@/lib/live-tv/ssrf";
 
 /** Public Flix-Streams live hosts. The account id is never part of this list. */
@@ -37,19 +39,18 @@ export function flixLiveUrl(host: string, user: string, suffix: string, file: "p
   return `${origin}/u/${user}.${suffix}/live/${file}`;
 }
 
-/** Same path on each Flix host, starting with the host already in the saved link. */
-export function flixCandidateUrls(url: string): string[] {
-  let parsed: URL;
+export function isFlixLiveHost(url: string): boolean {
   try {
-    parsed = new URL(url);
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "flixnest.app" || host.endsWith(".flixnest.app");
   } catch {
-    return [url];
+    return false;
   }
-  const known = FLIX_LIVE_HOSTS.some((host) => new URL(host).host === parsed.host);
-  if (!known) return [url];
-  const rest = `${parsed.pathname}${parsed.search}`;
-  const ordered = [parsed.origin, ...FLIX_LIVE_HOSTS.filter((host) => new URL(host).host !== parsed.host)];
-  return [...new Set(ordered.map((host) => `${host.replace(/\/$/, "")}${rest}`))];
+}
+
+/** One address. A failure must not walk live2–live6. */
+export function flixCandidateUrls(url: string): string[] {
+  return [url];
 }
 
 function basicAuthHeader(): Record<string, string> | null {
@@ -58,50 +59,42 @@ function basicAuthHeader(): Record<string, string> | null {
   return { authorization: `Basic ${Buffer.from(`${account.user}:${account.password}`).toString("base64")}` };
 }
 
-/** Download a playlist or guide. A 429 stays on one host and waits. It does not fan out. */
-export async function fetchFlixResource(
-  url: string,
-  timeoutMs: number,
-  options: { sleep?: (ms: number) => Promise<void>; random?: number } = {},
-) {
-  const candidates = flixCandidateUrls(url);
-  const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
-  let index = 0;
-  let attempt = 0;
-  let last: unknown;
-  while (index < candidates.length && attempt < 5) {
-    const candidate = candidates[index];
-    if (!candidate) break;
-    try {
-      return await safeGet(candidate, { timeoutMs });
-    } catch (error) {
-      last = error;
-      const status = error instanceof SafeFetchError ? error.status : null;
-      const retryAfter = error instanceof SafeFetchError ? error.retryAfter : null;
-      const denied = error instanceof SafeFetchError && error.code === "http" && status === 401;
-      if (denied && basicAuthHeader()) {
-        try {
-          return await safeGet(candidate, { timeoutMs, headers: basicAuthHeader() ?? {} });
-        } catch (retryError) {
-          last = retryError;
-        }
-      }
-      const plan = nextUpstreamPlan({
-        status,
-        attempt,
-        hostsLeft: candidates.length - index,
-        retryAfter,
-        random: options.random,
-      });
-      if (plan.action === "stop") break;
-      if (plan.delayMs > 5_000) break;
-      await sleep(plan.delayMs);
-      attempt += 1;
-      if (plan.action === "next-host") index += 1;
-    }
+/** One download of the saved host. No alternate hosts and no retry after a 403 or 429. */
+export async function fetchFlixResource(url: string, timeoutMs: number) {
+  if (flixProcessPaused()) {
+    throw new SafeFetchError("Flix suspended this account.", "http", 403, null, null);
   }
-  if (last instanceof SafeFetchError) throw last;
-  throw new SafeFetchError("The playlist could not be downloaded.", "network");
+  try {
+    return await safeGet(url, { timeoutMs });
+  } catch (error) {
+    if (error instanceof SafeFetchError && error.status === 401 && basicAuthHeader()) {
+      try {
+        return await safeGet(url, { timeoutMs, headers: basicAuthHeader() ?? {} });
+      } catch (retryError) {
+        noteFlixHttp(retryError);
+        throw retryError;
+      }
+    }
+    noteFlixHttp(error);
+    throw error;
+  }
+}
+
+function noteFlixHttp(error: unknown) {
+  if (!(error instanceof SafeFetchError)) return;
+  if (error.status === 429) {
+    pauseFlixProcess(Date.now() + Math.max(60_000, parseRetryAfterMs(error.retryAfter) ?? 0));
+    return;
+  }
+  if (error.status !== 403) return;
+  const decision = decideFlixLockout({
+    now: Date.now(),
+    bodyText: error.body,
+    retryAfterHeader: error.retryAfter,
+    previousStrikes: 0,
+    headerReadable: true,
+  });
+  pauseFlixProcess(decision.untilMs);
 }
 
 type Client = SupabaseClient;

@@ -22,6 +22,7 @@ import { StremioPanel } from "@/components/live-tv/stremio-panel";
 import { LIVE_TV_FPS, LIVE_TV_HEIGHT, LIVE_TV_WIDTH } from "@/lib/constants";
 import type { LiveTvChannelRow, LiveTvGroupOption, LiveTvSnapshot } from "@/lib/live-tv/admin-data";
 import { reorderItems } from "@/lib/audience/order";
+import { lockoutStatus, lockUntilFromError } from "@/lib/live-tv/lockout";
 import { playbackDeliveryLabel, playbackIssueCopy } from "@/lib/live-tv/playback";
 import type { LiveTvBackground } from "@/lib/live-tv/share";
 
@@ -269,7 +270,7 @@ function LiveTvControls({
         </p>
       </div>
 
-      <Limitations proxyEnabled={snapshot.settings.proxyEnabled} />
+      <Limitations proxyEnabled={snapshot.settings.proxyEnabled} playlists={snapshot.playlists} />
 
       {canOwn ? (
         <ProxyForm
@@ -291,7 +292,7 @@ function LiveTvControls({
 
       <div className="flex flex-wrap items-center gap-3">
         <p className="text-sm text-muted-foreground">
-          The lineup updates on its own. Staff do not add providers or paste playlist links.
+          The lineup refreshes at most once a day, and only when it is empty or older than a day. Staff do not add providers or paste playlist links.
         </p>
         {syncing || lineSync ? <p role="status">Updating the channel list…</p> : null}
         {canOwn ? (
@@ -457,19 +458,45 @@ function ObsCard({
   );
 }
 
-function Limitations({ proxyEnabled }: { proxyEnabled: boolean }) {
+function Limitations({
+  proxyEnabled,
+  playlists,
+}: {
+  proxyEnabled: boolean;
+  playlists: { lastError: string | null }[];
+}) {
+  const lockedUntil = playlists.reduce((latest, playlist) => {
+    const until = lockUntilFromError(playlist.lastError);
+    if (!until || until <= Date.now()) return latest;
+    return Math.max(latest, until);
+  }, 0);
   return (
     <div className="space-y-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+      <p className="font-medium text-foreground">Flix-Streams locations</p>
+      {lockedUntil ? (
+        <p className="font-medium text-foreground" role="status">
+          {lockoutStatus(lockedUntil, Intl.DateTimeFormat().resolvedOptions().timeZone)} Nothing will contact Flix until then.
+        </p>
+      ) : null}
+      <p>
+        Flix allows <span className="font-medium text-foreground">3 simultaneous locations</span>. A location is a public
+        address that requests the lineup, the guide, or a channel, and it stays counted for about 20 minutes after it stops.
+        A fourth address suspends the whole account.
+      </p>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>The OBS computer playing a channel is one location. The local relay runs on that same computer, so it is still that one location.</li>
+        <li>This website downloading the channel list or guide uses the server address and counts as another location. That happens at most once a day, and not while the account is suspended.</li>
+        <li>The optional server proxy pulls video through this server and counts as another location. Leave it off. The wall does not use it for Flix.</li>
+        <li>Any other app, TV, or site signed into the same account is another location.</li>
+      </ul>
       <p className="font-medium text-foreground">Playback limits</p>
       <ul className="list-disc space-y-1 pl-5">
         <li>HLS plays with hls.js. MP4 and other direct files play in the video element. DRM (Widevine, FairPlay, PlayReady) will not play.</li>
-        <li>The OBS page is HTTPS. Browsers block HTTP video on that page. Use an HTTPS stream, or turn on the optional proxy.</li>
+        <li>The OBS page is HTTPS. Browsers block HTTP video on that page. Start the local relay on the OBS computer. This server does not fetch Flix video.</li>
         <li>Many providers omit CORS headers, so the browser refuses a valid stream. The player then shows the FloBama frame and retries.</li>
         <li>
           The optional proxy toggle stays off unless you turn it on above. It is {proxyEnabled ? "on" : "off"} right now.
-          Channels whose video segments are HTTP use the local relay on the OBS computer when it is running. If that
-          relay is not running, those channels are proxied automatically. That automatic proxy uses server bandwidth
-          and counts as another Flix-Streams location. Vercel ends each
+          Flix channels are not sent through it. HTTP video uses the local relay on the OBS computer. Vercel ends each
           proxy request at the plan time limit (often 10–60 seconds) and this app caps a proxied file at 6 MB. A
           continuous MPEG-TS or long MP4 cannot stay open for a whole show. HLS can work when each playlist and segment
           finishes inside those limits. The proxy only fetches the host of the channel that is on, plus extra hosts you
@@ -502,9 +529,8 @@ function ProxyForm({
         <span>
           Optional server proxy
           <span className="mt-1 block font-normal text-amber-800">
-            Leave this off. Video then plays straight from the wall browser to the stream host, which is one Flix-Streams
-            location. Turning it on sends the video through this server and counts as a second location. The plan allows
-            3 locations, and a location stays counted for about 20 minutes after playback stops.
+            Leave this off. Flix video stays on the venue computer. Turning it on sends other video through this server
+            and counts as another location when that video is also from Flix. The plan allows 3 locations.
           </span>
         </span>
       </label>

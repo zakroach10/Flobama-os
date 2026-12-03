@@ -29,6 +29,8 @@ export type PublicLiveTvState = {
   volume: number;
   showChannelBug: boolean;
   proxyEnabled: boolean;
+  /** ISO time. While this is in the future the wall must not request Flix. */
+  flixLockedUntil?: string | null;
   channel: PublicLiveTvChannel | null;
 };
 

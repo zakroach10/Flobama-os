@@ -25,6 +25,14 @@ import {
   mergeChannels,
 } from "@/lib/live-tv/lineup";
 import { nextUpstreamPlan, rateLimitStatus, retryDelayMs } from "@/lib/live-tv/backoff";
+import {
+  decideFlixLockout,
+  flixLockError,
+  lockoutStatus,
+  lockUntilFromError,
+  playlistRefreshDue,
+  publicLockDetail,
+} from "@/lib/live-tv/lockout";
 import { assessBrowserPlayback, chooseRecovery, classifyHlsFailure, nextPlaybackStep, playbackIssueCopy } from "@/lib/live-tv/playback";
 import { detectLiveTvRelay, LIVE_TV_RELAY_ORIGINS, resetRelayProbeCache } from "@/lib/live-tv/relay-client";
 import { orderPlaybackUrls } from "@/lib/live-tv/lineup";
@@ -165,6 +173,78 @@ describe("rate limits", () => {
   });
 });
 
+describe("Flix suspension", () => {
+  const body = JSON.stringify({
+    blocked_until: 1_800_000_000,
+    error: "supporter_token_suspended",
+    ok: false,
+    reason: "distinct_ip",
+    retry_after: 600,
+    strike_count: 1,
+  });
+
+  it("uses blocked_until when the body can be read, and a long wait when it cannot", () => {
+    const known = decideFlixLockout({
+      now: 1_700_000_000_000,
+      bodyText: body,
+      retryAfterHeader: null,
+      previousStrikes: 0,
+      headerReadable: false,
+    });
+    expect(known.untilMs).toBe(1_800_000_000_000);
+    expect(known.strikes).toBe(1);
+    const hidden = decideFlixLockout({
+      now: 0,
+      bodyText: null,
+      retryAfterHeader: "600",
+      previousStrikes: 0,
+      headerReadable: false,
+    });
+    expect(hidden.untilMs).toBe(11 * 60_000);
+    const second = decideFlixLockout({
+      now: 0,
+      bodyText: null,
+      retryAfterHeader: null,
+      previousStrikes: 1,
+      headerReadable: false,
+    });
+    expect(second.untilMs).toBe(30 * 60_000);
+    const capped = decideFlixLockout({
+      now: 0,
+      bodyText: null,
+      retryAfterHeader: null,
+      previousStrikes: 4,
+      headerReadable: false,
+    });
+    expect(capped.untilMs).toBe(2 * 60 * 60_000);
+    expect(lockoutStatus(Date.UTC(2026, 11, 1, 19, 5), "UTC")).toBe("Flix suspended this account, retrying at 19:05");
+    expect(lockUntilFromError(flixLockError(1_800_000_000_000))).toBe(1_800_000_000_000);
+    expect(publicLockDetail(body)).not.toMatch(/https?:/);
+    expect(publicLockDetail("https://live.example/secret")).toBeNull();
+    expect(chooseRecovery({
+      failure: "lockout",
+      delivery: "direct",
+      relayUp: false,
+      sourceIndex: 0,
+      sourceCount: 4,
+      serverProxy: false,
+    }).action).toBe("wait");
+    expect(classifyHlsFailure("manifestLoadError", 403, "https://live.example/stream.m3u8")).toBe("lockout");
+    expect(nextUpstreamPlan({ status: 403, attempt: 0, hostsLeft: 6, retryAfter: "600", random: 0 }).action).toBe("stop");
+    expect(playlistRefreshDue({ lastRefreshedAt: new Date(0).toISOString(), channelCount: 10, now: 60 * 60_000 })).toBe(false);
+    expect(playlistRefreshDue({ lastRefreshedAt: null, channelCount: 0, now: 0 })).toBe(true);
+    expect(playlistRefreshDue({ lastRefreshedAt: new Date(0).toISOString(), channelCount: 10, now: 25 * 60 * 60_000 })).toBe(true);
+    expect(chooseRecovery({
+      failure: "mixed-content",
+      delivery: "direct",
+      relayUp: false,
+      sourceIndex: 0,
+      sourceCount: 2,
+      serverProxy: false,
+    }).action).toBe("fail");
+  });
+});
+
 describe("browser playback", () => {
   it("names the reason a stream cannot play and how to recover", () => {
     expect(assessBrowserPlayback("https://cdn.example/live/news.m3u8")).toBeNull();
@@ -212,7 +292,7 @@ describe("browser playback", () => {
 });
 
 describe("Flix-Streams lineup addresses", () => {
-  it("builds one live playlist and guide per provider and can move the same path to a fallback host", () => {
+  it("builds one live playlist and guide per provider and does not walk other hosts", () => {
     expect(FLIX_LIVE_HOSTS).toHaveLength(6);
     expect(FLIX_PROVIDERS.map((provider) => provider.suffix)).toEqual(["trex", "strong", "dream", "dino", "cloud"]);
     const account = "account";
@@ -221,10 +301,7 @@ describe("Flix-Streams lineup addresses", () => {
     expect(live).toBe("https://live.flixnest.app/u/account.strong/live/playlist.m3u8");
     expect(guide).toBe("https://live.flixnest.app/u/account.strong/live/epg.xml.gz");
     expect(live.includes("password")).toBe(false);
-    const moved = flixCandidateUrls(live);
-    expect(moved[0]).toBe(live);
-    expect(moved).toHaveLength(6);
-    expect(moved[1]).toBe("https://live2.flixnest.app/u/account.strong/live/playlist.m3u8");
+    expect(flixCandidateUrls(live)).toEqual([live]);
     expect(flixCandidateUrls("https://cdn.example/live/news.m3u8")).toEqual(["https://cdn.example/live/news.m3u8"]);
   });
 });

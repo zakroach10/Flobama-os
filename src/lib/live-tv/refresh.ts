@@ -8,8 +8,10 @@ import { chunkItems, generateM3uChannels, iterateByteLines, iterateTextLines } f
 import { assessBrowserPlayback } from "@/lib/live-tv/playback";
 import { sanitizeErrorMessage } from "@/lib/live-tv/secrets";
 import { openSecret } from "@/lib/live-tv/stremio";
-import { fetchFlixResource } from "@/lib/live-tv/flix";
-import { assessUrl, capStream } from "@/lib/live-tv/ssrf";
+import { fetchFlixResource, isFlixLiveHost } from "@/lib/live-tv/flix";
+import { readFlixLock, recordFlixLock } from "@/lib/live-tv/flix-guard";
+import { lockoutStatus } from "@/lib/live-tv/lockout";
+import { assessUrl, capStream, SafeFetchError } from "@/lib/live-tv/ssrf";
 import { normalizeXtreamServer, xtreamEpgUrl, xtreamLiveM3uUrl } from "@/lib/live-tv/xtream";
 
 type Client = SupabaseClient;
@@ -358,6 +360,8 @@ export async function refreshLiveTvPlaylist(
     return { ok: false, message: sanitizeErrorMessage(error) };
   }
   if (!playlist) return { ok: false, message: "Playlist not found." };
+  const lock = await readFlixLock(client, playlist.venue_id, now.getTime());
+  if (lock) return { ok: false, message: lockoutStatus(lock.untilMs) };
 
   const started = playlist.pending_started_at ? Date.parse(playlist.pending_started_at) : 0;
   const age = started ? Date.now() - started : Number.POSITIVE_INFINITY;
@@ -381,6 +385,7 @@ export async function refreshLiveTvPlaylist(
           .eq("id", playlist.id);
         return { ok: true, done: true, message: "Playlist and guide refreshed.", channelCount };
       } catch (error) {
+        if (error instanceof SafeFetchError && (error.status === 403 || error.status === 429)) throw error;
         const message = sanitizeErrorMessage(error, "The guide is unavailable.");
         await client
           .from("live_tv_playlists" as never)
@@ -466,6 +471,7 @@ export async function refreshLiveTvPlaylist(
         .eq("id", playlist.id);
       return { ok: true, done: true, message: "Playlist and guide refreshed.", channelCount };
     } catch (error) {
+      if (error instanceof SafeFetchError && (error.status === 403 || error.status === 429)) throw error;
       const message = sanitizeErrorMessage(error, "The guide is unavailable.");
       await client
         .from("live_tv_playlists" as never)
@@ -479,6 +485,20 @@ export async function refreshLiveTvPlaylist(
       return { ok: true, done: true, message: `Channels saved. ${message}`, channelCount };
     }
   } catch (error) {
+    if (error instanceof SafeFetchError && (error.status === 403 || error.status === 429) && playlist) {
+      const current = await readPlaylist(client, playlistId).catch(() => null);
+      if (current) await clearPending(client, current);
+      if (error.status === 403) {
+        const saved = await recordFlixLock(client, playlist.venue_id, {
+          now: Date.now(),
+          bodyText: error.body,
+          retryAfterHeader: error.retryAfter,
+          headerReadable: true,
+        });
+        return { ok: false, message: lockoutStatus(saved.untilMs) };
+      }
+      return { ok: false, message: "Flix asked us to slow down. The lineup was not refreshed." };
+    }
     const message = sanitizeErrorMessage(error, "The playlist could not be refreshed.");
     const current = await readPlaylist(client, playlistId).catch(() => null);
     if (current) await clearPending(client, current);
@@ -495,15 +515,17 @@ export async function refreshDueLiveTv(client: Client, options: { budgetMs: numb
   const deadline = Date.now() + options.budgetMs;
   const { data, error } = await client
     .from("live_tv_playlists" as never)
-    .select("id, venue_id, last_refreshed_at, epg_pending")
+    .select("id, venue_id, source_url, last_refreshed_at, epg_pending")
     .order("last_refreshed_at", { ascending: true, nullsFirst: true });
   if (error) return { ok: false as const, message: "Playlists could not be listed.", refreshed: 0 };
   const playlists = (data ?? []) as Array<{
     id: string;
     venue_id: string;
+    source_url: string | null;
     last_refreshed_at: string | null;
     epg_pending: boolean;
   }>;
+  const lockedVenues = new Set<string>();
   const { data: settingsRows } = await client
     .from("live_tv_settings" as never)
     .select("venue_id, refresh_interval_minutes");
@@ -515,7 +537,14 @@ export async function refreshDueLiveTv(client: Client, options: { budgetMs: numb
   let refreshed = 0;
   for (const playlist of playlists) {
     if (Date.now() >= deadline) break;
-    const interval = intervals.get(playlist.venue_id) ?? 360;
+    if (playlist.source_url && isFlixLiveHost(playlist.source_url)) continue;
+    if (lockedVenues.has(playlist.venue_id)) continue;
+    const venueLock = await readFlixLock(client, playlist.venue_id, now.getTime());
+    if (venueLock) {
+      lockedVenues.add(playlist.venue_id);
+      continue;
+    }
+    const interval = Math.max(intervals.get(playlist.venue_id) ?? 1440, 1440);
     const last = playlist.last_refreshed_at ? Date.parse(playlist.last_refreshed_at) : 0;
     const due = playlist.epg_pending || !last || now.getTime() - last >= interval * 60_000;
     if (!due) continue;

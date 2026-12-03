@@ -58,7 +58,7 @@ export function playbackIssueCopy(code: string | null | undefined): { message: s
   return null;
 }
 
-export type PlaybackFailure = "network" | "media" | "drm" | "codec" | "cors" | "stall" | "mixed-content" | "unsupported" | "rate-limit";
+export type PlaybackFailure = "network" | "media" | "drm" | "codec" | "cors" | "stall" | "mixed-content" | "unsupported" | "rate-limit" | "lockout";
 export type LiveDelivery = "direct" | "relay" | "proxy";
 
 export function playbackDeliveryLabel(code: string | null | undefined): "Needs relay" | "Proxied" | null {
@@ -82,8 +82,13 @@ export function chooseRecovery(input: {
   relayUp: boolean;
   sourceIndex: number;
   sourceCount: number;
+  /** Flix streams stay on the venue. The server must not fetch them. */
+  serverProxy?: boolean;
 }): { action: "relay" | "proxy" | "next-source" | "retry" | "wait" | "fail"; label: string } {
   const mixed = input.failure === "mixed-content";
+  if (input.failure === "lockout") {
+    return { action: "wait", label: "Flix suspended this account, retrying at HH:MM" };
+  }
   if (input.failure === "rate-limit") {
     return { action: "wait", label: "Flix is rate limiting this channel, retrying in 1s" };
   }
@@ -94,8 +99,11 @@ export function chooseRecovery(input: {
   if (mixed && input.delivery === "direct" && input.relayUp) {
     return { action: "relay", label: "Playing through the local relay." };
   }
-  if (mixed && input.delivery !== "proxy") {
+  if (mixed && input.delivery !== "proxy" && input.serverProxy !== false) {
     return { action: "proxy", label: "Proxied. This uses server bandwidth and counts as another location." };
+  }
+  if (mixed && input.serverProxy === false) {
+    return { action: "fail", label: "Start the local relay on this computer. The server will not fetch this stream." };
   }
   if (input.sourceIndex + 1 < input.sourceCount) return { action: "next-source", label: "Trying another source." };
   if (mixed) return { action: "fail", label: channelUnavailable("mixed-content") };
@@ -159,6 +167,7 @@ export function nextPlaybackStep(input: {
 
 export function classifyHlsFailure(details: string, responseCode: number | null, resourceUrl?: string | null): PlaybackFailure {
   const text = details.toLowerCase();
+  if (responseCode === 403) return "lockout";
   if (responseCode === 429 || (responseCode != null && responseCode >= 500)) return "rate-limit";
   if (resourceUrl?.startsWith("http:") || text.includes("mixed content") || text.includes("mixed-content")) return "mixed-content";
   if (/keysystem|drm|encrypted/.test(text)) return "drm";

@@ -40,7 +40,7 @@ export function nextUpstreamPlan(input: {
   random?: number;
   now?: number;
 }): { action: "retry-same" | "next-host" | "stop"; delayMs: number } {
-  if (input.attempt >= 4) return { action: "stop", delayMs: 0 };
+  if (input.status === 403 || input.attempt >= 4) return { action: "stop", delayMs: 0 };
   const delayMs = retryDelayMs(input.attempt, input.retryAfter, input.random, input.now);
   if (isSlowDownStatus(input.status)) return { action: "retry-same", delayMs };
   if (input.hostsLeft > 1) return { action: "next-host", delayMs };
