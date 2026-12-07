@@ -15,6 +15,8 @@ import { getServerStationSettings } from "@/lib/server-station/settings";
 import { ErrorState } from "@/components/states";
 import { ObsClientDownload } from "@/components/screens/obs-client-download";
 import { McpAccessCard, type McpAccessCardStatus } from "@/components/settings/mcp-access-card";
+import { RunnerAlertsCard } from "@/components/settings/runner-alerts-card";
+import { loadRunnerAlertSettings } from "@/lib/runner-alerts/settings";
 import { loadActiveMcpKey } from "@/lib/mcp/access-store";
 import { TRIVIA_PUBLIC_ORIGIN } from "@/lib/public/urls";
 import { joinPublicUrl } from "@/lib/public/urls";
@@ -111,6 +113,10 @@ export default async function SettingsPage() {
   }
 
   const canManageMcp = canManageVenueSettings(context.role);
+  const canManageAlerts = canManageVenueSettings(context.role);
+  const runnerAlerts = canManageAlerts
+    ? await loadRunnerAlertSettings(supabase, context.venue.id)
+    : null;
   let mcpStatus: McpAccessCardStatus = {
     configured: false,
     last4: null,
@@ -141,6 +147,15 @@ export default async function SettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Settings</h1>
         <p className="text-muted-foreground">Account, roles, and venue defaults for this staff workspace.</p>
       </div>
+      {runnerAlerts ? (
+        <RunnerAlertsCard
+          key={`${runnerAlerts.enabled}:${runnerAlerts.webhookUrls}`}
+          enabled={runnerAlerts.enabled}
+          webhookUrls={runnerAlerts.webhookUrls}
+          missingTable={runnerAlerts.missingTable}
+          loadError={runnerAlerts.error}
+        />
+      ) : null}
       {canManageMcp ? (
         <McpAccessCard
           endpointUrl={joinPublicUrl(TRIVIA_PUBLIC_ORIGIN, "/api/mcp")}
