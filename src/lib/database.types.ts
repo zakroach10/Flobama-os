@@ -1587,6 +1587,103 @@ export type Database = {
         };
         Relationships: [];
       };
+      runner_alert_settings: {
+        Row: {
+          venue_id: string;
+          enabled: boolean;
+          webhook_urls: string[];
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          venue_id: string;
+          enabled?: boolean;
+          webhook_urls?: string[];
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          enabled?: boolean;
+          webhook_urls?: string[];
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      runner_alert_state: {
+        Row: {
+          device_id: string;
+          venue_id: string;
+          alert_state: "unknown" | "online" | "offline";
+          offline_since: string | null;
+          offline_alerted_at: string | null;
+          online_alerted_at: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          device_id: string;
+          venue_id: string;
+          alert_state?: "unknown" | "online" | "offline";
+          offline_since?: string | null;
+          offline_alerted_at?: string | null;
+          online_alerted_at?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          alert_state?: "unknown" | "online" | "offline";
+          offline_since?: string | null;
+          offline_alerted_at?: string | null;
+          online_alerted_at?: string | null;
+        };
+        Relationships: [];
+      };
+      runner_alert_deliveries: {
+        Row: {
+          id: string;
+          venue_id: string;
+          device_id: string;
+          event: "runner.offline" | "runner.online" | "runner.test";
+          dedupe_key: string;
+          webhook_url: string;
+          payload: Json;
+          status: "pending" | "sending" | "delivered" | "abandoned";
+          attempt_count: number;
+          next_attempt_at: string;
+          last_error: string | null;
+          last_attempt_at: string | null;
+          delivered_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          venue_id: string;
+          device_id: string;
+          event: "runner.offline" | "runner.online" | "runner.test";
+          dedupe_key: string;
+          webhook_url: string;
+          payload: Json;
+          status?: "pending" | "sending" | "delivered" | "abandoned";
+          attempt_count?: number;
+          next_attempt_at?: string;
+          last_error?: string | null;
+          last_attempt_at?: string | null;
+          delivered_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          status?: "pending" | "sending" | "delivered" | "abandoned";
+          attempt_count?: number;
+          next_attempt_at?: string;
+          last_error?: string | null;
+          last_attempt_at?: string | null;
+          delivered_at?: string | null;
+          payload?: Json;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       event_listings: {
