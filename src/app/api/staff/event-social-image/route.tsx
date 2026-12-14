@@ -35,6 +35,7 @@ const bodySchema = z.object({
   timeZone: z.string().max(80).optional().nullable(),
   sceneId: z.string().uuid().optional().nullable(),
   frameJpeg: z.string().max(1_400_000).optional().nullable(),
+  includeDetails: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {
@@ -54,10 +55,11 @@ export async function POST(request: Request) {
   }
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success || !isSocialImageSize(parsed.data.size)) {
-    return NextResponse.json({ message: "Choose a square or story image." }, { status: 400 });
+    return NextResponse.json({ message: "Choose a square, story, or Facebook Event cover." }, { status: 400 });
   }
 
   const size: SocialImageSizeId = parsed.data.size;
+  const includeDetails = size === "cover" ? parsed.data.includeDetails === true : true;
   const whenLabel = formatSocialStartLabel({
     startsAt: parsed.data.startsAt,
     startDate: parsed.data.startDate,
@@ -88,6 +90,7 @@ export async function POST(request: Request) {
         whereLabel={whereLabel}
         hostLabel={hostLabel}
         visualizerSrc={visual.src}
+        includeDetails={includeDetails}
       />
     ),
     {

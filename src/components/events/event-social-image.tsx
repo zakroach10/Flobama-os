@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { listEventVisualizersAction } from "@/actions/public-copy";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -44,6 +45,8 @@ export function EventSocialImage({
   } | null>(null);
   const [sceneId, setSceneId] = useState("");
   const [creating, setCreating] = useState(false);
+  const [includeCoverText, setIncludeCoverText] = useState(false);
+  const [renderedCoverText, setRenderedCoverText] = useState(false);
   const [open, setOpen] = useState(false);
   const [previews, setPreviews] = useState<Preview[]>([]);
   const whenLabel = formatSocialStartLabel(source);
@@ -114,6 +117,7 @@ export function EventSocialImage({
               timeZone: source.timeZone,
               sceneId: withoutVisualizer ? null : selected?.sceneId ?? null,
               frameJpeg,
+              includeDetails: size === "cover" && includeCoverText,
             }),
           });
           if (!response.ok) {
@@ -128,6 +132,7 @@ export function EventSocialImage({
           } satisfies Preview;
         }),
       );
+      setRenderedCoverText(includeCoverText);
       setPreviews(results);
       setOpen(true);
     } catch (error) {
@@ -142,18 +147,19 @@ export function EventSocialImage({
       <div className="space-y-1">
         <h3 className="text-base font-semibold">Social picture</h3>
         <p className="text-sm text-muted-foreground">
-          Builds a square (1080×1080) and a story (1080×1920) from the artist&apos;s LED wall visualizer, the title
-          above, and the event start in America/Chicago. The visualizer is shown the same way as on the wall: contained
-          on the dark field.
+          Builds a square (1080×1080), a story (1080×1920), and a Facebook Event cover (1920×1005) from the
+          artist&apos;s LED wall visualizer. The visualizer is shown the same way as on the wall: contained on the dark
+          field. The cover keeps that still in the center, because Facebook crops the edges differently on phones and
+          on desktop.
         </p>
       </div>
       <p className="text-sm">
         {whenLabel ? (
           <>
-            Date and start time on the picture: <span className="font-medium">{whenLabel}</span>
+            Square and story start time: <span className="font-medium">{whenLabel}</span>
           </>
         ) : (
-          <span className="text-muted-foreground">No start date or time yet, so that line is left off the picture.</span>
+          <span className="text-muted-foreground">No start date or time yet, so square and story leave that line off.</span>
         )}
       </p>
       {scenes.length > 0 ? (
@@ -193,6 +199,20 @@ export function EventSocialImage({
           {sceneNote ?? "Attach an artist with an LED visualizer to place their logo or loop on the picture."}
         </p>
       )}
+      <label className="flex min-h-11 items-start gap-3 text-sm">
+        <Checkbox
+          className="mt-0.5"
+          checked={includeCoverText}
+          onCheckedChange={(checked) => setIncludeCoverText(checked === true)}
+        />
+        <span>
+          Include title and date on the Facebook Event cover
+          <span className="mt-1 block text-xs text-muted-foreground">
+            Off by default. Facebook already prints the event name and date under the cover. Square and story pictures
+            still include them.
+          </span>
+        </span>
+      </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button type="button" disabled={creating} onClick={() => void createImages(false)}>
           {creating ? "Creating…" : "Create social image"}
@@ -209,13 +229,16 @@ export function EventSocialImage({
             <DialogTitle>Social images</DialogTitle>
             <DialogDescription>
               {whenLabel
-                ? `Start time on both sizes: ${whenLabel}.`
-                : "Start date and time were not on the event, so they are left off."}
+                ? `Square and story use ${whenLabel}.`
+                : "The event has no start date or time, so square and story leave that line off."}{" "}
+              {renderedCoverText
+                ? "The event cover includes the title and date."
+                : "The event cover is the visualizer only."}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
             {previews.map((preview) => (
-              <div key={preview.size} className="space-y-2">
+              <div key={preview.size} className={preview.size === "cover" ? "space-y-2 sm:col-span-2" : "space-y-2"}>
                 <p className="text-sm font-medium">
                   {SOCIAL_IMAGE_SIZES[preview.size].label} · {SOCIAL_IMAGE_SIZES[preview.size].width}×
                   {SOCIAL_IMAGE_SIZES[preview.size].height}
