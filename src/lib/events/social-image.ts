@@ -5,9 +5,32 @@ export { SOCIAL_IMAGE_TIME_ZONE };
 export const SOCIAL_IMAGE_SIZES = {
   square: { id: "square", label: "Square", width: 1080, height: 1080 },
   story: { id: "story", label: "Story", width: 1080, height: 1920 },
+  /** Facebook's recommended event cover, about 1.91:1. */
+  cover: { id: "cover", label: "Facebook Event cover", width: 1920, height: 1005 },
 } as const;
 
 export type SocialImageSizeId = keyof typeof SOCIAL_IMAGE_SIZES;
+
+/**
+ * Centered region that survives Facebook's event-cover crops.
+ * Phones cut the left and right; desktop covers the lower edge with the event name.
+ * The bottom inset is larger than the top inset for that overlay.
+ */
+export function facebookCoverSafeArea() {
+  const { width, height } = SOCIAL_IMAGE_SIZES.cover;
+  const insetX = 230;
+  const insetTop = 100;
+  const insetBottom = 180;
+  return {
+    insetX,
+    insetTop,
+    insetBottom,
+    x: insetX,
+    y: insetTop,
+    width: width - insetX * 2,
+    height: height - insetTop - insetBottom,
+  };
+}
 
 export type SocialVisualizerChoice = {
   sceneId: string;
@@ -19,11 +42,28 @@ export type SocialVisualizerChoice = {
 const MAX_FRAME_BYTES = 900_000;
 
 export function isSocialImageSize(value: string | null | undefined): value is SocialImageSizeId {
-  return value === "square" || value === "story";
+  return value === "square" || value === "story" || value === "cover";
 }
 
 export function socialImageLayout(size: SocialImageSizeId) {
   const box = SOCIAL_IMAGE_SIZES[size];
+  if (size === "cover") {
+    const safe = facebookCoverSafeArea();
+    const footer = 280;
+    const bar = 8;
+    return {
+      ...box,
+      footer,
+      bar,
+      heroHeight: safe.height - footer - bar,
+      titleSize: 48,
+      whenSize: 32,
+      metaSize: 24,
+      titleChars: 40,
+      metaChars: 52,
+      safe,
+    };
+  }
   const footer = size === "story" ? 520 : 400;
   const bar = 10;
   return {
@@ -36,6 +76,7 @@ export function socialImageLayout(size: SocialImageSizeId) {
     metaSize: size === "story" ? 30 : 26,
     titleChars: 26,
     metaChars: 40,
+    safe: null,
   };
 }
 

@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import { formatSocialStartLabel } from "@/lib/events/facebook-copy";
 import {
   decodeFrameJpeg,
+  facebookCoverSafeArea,
   isSupabaseStorageUrl,
   pickSocialVisualizer,
   sniffImageMime,
+  SOCIAL_IMAGE_SIZES,
   socialImageFileName,
   socialImageLayout,
   wrapSocialLines,
@@ -74,6 +76,21 @@ describe("social image layout helpers", () => {
     expect(socialImageFileName("   ", "story")).toBe("flobama-event-story.png");
   });
 
+  it("uses Facebook's 1920×1005 event cover and keeps the still in a centered safe area", () => {
+    expect(SOCIAL_IMAGE_SIZES.cover).toMatchObject({ width: 1920, height: 1005 });
+    expect(1920 / 1005).toBeCloseTo(1.91, 2);
+    const safe = facebookCoverSafeArea();
+    expect(safe.width).toBeLessThan(1920);
+    expect(safe.height).toBeLessThan(1005);
+    expect(safe.x).toBe(1920 - (safe.x + safe.width));
+    expect(safe.insetBottom).toBeGreaterThanOrEqual(safe.insetTop);
+    expect(safe.y + safe.height + safe.insetBottom).toBe(1005);
+    const layout = socialImageLayout("cover");
+    expect(layout.heroHeight + layout.footer + layout.bar).toBe(safe.height);
+    expect(layout.heroHeight).toBeGreaterThan(300);
+    expect(socialImageFileName("River Night", "cover")).toBe("flobama-river-night-cover.png");
+  });
+
   it("picks the headliner's default image visualizer", () => {
     const picked = pickSocialVisualizer(
       ["headliner", "opener"],
@@ -118,5 +135,6 @@ describe("social image route", () => {
     expect(source).toContain('hasMenu(context.menus, "programming")');
     expect(source).toContain("formatSocialStartLabel");
     expect(source).toContain("isSupabaseStorageUrl");
+    expect(source).toContain("includeDetails");
   });
 });
