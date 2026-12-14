@@ -111,8 +111,9 @@ export async function GhlIntegrationsCard({
           </Badge>
         </div>
         <p className="text-sm text-muted-foreground">
-          Band Submission booking-fit analysis uses <code>OPENAI_API_KEY</code> on the server only. The key is never
-          shown here or sent to the browser. Analysis is advisory and does not change GoHighLevel status.
+          Band Submission booking-fit analysis, the staff assistant, and the ready-to-paste public title and
+          description on Programming use <code>OPENAI_API_KEY</code> on the server only. The key is never shown here
+          or sent to the browser. If the key is missing or the request fails, Programming keeps the template text.
         </p>
         {openAi ? (
           <p className="text-sm text-muted-foreground">

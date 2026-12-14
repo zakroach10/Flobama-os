@@ -293,3 +293,85 @@ export async function listTodayLedListings(
 
   return { listings, missingColumn: configsRes.missingColumn, error: null };
 }
+
+export type ArtistVisualizerRow = {
+  sceneId: string;
+  artistId: string;
+  artistName: string;
+  title: string;
+  publicUrl: string;
+  mediaKind: "image" | "video";
+  isDefault: boolean;
+  sortOrder: number;
+};
+
+const VISUALIZER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Enabled image or video LED visualizers for the given artists, in this venue only. */
+export async function listArtistVisualizers(client: Client, venueId: string, artistIds: string[]) {
+  const ids = [...new Set(artistIds.map((id) => id.trim()).filter((id) => VISUALIZER_UUID.test(id)))].slice(0, 20);
+  if (ids.length === 0) {
+    return { scenes: [] as ArtistVisualizerRow[], missingColumn: false, error: null };
+  }
+
+  const withDefault = await client
+    .from("led_wall_scenes")
+    .select("id, title, public_url, media_kind, enabled, artist_id, is_default, sort_order")
+    .eq("venue_id", venueId)
+    .in("artist_id", ids);
+
+  let rows = withDefault.data;
+  let error = withDefault.error;
+  let missingColumn = false;
+
+  if (error && /is_default/i.test(error.message)) {
+    missingColumn = isMissingArtistLedColumn(error.message);
+    const legacy = await client
+      .from("led_wall_scenes")
+      .select("id, title, public_url, media_kind, enabled, artist_id, sort_order")
+      .eq("venue_id", venueId)
+      .in("artist_id", ids);
+    rows = (legacy.data ?? []).map((row) => ({ ...row, is_default: false }));
+    error = legacy.error;
+  }
+
+  if (error) {
+    return {
+      scenes: [] as ArtistVisualizerRow[],
+      missingColumn: missingColumn || isMissingArtistLedColumn(error.message),
+      error: error.message,
+    };
+  }
+
+  const artistIdList = [...new Set((rows ?? []).map((row) => row.artist_id).filter((id): id is string => Boolean(id)))];
+  const { data: artists, error: artistsError } = artistIdList.length
+    ? await client.from("artists").select("id, name, archived_at").eq("venue_id", venueId).in("id", artistIdList)
+    : { data: [], error: null };
+  if (artistsError) {
+    return { scenes: [] as ArtistVisualizerRow[], missingColumn, error: artistsError.message };
+  }
+
+  const nameById = new Map(
+    (artists ?? []).filter((artist) => !artist.archived_at).map((artist) => [artist.id, artist.name]),
+  );
+
+  const scenes: ArtistVisualizerRow[] = [];
+  for (const row of rows ?? []) {
+    if (!row.artist_id || !row.enabled || !row.public_url) continue;
+    if (row.media_kind !== "image" && row.media_kind !== "video") continue;
+    const artistName = nameById.get(row.artist_id);
+    if (!artistName) continue;
+    scenes.push({
+      sceneId: row.id,
+      artistId: row.artist_id,
+      artistName,
+      title: row.title,
+      publicUrl: row.public_url,
+      mediaKind: row.media_kind,
+      isDefault: Boolean((row as { is_default?: boolean | null }).is_default),
+      sortOrder: row.sort_order ?? 0,
+    });
+  }
+
+  return { scenes, missingColumn, error: null };
+}
