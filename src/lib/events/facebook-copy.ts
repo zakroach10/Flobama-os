@@ -44,6 +44,39 @@ export function resolveFacebookTimeZone(timeZone?: string | null): string {
   return DEFAULT_VENUE_TIMEZONE;
 }
 
+/** Social pictures always print the start in FloBama's local time. */
+export const SOCIAL_IMAGE_TIME_ZONE = "America/Chicago";
+
+function normalizeClockSpace(value: string): string {
+  return value.replace(/[\u202f\u00a0]/g, " ").trim();
+}
+
+/**
+ * Start date and time for a social picture, e.g. "Fri, Dec 18 · 8:00 PM".
+ * An absolute start is converted to America/Chicago. A date without a time is
+ * printed as that calendar date only. Missing parts are left out.
+ */
+export function formatSocialStartLabel(
+  input: Pick<FacebookCopyInput, "startsAt" | "startDate" | "startTime" | "timeZone">,
+): string | null {
+  const venueZone = resolveFacebookTimeZone(input.timeZone);
+  const start = momentFrom(input.startsAt, input.startDate, input.startTime, venueZone);
+  if (start) {
+    return normalizeClockSpace(start.setZone(SOCIAL_IMAGE_TIME_ZONE).toFormat("ccc, LLL d · h:mm a"));
+  }
+
+  const day = clean(input.startDate);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    const parsed = DateTime.fromISO(day, { zone: SOCIAL_IMAGE_TIME_ZONE });
+    if (parsed.isValid && parsed.toFormat("yyyy-LL-dd") === day) {
+      return normalizeClockSpace(parsed.toFormat("ccc, LLL d"));
+    }
+  }
+
+  const clock = formatClock(input.startTime);
+  return clock ? normalizeClockSpace(clock) : null;
+}
+
 function clean(value: string | null | undefined): string {
   return value?.trim() ?? "";
 }

@@ -67,6 +67,9 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
       </section>
 
       <FacebookCopyPanel
+        artistIds={[...event.event_artists]
+          .sort((a, b) => a.display_order - b.display_order)
+          .map((row) => row.artist_id)}
         source={{
           title: event.title,
           publicDescription: event.public_description,

@@ -359,6 +359,7 @@ export function EventForm({
       </div>
 
       <FacebookCopyPanel
+        artistIds={values.artistIds}
         source={{
           title: values.title,
           publicDescription: values.publicDescription,
