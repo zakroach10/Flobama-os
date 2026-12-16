@@ -24,6 +24,7 @@ import { uploadLedMediaFromBrowser } from "@/lib/screens/led-upload";
 import { MAX_SCREEN_AD_BYTES } from "@/lib/screens/upload";
 import { ObsClientDownload } from "@/components/screens/obs-client-download";
 import { LocalRunnerDownload } from "@/components/screens/local-runner-download";
+import { LedTimerSettings } from "@/components/screens/led-timer-settings";
 import { TriviaWallShareCard } from "@/components/screens/trivia-wall-share-card";
 
 export function LedWallPanel({
@@ -35,6 +36,9 @@ export function LedWallPanel({
   tokenIssuedAt,
   venueId,
   displayUrl,
+  timerUrl,
+  timerObsSceneName = "",
+  timerReturnObsSceneName = "",
   supabaseEnv,
   hasTriviaScene = false,
   triviaWallUrl = null,
@@ -47,6 +51,9 @@ export function LedWallPanel({
   tokenIssuedAt: string | null;
   venueId: string;
   displayUrl: string;
+  timerUrl: string;
+  timerObsSceneName?: string;
+  timerReturnObsSceneName?: string;
   supabaseEnv: PublicSupabaseEnv | null;
   hasTriviaScene?: boolean;
   triviaWallUrl?: string | null;
@@ -121,6 +128,9 @@ export function LedWallPanel({
           tokenIssuedAt={tokenIssuedAt}
           venueId={venueId}
           displayUrl={displayUrl}
+          timerUrl={timerUrl}
+          timerObsSceneName={timerObsSceneName}
+          timerReturnObsSceneName={timerReturnObsSceneName}
           supabaseEnv={supabaseEnv}
           setupOpen={setupOpen}
           triviaWallUrl={triviaWallUrl}
@@ -254,6 +264,9 @@ function AdminLedWall({
   tokenIssuedAt,
   venueId,
   displayUrl,
+  timerUrl,
+  timerObsSceneName,
+  timerReturnObsSceneName,
   supabaseEnv,
   setupOpen,
   triviaWallUrl,
@@ -263,6 +276,9 @@ function AdminLedWall({
   tokenIssuedAt: string | null;
   venueId: string;
   displayUrl: string;
+  timerUrl: string;
+  timerObsSceneName: string;
+  timerReturnObsSceneName: string;
   supabaseEnv: PublicSupabaseEnv | null;
   setupOpen: boolean;
   triviaWallUrl: string | null;
@@ -395,6 +411,14 @@ function AdminLedWall({
           </Button>
         </form>
       </section>
+
+      <LedTimerSettings
+        timerUrl={timerUrl}
+        timerObsSceneName={timerObsSceneName}
+        returnObsSceneName={timerReturnObsSceneName}
+        mediaObsSceneName={mediaObsSceneName}
+        reportedScenes={agent.obsScenes}
+      />
 
       {setupOpen ? (
         <section className="space-y-4 rounded-xl border bg-card p-5">

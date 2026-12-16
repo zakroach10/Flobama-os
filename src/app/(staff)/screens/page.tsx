@@ -181,6 +181,7 @@ export default async function ScreensPage({
 
   const supabaseEnv = getPublicSupabaseEnv();
   const displayUrl = joinPublicUrl(getPublicAppUrl(), "/display/led");
+  const timerUrl = joinPublicUrl(getPublicAppUrl(), "/display/timer");
   const joinBaseUrl = joinPublicUrl(getTriviaPublicUrl(), "/play");
   const triviaWallUrl = triviaWallShareUrl(getTriviaPublicUrl(), context.venue.id);
   const verticalDisplayUrl = joinPublicUrl(getPublicAppUrl(), "/display/vertical");
@@ -283,6 +284,9 @@ export default async function ScreensPage({
               tokenIssuedAt={ledSettings?.agent_token_issued_at ?? null}
               venueId={context.venue.id}
               displayUrl={displayUrl}
+              timerUrl={timerUrl}
+              timerObsSceneName={ledSettings?.timer_obs_scene_name ?? ""}
+              timerReturnObsSceneName={ledSettings?.timer_return_obs_scene_name ?? ""}
               supabaseEnv={supabaseEnv}
               hasTriviaScene={scenes.some((scene) => scene.kind === "trivia")}
               triviaWallUrl={triviaWallUrl}

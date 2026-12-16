@@ -101,6 +101,7 @@ export const SCREEN_TAKEOVER_MAX_MINUTES = 480;
 export const SCREEN_TAKEOVER_SQL = "supabase/migrations/20260908000007_screen_takeover.sql";
 export const LED_WALL_SQL = "supabase/migrations/20260928000011_led_wall.sql";
 export const LED_WALL_TIMER_SQL = "supabase/migrations/20261216000076_led_wall_timer.sql";
+export const LED_WALL_TIMER_OBS_SQL = "supabase/migrations/20261216000077_led_wall_timer_obs_scene.sql";
 export const ARTIST_LED_WALL_SQL = "supabase/migrations/20260930000028_artist_led_wall.sql";
 export const ARTIST_LED_MULTI_VISUALIZER_SQL =
   "supabase/migrations/20261106000065_artist_led_multi_visualizer.sql";
@@ -131,7 +132,7 @@ export const AUDIENCE_POLL_MS = 1000;
 export const LED_OBS_CLIENT_VERSION = "1.0.2";
 export const LED_OBS_DMG_FILENAME = `FloBama-LED-OBS-${LED_OBS_CLIENT_VERSION}.dmg`;
 export const LED_OBS_DMG_HREF = `/downloads/${LED_OBS_DMG_FILENAME}`;
-export const LOCAL_RUNNER_VERSION = "1.3.3";
+export const LOCAL_RUNNER_VERSION = "1.3.4";
 export const LOCAL_RUNNER_DMG_FILENAME = `FloBama-Local-Runner-${LOCAL_RUNNER_VERSION}.dmg`;
 export const PERFORMANCE_LIBRARY_SQL = "supabase/migrations/20261018000054_performance_library.sql";
 export const PRODUCTION_ECAMM_SQL = "supabase/migrations/20261019000058_production_ecamm.sql";

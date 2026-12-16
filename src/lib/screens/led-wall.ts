@@ -42,7 +42,17 @@ export function blankToNull(value: string | null | undefined) {
 export function resolveDesiredObsScene(input: {
   activeScene: LedSceneRef | null;
   mediaObsSceneName: string | null;
+  /**
+   * True while the Server Station timer row is active, including while paused.
+   * Stop clears it, and the function falls through to the normal scene.
+   */
+  timerActive?: boolean;
+  timerObsSceneName?: string | null;
 }): string | null {
+  if (input.timerActive) {
+    const timerScene = blankToNull(input.timerObsSceneName);
+    if (timerScene) return timerScene;
+  }
   if (!input.activeScene?.enabled) return null;
   if (input.activeScene.kind === "obs") return blankToNull(input.activeScene.obsSceneName);
   // Media / trivia / audience all render in the /display/led browser source.
@@ -54,6 +64,27 @@ export function resolveDesiredObsScene(input: {
     return blankToNull(input.mediaObsSceneName);
   }
   return null;
+}
+
+/**
+ * Where OBS should land when a timer ends and the runner did not see the
+ * previous program scene. An explicit return scene wins. Otherwise use the
+ * scene the wall would show now, and if that is unset (idle wall) the media
+ * scene that holds the Local Runner browser source.
+ */
+export function resolveTimerReturnObsScene(input: {
+  activeScene: LedSceneRef | null;
+  mediaObsSceneName: string | null;
+  returnObsSceneName?: string | null;
+}): string | null {
+  const chosen = blankToNull(input.returnObsSceneName);
+  if (chosen) return chosen;
+  const programmed = resolveDesiredObsScene({
+    activeScene: input.activeScene,
+    mediaObsSceneName: input.mediaObsSceneName,
+    timerActive: false,
+  });
+  return programmed || blankToNull(input.mediaObsSceneName);
 }
 
 export function ledSceneDetail(scene: {

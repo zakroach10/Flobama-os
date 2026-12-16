@@ -562,13 +562,21 @@ function render() {
     renderTimer();
     return;
   }
+  const leavingTimer = Boolean(stage.querySelector("[data-timer]"));
+  if (leavingTimer) {
+    // Drop the timer card before any early return. heldMedia must not make the
+    // next media frame look unchanged and skip drawing.
+    clearStage();
+    heldMedia = null;
+    performanceVideo = null;
+  }
   if (mode === "performance") {
     // Performance takes priority over trivia/audience overlays on the local wall player.
     const item = performanceItem || playlist[0] || null;
     renderPerformance(item);
     return;
   }
-  if (trivia || audience?.tool) {
+  if ((trivia || audience?.tool) && !leavingTimer) {
     // Overlay UIs are hosted; show black under OBS scene that still hosts overlays, or keep media.
     // Local player keeps last media; trivia/audience preferably use hosted /display/led during those modes.
     return;
@@ -653,7 +661,7 @@ async function refresh() {
         render();
         return;
       }
-      if (changed || timerChanged) render();
+      if (changed || timerChanged || stage.querySelector("[data-timer]")) render();
       return;
     }
 
@@ -704,7 +712,7 @@ async function refresh() {
       if (timerChanged || !stage.querySelector("[data-timer]")) render();
       return;
     }
-    if (timerChanged) render();
+    if (timerChanged || stage.querySelector("[data-timer]")) render();
   } catch {
     /* keep current frame */
   }

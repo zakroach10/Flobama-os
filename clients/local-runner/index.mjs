@@ -33,6 +33,7 @@ import {
 import { inventoryExportRows, inventoryRecordingsFolder, inventoryToCsv } from "./lib/recordings-inventory.mjs";
 import { applyPerformanceCommand } from "./lib/performance-controller.mjs";
 import { createEcammController } from "./lib/ecamm/index.mjs";
+import { nextObsCut } from "./lib/obs-cut.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -749,13 +750,30 @@ async function main() {
 
     const sceneName =
       typeof desired.commands?.desiredObsScene === "string" ? desired.commands.desiredObsScene.trim() : "";
-    // Performance mode owns the media OBS scene; still allow explicit cuts when not performing.
-    if (perf.mode !== "performance" && sceneName && snapshot.connected && sceneName !== snapshot.programScene) {
+    const returnScene =
+      typeof desired.commands?.returnObsScene === "string" ? desired.commands.returnObsScene.trim() : "";
+    const timerObsScene =
+      typeof desired.commands?.timerObsScene === "string" ? desired.commands.timerObsScene.trim() : "";
+    const cut = nextObsCut({
+      timerActive: Boolean(desired.commands?.timerActive),
+      wasTimerActive: obsTimerLatch,
+      programScene: snapshot.programScene,
+      sceneBeforeTimer,
+      desiredObsScene: sceneName,
+      timerObsScene,
+      returnObsScene: returnScene,
+      performanceMode: perf.mode === "performance",
+    });
+    obsTimerLatch = cut.wasTimerActive;
+    sceneBeforeTimer = cut.sceneBeforeTimer;
+    // Performance mode owns the program scene. Timer cuts use the same skip.
+    if (cut.scene && snapshot.connected && cut.scene !== snapshot.programScene) {
       try {
-        await obs.call("SetCurrentProgramScene", { sceneName });
-        await log(`Cut to ${sceneName}`);
+        await obs.call("SetCurrentProgramScene", { sceneName: cut.scene });
+        runtime.programScene = cut.scene;
+        await log(`Cut to ${cut.scene}`);
       } catch (error) {
-        await log(error instanceof Error ? error.message : `Could not cut to ${sceneName}.`);
+        await log(error instanceof Error ? error.message : `Could not cut to ${cut.scene}.`);
       }
     }
 
@@ -851,6 +869,34 @@ async function main() {
   void maybeSyncMedia();
   void maybeScanRecordings();
 
+  let obsTimerLatch = false;
+  let sceneBeforeTimer = null;
+  let lastPolledTimerActive = null;
+  let timerNeedsHeartbeat = false;
+
+  async function watchTimer() {
+    if (!config.apiBase) return;
+    try {
+      const response = await fetch(`${config.apiBase}/api/public/v1/screens/led/timer`, { cache: "no-store" });
+      if (!response.ok) return;
+      const body = await response.json();
+      const next = Boolean(body?.timer?.active);
+      if (lastPolledTimerActive === null) {
+        lastPolledTimerActive = next;
+        return;
+      }
+      if (next !== lastPolledTimerActive) {
+        lastPolledTimerActive = next;
+        timerNeedsHeartbeat = true;
+      }
+    } catch {
+      /* the heartbeat still applies the scene */
+    }
+  }
+  const timerWatch = setInterval(() => {
+    void watchTimer();
+  }, 1000);
+
   while (true) {
     try {
       await applyLocalCommand();
@@ -866,8 +912,16 @@ async function main() {
       await log(state.lastError);
     }
     await publishStatus();
-    await delay(config.heartbeatMs);
+    const waitUntil = Date.now() + config.heartbeatMs;
+    while (Date.now() < waitUntil) {
+      if (timerNeedsHeartbeat) {
+        timerNeedsHeartbeat = false;
+        break;
+      }
+      await delay(200);
+    }
   }
+  clearInterval(timerWatch);
 }
 
 main().catch((error) => {
