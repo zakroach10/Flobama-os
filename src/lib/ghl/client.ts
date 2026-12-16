@@ -80,6 +80,8 @@ export type GhlRequestInit = {
   body?: unknown;
   searchParams?: Record<string, string | undefined>;
   timeoutMs?: number;
+  /** Overrides GHL_API_VERSION for this call. Food Challenge contacts use v3. */
+  version?: string;
 };
 
 export async function ghlFetch<T>(path: string, init: GhlRequestInit = {}, deps?: GhlDeps): Promise<T> {
@@ -96,7 +98,7 @@ export async function ghlFetch<T>(path: string, init: GhlRequestInit = {}, deps?
   const headers: Record<string, string> = {
     Accept: "application/json",
     Authorization: `Bearer ${config.token}`,
-    Version: config.apiVersion,
+    Version: init.version ?? config.apiVersion,
   };
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
 

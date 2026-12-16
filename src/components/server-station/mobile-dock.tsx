@@ -11,6 +11,7 @@ import {
   MoreHorizontalIcon,
   Music2Icon,
   TimerIcon,
+  TrophyIcon,
   PlusIcon,
   SparklesIcon,
   SmartphoneIcon,
@@ -86,6 +87,13 @@ const MORE_ITEMS: Array<{
     label: "Timer",
     hint: "Countdown or stopwatch on the wall",
     icon: TimerIcon,
+  },
+  {
+    key: "food_challenge",
+    href: "/server/food-challenge",
+    label: "Food Challenge",
+    hint: "Waiver signed, then the wall timer",
+    icon: TrophyIcon,
   },
   {
     key: "events",
