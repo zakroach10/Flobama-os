@@ -9,6 +9,8 @@ import {
   ledTimerFinished,
   ledTimerFromRow,
   ledTimerIsNewer,
+  ledTimerShouldReturnToHouse,
+  ledTimerUnusedMs,
   parseLedTimerSnapshot,
   type LedTimerSnapshot,
 } from "@/lib/screens/led-timer";
@@ -93,6 +95,29 @@ describe("LED wall timer clock", () => {
     expect(parsed.mode).toBe("stopwatch");
     expect(ledTimerDurationMs(1, 5)).toBe(65_000);
     expect(ledTimerDurationMs(10, 0)).toBe(600_000);
+  });
+
+  it("returns a finished countdown to house ads after two minutes at zero", () => {
+    const row = timer({ durationMs: 60_000 });
+    const finishedAt = start + 60_000;
+    expect(ledTimerUnusedMs(row, finishedAt + 30_000)).toBe(30_000);
+    expect(ledTimerShouldReturnToHouse(row, finishedAt + 119_000)).toBe(false);
+    expect(ledTimerShouldReturnToHouse(row, finishedAt + 120_000)).toBe(true);
+  });
+
+  it("returns a paused timer to house ads after two minutes", () => {
+    const pausedAt = new Date(start + 10_000).toISOString();
+    const row = timer({ mode: "stopwatch", durationMs: 0, pausedAt });
+    expect(ledTimerShouldReturnToHouse(row, start + 10_000 + 119_000)).toBe(false);
+    expect(ledTimerShouldReturnToHouse(row, start + 10_000 + 120_000)).toBe(true);
+  });
+
+  it("leaves a running countdown or stopwatch on the wall", () => {
+    expect(ledTimerUnusedMs(timer(), start + 30_000)).toBeNull();
+    expect(ledTimerShouldReturnToHouse(timer(), start + 60_000)).toBe(false);
+    const stopwatch = timer({ mode: "stopwatch", durationMs: 0 });
+    expect(ledTimerShouldReturnToHouse(stopwatch, start + 30 * 60_000)).toBe(false);
+    expect(ledTimerShouldReturnToHouse(timer({ active: false }), start + 10 * 60_000)).toBe(false);
   });
 
   it("keeps an older poll from rewinding a newer control", () => {
