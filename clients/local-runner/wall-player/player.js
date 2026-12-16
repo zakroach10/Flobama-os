@@ -88,6 +88,147 @@ function resolveLedPlaylistStartedAt(previous, previousStartedAt, next, nextStar
   return preserveLedPlaylistStartedAt(previous, previousStartedAt, next, now) || nextStartedAt;
 }
 
+// Keep in sync with src/lib/screens/led-timer.ts. Clock is computed locally from
+// startedAt + accumulatedPausedMs. The row is not written every second.
+function ledTimerElapsedMs(timer, nowMs) {
+  if (!timer?.startedAt) return 0;
+  const start = Date.parse(timer.startedAt);
+  if (!Number.isFinite(start)) return 0;
+  const end = timer.pausedAt ? Date.parse(timer.pausedAt) : nowMs;
+  if (!Number.isFinite(end)) return 0;
+  const paused = Number(timer.accumulatedPausedMs) || 0;
+  return Math.max(0, end - start - Math.max(0, paused));
+}
+
+function ledTimerDisplayMs(timer, nowMs) {
+  const elapsed = ledTimerElapsedMs(timer, nowMs);
+  if (timer.mode === "stopwatch") return elapsed;
+  return Math.max(0, (Number(timer.durationMs) || 0) - elapsed);
+}
+
+function ledTimerFinished(timer, nowMs) {
+  if (!timer?.active || timer.mode !== "countdown") return false;
+  return ledTimerElapsedMs(timer, nowMs) >= (Number(timer.durationMs) || 0);
+}
+
+function ledTimerClockSeconds(timer, nowMs) {
+  const ms = ledTimerDisplayMs(timer, nowMs);
+  if (timer.mode === "countdown") {
+    if (ms <= 0) return 0;
+    return Math.ceil(ms / 1000);
+  }
+  return Math.floor(ms / 1000);
+}
+
+function formatLedTimerSeconds(totalSeconds) {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+  const pad = (value) => String(value).padStart(2, "0");
+  if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+  return `${minutes}:${pad(seconds)}`;
+}
+
+let timerSnapshot = null;
+let timerSkewMs = 0;
+
+function timerNow() {
+  return Date.now() - timerSkewMs;
+}
+
+function normalizeTimer(raw) {
+  if (!raw || raw.active !== true) return null;
+  return {
+    active: true,
+    mode: raw.mode === "stopwatch" ? "stopwatch" : "countdown",
+    label: String(raw.label || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 80),
+    durationMs: Math.max(0, Math.floor(Number(raw.durationMs) || 0)),
+    startedAt: typeof raw.startedAt === "string" ? raw.startedAt : null,
+    accumulatedPausedMs: Math.max(0, Math.floor(Number(raw.accumulatedPausedMs) || 0)),
+    pausedAt: typeof raw.pausedAt === "string" ? raw.pausedAt : null,
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
+  };
+}
+
+function applyTimerPayload(body) {
+  if (body && typeof body.serverNow === "string") {
+    const server = Date.parse(body.serverNow);
+    if (Number.isFinite(server)) timerSkewMs = Date.now() - server;
+  }
+  const next = normalizeTimer(body && body.timer);
+  const prevKey = timerSnapshot ? timerSnapshot.updatedAt || "" : "";
+  const nextKey = next ? next.updatedAt || "" : "";
+  const changed = prevKey !== nextKey || Boolean(timerSnapshot) !== Boolean(next);
+  timerSnapshot = next;
+  return changed;
+}
+
+function paintTimerClock() {
+  const timer = timerSnapshot;
+  const card = stage.querySelector("[data-timer]");
+  if (!timer || !card) return;
+  const time = card.querySelector("[data-timer-time]");
+  const banner = card.querySelector("[data-timer-banner]");
+  const text = formatLedTimerSeconds(ledTimerClockSeconds(timer, timerNow()));
+  if (time && time.textContent !== text) time.textContent = text;
+  const finished = ledTimerFinished(timer, timerNow());
+  card.classList.toggle("is-finished", finished);
+  if (banner) banner.style.display = finished ? "block" : "none";
+}
+
+function renderTimer() {
+  const timer = timerSnapshot;
+  if (!timer) return;
+  const existing = stage.querySelector("[data-timer]");
+  if (existing && existing.dataset.updated === (timer.updatedAt || "")) {
+    paintTimerClock();
+    return;
+  }
+  clearStage();
+  const card = document.createElement("div");
+  card.dataset.timer = "1";
+  card.dataset.updated = timer.updatedAt || "";
+  card.style.cssText =
+    "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at top,#3a241c 0%,#100e0c 68%);color:#f7efe6;padding:4rem;font-family:system-ui,sans-serif";
+  if (apiBase) {
+    const logo = document.createElement("img");
+    logo.src = `${apiBase}/flobama-logo.png?v=2`;
+    logo.alt = "FloBama";
+    logo.draggable = false;
+    logo.style.cssText = "width:min(640px,46vw);height:auto;margin-bottom:2rem;object-fit:contain";
+    card.appendChild(logo);
+  } else {
+    const word = document.createElement("div");
+    word.textContent = "FLOBAMA";
+    word.style.cssText = "font-weight:800;letter-spacing:0.18em;font-size:2.4rem;margin-bottom:1.5rem";
+    card.appendChild(word);
+  }
+  if (timer.label) {
+    const label = document.createElement("div");
+    label.textContent = timer.label;
+    label.style.cssText =
+      "max-width:90%;font-weight:650;letter-spacing:0.08em;text-transform:uppercase;color:#e8d5c4;font-size:clamp(2.25rem,4.6vw,5rem)";
+    card.appendChild(label);
+  }
+  const time = document.createElement("div");
+  time.dataset.timerTime = "1";
+  time.style.cssText =
+    "margin-top:1rem;font-weight:800;line-height:0.9;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;font-size:clamp(8rem,22vw,22rem)";
+  card.appendChild(time);
+  const banner = document.createElement("div");
+  banner.dataset.timerBanner = "1";
+  banner.textContent = "TIME'S UP";
+  banner.style.cssText =
+    "display:none;margin-top:2.5rem;border-radius:999px;background:#d36b4a;color:white;font-weight:800;letter-spacing:0.18em;font-size:clamp(2rem,4vw,4.5rem);padding:0.8rem 2.4rem";
+  card.appendChild(banner);
+  stage.appendChild(card);
+  paintTimerClock();
+}
+
 const stage = document.getElementById("stage");
 let revision = "";
 /** null until first /api/playback poll — never assume 1 (venue nonce is often higher). */
@@ -417,6 +558,10 @@ function renderPlaylist() {
 }
 
 function render() {
+  if (timerSnapshot?.active) {
+    renderTimer();
+    return;
+  }
   if (mode === "performance") {
     // Performance takes priority over trivia/audience overlays on the local wall player.
     const item = performanceItem || playlist[0] || null;
@@ -440,6 +585,16 @@ function render() {
   }
   if (stage.querySelector("[data-hold]")) return;
   renderHoldCard();
+}
+
+async function refreshTimer() {
+  if (!apiBase) return false;
+  try {
+    const body = await fetchJson(`${apiBase}/api/public/v1/screens/led/timer`);
+    return applyTimerPayload(body);
+  } catch {
+    return false;
+  }
 }
 
 async function refreshOverlays() {
@@ -493,7 +648,12 @@ async function refresh() {
       playlist = data.items || [];
       performanceItem = item;
       startedAt = data.startedAt || null;
-      if (changed) render();
+      const timerChanged = await refreshTimer();
+      if (timerSnapshot?.active) {
+        render();
+        return;
+      }
+      if (changed || timerChanged) render();
       return;
     }
 
@@ -535,18 +695,24 @@ async function refresh() {
       visibleAfter &&
       visibleBefore.id === visibleAfter.id &&
       visibleBefore.url === visibleAfter.url;
-    if ((revisionChanged || readyChanged || clockChanged) && !sameFrame) {
+    if (!timerSnapshot?.active && (revisionChanged || readyChanged || clockChanged) && !sameFrame) {
       render();
     }
     await refreshOverlays();
+    const timerChanged = await refreshTimer();
+    if (timerSnapshot?.active) {
+      if (timerChanged || !stage.querySelector("[data-timer]")) render();
+      return;
+    }
+    if (timerChanged) render();
   } catch {
     /* keep current frame */
   }
 }
 
 setInterval(() => {
-  // Ad rotation only — never advance performances on the timer.
-  if (mode === "performance") return;
+  // Ad rotation only — never advance performances or a timer takeover on this tick.
+  if (timerSnapshot?.active || mode === "performance") return;
   if (mode === "playlist" && playlist.length && !trivia && !audience?.tool) {
     const next = ledPlaylistIndexAt(playlist, startedAt);
     if (next !== index) {
@@ -558,3 +724,4 @@ setInterval(() => {
 
 void refresh();
 setInterval(() => void refresh(), 1000);
+setInterval(paintTimerClock, 100);

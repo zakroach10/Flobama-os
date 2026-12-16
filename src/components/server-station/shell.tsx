@@ -12,6 +12,7 @@ import {
   MessageSquareTextIcon,
   MonitorPlayIcon,
   Music2Icon,
+  TimerIcon,
   SmartphoneIcon,
   UtensilsCrossedIcon,
   type LucideIcon,
@@ -27,12 +28,20 @@ import {
 import { FlobamaLogo } from "@/components/brand/flobama-logo";
 import { cn } from "@/lib/utils";
 import { StationLink, useStationNav } from "@/components/server-station/station-nav";
+import { isServerStationMenuEnabled, type ServerStationMenuKey } from "@/lib/server-station/features";
 import { wallStatusLabel, type ServerStationWallStatus } from "@/lib/server-station/wall-status-shared";
 
-const STATION_MENUS: Array<{ href: string; label: string; icon: LucideIcon; exact?: boolean }> = [
+const STATION_MENUS: Array<{
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  exact?: boolean;
+  menu?: ServerStationMenuKey;
+}> = [
   { href: "/server", label: "Home", icon: LayoutGridIcon, exact: true },
   { href: "/server/events", label: "Events", icon: CalendarDaysIcon },
   { href: "/server/wall", label: "Wall", icon: MonitorPlayIcon },
+  { href: "/server/timer", label: "Timer", icon: TimerIcon, menu: "timer" },
   { href: "/server/performances", label: "Shows", icon: Music2Icon },
   { href: "/server/specials", label: "Specials", icon: UtensilsCrossedIcon },
   { href: "/server/birthday", label: "Celebrate", icon: CakeIcon },
@@ -72,6 +81,10 @@ export function ServerStationShell({
   }, [wall]);
   const atHome = path === "/server";
   const pos = layout === "pos";
+  const menus = nav?.session.menusEnabled;
+  const stationMenus = STATION_MENUS.filter(
+    (item) => !item.menu || isServerStationMenuEnabled(menus, item.menu),
+  );
 
   useEffect(() => {
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -188,7 +201,7 @@ export function ServerStationShell({
           aria-label="Server Station"
           className="hidden min-h-0 w-[5.75rem] shrink-0 flex-col gap-2 overflow-y-auto lg:flex"
         >
-          {STATION_MENUS.map((item) => {
+          {stationMenus.map((item) => {
             const active = menuIsActive(path, item.href, item.exact);
             const Icon = item.icon;
             return (

@@ -23,6 +23,8 @@ describe("Server Station menu flags", () => {
 
   it("maps paths to menu keys", () => {
     expect(menuKeyForServerStationPath("/server/youtube")).toBe("youtube");
+    expect(menuKeyForServerStationPath("/server/timer")).toBe("timer");
+    expect(normalizeServerStationMenusEnabled(null).timer).toBe(true);
     expect(menuKeyForServerStationPath("/server/youtube/phone")).toBe("youtube");
     expect(menuKeyForServerStationPath("/server")).toBeNull();
     expect(isServerStationMenuEnabled({ ...DEFAULT_SERVER_STATION_MENUS_ENABLED, upload: false }, "upload")).toBe(

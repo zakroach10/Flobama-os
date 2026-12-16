@@ -1,3 +1,4 @@
+import { LedTimerTakeover } from "@/components/screens/led-timer-takeover";
 import { TriviaWall } from "@/components/screens/trivia-wall";
 import { FLOBAMA_LOGO_ALT, FLOBAMA_LOGO_SRC } from "@/lib/brand";
 import { triviaDisplayFont } from "@/lib/trivia/display-font";
@@ -13,8 +14,9 @@ export function TriviaWallStage({
   lockDemo?: boolean;
 }) {
   return (
-    <div className="h-full w-full bg-[#100e0c]">
+    <div className="relative h-full w-full bg-[#100e0c]">
       <TriviaWall initial={initial} pollPath={pollPath} lockDemo={lockDemo} empty={<TriviaWallStandby />} />
+      {lockDemo ? null : <LedTimerTakeover />}
     </div>
   );
 }

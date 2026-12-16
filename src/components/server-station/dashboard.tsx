@@ -7,6 +7,7 @@ import {
   MessageSquareTextIcon,
   MonitorPlayIcon,
   Music2Icon,
+  TimerIcon,
   SmartphoneIcon,
   UtensilsCrossedIcon,
   TvMinimalPlayIcon,
@@ -43,6 +44,14 @@ const TILES: Array<{
     description: "Pick a scene for the wall.",
     icon: MonitorPlayIcon,
     accent: "warm",
+  },
+  {
+    key: "timer",
+    href: "/server/timer",
+    title: "Timer",
+    description: "Countdown or stopwatch on the wall.",
+    icon: TimerIcon,
+    accent: "gold",
   },
   {
     key: "performances",

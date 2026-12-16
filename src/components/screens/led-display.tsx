@@ -17,6 +17,8 @@ import { AudienceWall } from "@/components/audience/audience-wall";
 import { LedYoutubePlayer } from "@/components/screens/led-youtube-player";
 import { LedPreloadPool } from "@/components/screens/led-preload-pool";
 import { visibleWhileLoading } from "@/lib/screens/led-preload";
+import type { LedTimerSnapshot } from "@/lib/screens/led-timer";
+import { LedTimerFace, useLedTimer } from "@/components/screens/led-timer-takeover";
 
 type LedApiPayload = {
   active?: PublicLedMedia | null;
@@ -40,6 +42,7 @@ export function LedDisplay({
   initialStartedAt = null,
   initialTrivia = null,
   initialAudience = null,
+  initialTimer = null,
   lockTriviaDemo = false,
   lockPlaylist = false,
   lockAudienceDemo = false,
@@ -52,6 +55,7 @@ export function LedDisplay({
   initialStartedAt?: string | null;
   initialTrivia?: TriviaWallState | null;
   initialAudience?: AudienceWallState | null;
+  initialTimer?: LedTimerSnapshot | null;
   lockTriviaDemo?: boolean;
   lockPlaylist?: boolean;
   lockAudienceDemo?: boolean;
@@ -70,6 +74,8 @@ export function LedDisplay({
   );
   const [trivia, setTrivia] = useState<TriviaWallState | null>(initialTrivia);
   const [audience, setAudience] = useState<AudienceWallState | null>(initialAudience);
+  const timerLocked = lockTriviaDemo || lockPlaylist || lockAudienceDemo;
+  const clock = useLedTimer(initialTimer, !timerLocked);
   const reloadNonceRef = useRef(initialReloadNonce);
   const revisionRef = useRef(initialRevision);
   const modeRef = useRef(initialMode);
@@ -214,9 +220,14 @@ export function LedDisplay({
   }, [mode, playlist, startedAt, trivia, audience?.tool]);
 
   const pool =
-    lockTriviaDemo || lockPlaylist || lockAudienceDemo ? null : (
+    timerLocked ? null : (
       <LedPreloadPool items={[...warmItems, ...incoming]} onReady={markReady} />
     );
+
+  // Timer takeover replaces trivia, audience, playlists, and single scenes until staff stop it.
+  if (!timerLocked && clock.timer.active) {
+    return <LedTimerFace timer={clock.timer} nowMs={clock.nowMs} />;
+  }
 
   // Trivia takes precedence if both somehow live; otherwise show audience wall only when a tool is up.
   if (trivia) {

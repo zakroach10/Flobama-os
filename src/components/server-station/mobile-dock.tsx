@@ -10,6 +10,7 @@ import {
   MonitorPlayIcon,
   MoreHorizontalIcon,
   Music2Icon,
+  TimerIcon,
   PlusIcon,
   SparklesIcon,
   SmartphoneIcon,
@@ -79,6 +80,13 @@ const MORE_ITEMS: Array<{
   hint: string;
   icon: LucideIcon;
 }> = [
+  {
+    key: "timer",
+    href: "/server/timer",
+    label: "Timer",
+    hint: "Countdown or stopwatch on the wall",
+    icon: TimerIcon,
+  },
   {
     key: "events",
     href: "/server/events",

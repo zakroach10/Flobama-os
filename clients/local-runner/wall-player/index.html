@@ -32,6 +32,25 @@
         opacity: 0;
         pointer-events: none;
       }
+      #stage [data-timer].is-finished [data-timer-time] {
+        animation: flobama-timer-flash 0.9s steps(1, end) infinite;
+      }
+      @keyframes flobama-timer-flash {
+        0%,
+        49% {
+          color: #fff6ea;
+        }
+        50%,
+        100% {
+          color: #ffb703;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #stage [data-timer].is-finished [data-timer-time] {
+          animation: none;
+          color: #ffb703;
+        }
+      }
     </style>
   </head>
   <body>

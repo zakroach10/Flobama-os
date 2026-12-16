@@ -12,6 +12,9 @@ import { demoTriviaPodiumWall, demoTriviaQuestionWall, demoTriviaWall } from "@/
 import { buildPublicWallState } from "@/lib/trivia/runtime";
 import { demoGuessBubblesWall, demoGuessWinnerWall } from "@/lib/audience/demo";
 import { getAudienceWallState } from "@/lib/audience/runtime";
+import { LedTimerFace, LedTimerStage } from "@/components/screens/led-timer-takeover";
+import { idleLedTimer, type LedTimerSnapshot } from "@/lib/screens/led-timer";
+import { readPublicLedTimer } from "@/lib/screens/led-timer-data";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +24,32 @@ export default async function LedDisplayPage({
   searchParams: Promise<{ demo?: string; phase?: string }>;
 }) {
   const params = await searchParams;
+  if (process.env.NODE_ENV !== "production" && params.demo === "timer") {
+    const now = Date.now();
+    const finished = params.phase === "done";
+    const preview: LedTimerSnapshot = finished
+      ? {
+          active: true,
+          mode: "countdown",
+          label: "Last call",
+          durationMs: 60_000,
+          startedAt: new Date(now - 60_000).toISOString(),
+          accumulatedPausedMs: 0,
+          pausedAt: null,
+          updatedAt: new Date(now).toISOString(),
+        }
+      : {
+          active: true,
+          mode: "countdown",
+          label: "Last call",
+          durationMs: 5 * 60_000,
+          startedAt: new Date(now).toISOString(),
+          accumulatedPausedMs: 0,
+          pausedAt: new Date(now).toISOString(),
+          updatedAt: new Date(now).toISOString(),
+        };
+    return <LedTimerFace timer={preview} nowMs={now} />;
+  }
   if (process.env.NODE_ENV !== "production" && params.demo === "adroll") {
     return (
       <LedDisplay
@@ -63,9 +92,11 @@ export default async function LedDisplayPage({
         hostedVerticalPublicEnabled: true,
       };
 
+  const timer = client ? (await readPublicLedTimer(FLO_BAMA_VENUE_ID)).timer : idleLedTimer();
+
   if (!isHostedPublicPlaybackEnabled("led", signal)) {
-    // Black frame for any OBS Browser Source still pointed at the hosted URL.
-    return <div className="h-full w-full bg-black" />;
+    // Hosted media stays off. A timer is not a media stream, so this URL can still take over.
+    return <LedTimerStage initial={timer} />;
   }
 
   const playback = client
@@ -101,6 +132,7 @@ export default async function LedDisplayPage({
       initialReloadNonce={signal.reloadNonce}
       initialTrivia={trivia}
       initialAudience={audience}
+      initialTimer={timer}
     />
   );
 }
