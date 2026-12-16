@@ -8,6 +8,7 @@ import {
   MonitorPlayIcon,
   Music2Icon,
   TimerIcon,
+  TrophyIcon,
   SmartphoneIcon,
   UtensilsCrossedIcon,
   TvMinimalPlayIcon,
@@ -52,6 +53,14 @@ const TILES: Array<{
     description: "Countdown or stopwatch on the wall.",
     icon: TimerIcon,
     accent: "gold",
+  },
+  {
+    key: "food_challenge",
+    href: "/server/food-challenge",
+    title: "Food Challenge",
+    description: "Waiver-signed guests and the wall timer.",
+    icon: TrophyIcon,
+    accent: "warm",
   },
   {
     key: "performances",

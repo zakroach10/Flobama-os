@@ -43,7 +43,8 @@ export async function GhlIntegrationsCard({
           <code>GHL_PRIVATE_TOKEN</code>, <code>GHL_LOCATION_ID</code>). It is never shown here, stored in Postgres, or
           sent to the browser. Booking uses custom objects <strong>Band Submission</strong> and{" "}
           <strong>Private events</strong> as the source of truth. Social uses Social Planner accounts and posts for the
-          weekly event graphic desk.
+          weekly event graphic desk. Food Challenge uses the same token to read Waiver Signed contacts and to add
+          Challenge Won or Challenge Lost. The token stays on the server.
         </p>
         {status.configured ? (
           <dl className="grid gap-2 text-sm sm:grid-cols-2">

@@ -102,6 +102,7 @@ export const SCREEN_TAKEOVER_SQL = "supabase/migrations/20260908000007_screen_ta
 export const LED_WALL_SQL = "supabase/migrations/20260928000011_led_wall.sql";
 export const LED_WALL_TIMER_SQL = "supabase/migrations/20261216000076_led_wall_timer.sql";
 export const LED_WALL_TIMER_OBS_SQL = "supabase/migrations/20261216000077_led_wall_timer_obs_scene.sql";
+export const FOOD_CHALLENGE_SQL = "supabase/migrations/20261216000078_food_challenge.sql";
 export const ARTIST_LED_WALL_SQL = "supabase/migrations/20260930000028_artist_led_wall.sql";
 export const ARTIST_LED_MULTI_VISUALIZER_SQL =
   "supabase/migrations/20261106000065_artist_led_multi_visualizer.sql";

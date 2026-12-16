@@ -1275,6 +1275,98 @@ export type Database = {
         };
         Relationships: [];
       };
+      food_challenge_attempts: {
+        Row: {
+          id: string;
+          venue_id: string;
+          ghl_contact_id: string;
+          participant_name: string;
+          email: string | null;
+          phone: string | null;
+          status: "in_progress" | "won" | "lost";
+          countdown_ms: number;
+          wall_label: string;
+          timer_started_at: string | null;
+          result_tag: "Challenge Won" | "Challenge Lost" | null;
+          tag_sync_status: "pending" | "synced" | "failed";
+          tag_sync_error: string | null;
+          tag_synced_at: string | null;
+          ghl_opportunity_id: string | null;
+          ghl_opportunity_count: number;
+          started_by: string | null;
+          result_by: string | null;
+          finished_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          venue_id: string;
+          ghl_contact_id: string;
+          participant_name: string;
+          email?: string | null;
+          phone?: string | null;
+          status: "in_progress" | "won" | "lost";
+          countdown_ms: number;
+          wall_label: string;
+          timer_started_at?: string | null;
+          result_tag?: "Challenge Won" | "Challenge Lost" | null;
+          tag_sync_status?: "pending" | "synced" | "failed";
+          tag_sync_error?: string | null;
+          tag_synced_at?: string | null;
+          ghl_opportunity_id?: string | null;
+          ghl_opportunity_count?: number;
+          started_by?: string | null;
+          result_by?: string | null;
+          finished_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          participant_name?: string;
+          email?: string | null;
+          phone?: string | null;
+          status?: "in_progress" | "won" | "lost";
+          countdown_ms?: number;
+          wall_label?: string;
+          timer_started_at?: string | null;
+          result_tag?: "Challenge Won" | "Challenge Lost" | null;
+          tag_sync_status?: "pending" | "synced" | "failed";
+          tag_sync_error?: string | null;
+          tag_synced_at?: string | null;
+          ghl_opportunity_id?: string | null;
+          ghl_opportunity_count?: number;
+          started_by?: string | null;
+          result_by?: string | null;
+          finished_at?: string | null;
+        };
+        Relationships: [];
+      };
+      food_challenge_waiver_signals: {
+        Row: {
+          venue_id: string;
+          ghl_contact_id: string;
+          participant_name: string;
+          email: string | null;
+          phone: string | null;
+          received_at: string;
+        };
+        Insert: {
+          venue_id: string;
+          ghl_contact_id: string;
+          participant_name?: string;
+          email?: string | null;
+          phone?: string | null;
+          received_at?: string;
+        };
+        Update: {
+          participant_name?: string;
+          email?: string | null;
+          phone?: string | null;
+          received_at?: string;
+        };
+        Relationships: [];
+      };
       server_station_audit_log: {
         Row: {
           id: string;
