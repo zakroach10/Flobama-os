@@ -120,6 +120,20 @@ function ledTimerClockSeconds(timer, nowMs) {
   return Math.floor(ms / 1000);
 }
 
+// Keep in sync with LED_TIMER_WON_HOLD_MS and LED_TIMER_WON_PHRASE in src/lib/screens/led-timer.ts.
+const LED_TIMER_WON_HOLD_MS = 60000;
+const LED_TIMER_WON_PHRASE = "won the FloBama Food Challenge";
+
+function isLedTimerWonHold(timer) {
+  return (
+    Boolean(timer) &&
+    timer.active === true &&
+    timer.mode === "countdown" &&
+    timer.durationMs === LED_TIMER_WON_HOLD_MS &&
+    String(timer.label || "").includes(LED_TIMER_WON_PHRASE)
+  );
+}
+
 function formatLedTimerSeconds(totalSeconds) {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(safe / 3600);
@@ -170,7 +184,7 @@ function applyTimerPayload(body) {
 function paintTimerClock() {
   const timer = timerSnapshot;
   const card = stage.querySelector("[data-timer]");
-  if (!timer || !card) return;
+  if (!timer || !card || card.dataset.won === "1") return;
   const time = card.querySelector("[data-timer-time]");
   const banner = card.querySelector("[data-timer-banner]");
   const text = formatLedTimerSeconds(ledTimerClockSeconds(timer, timerNow()));
@@ -190,8 +204,10 @@ function renderTimer() {
   }
   clearStage();
   const card = document.createElement("div");
+  const won = isLedTimerWonHold(timer);
   card.dataset.timer = "1";
   card.dataset.updated = timer.updatedAt || "";
+  if (won) card.dataset.won = "1";
   card.style.cssText =
     "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at top,#3a241c 0%,#100e0c 68%);color:#f7efe6;padding:4rem;font-family:system-ui,sans-serif";
   if (apiBase) {
@@ -207,12 +223,24 @@ function renderTimer() {
     word.style.cssText = "font-weight:800;letter-spacing:0.18em;font-size:2.4rem;margin-bottom:1.5rem";
     card.appendChild(word);
   }
+  if (won) {
+    const headline = document.createElement("div");
+    headline.textContent = "WON";
+    headline.style.cssText =
+      "font-weight:800;line-height:0.9;letter-spacing:0.04em;text-transform:uppercase;font-size:clamp(8rem,22vw,22rem)";
+    card.appendChild(headline);
+  }
   if (timer.label) {
     const label = document.createElement("div");
     label.textContent = timer.label;
-    label.style.cssText =
-      "max-width:90%;font-weight:650;letter-spacing:0.08em;text-transform:uppercase;color:#e8d5c4;font-size:clamp(2.25rem,4.6vw,5rem)";
+    label.style.cssText = won
+      ? "max-width:90%;margin-top:2rem;font-weight:650;letter-spacing:0.08em;text-transform:uppercase;color:#e8d5c4;font-size:clamp(2.25rem,4.6vw,5rem)"
+      : "max-width:90%;font-weight:650;letter-spacing:0.08em;text-transform:uppercase;color:#e8d5c4;font-size:clamp(2.25rem,4.6vw,5rem)";
     card.appendChild(label);
+  }
+  if (won) {
+    stage.appendChild(card);
+    return;
   }
   const time = document.createElement("div");
   time.dataset.timerTime = "1";

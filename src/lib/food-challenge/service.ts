@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { LED_TIMER_MAX_MS, type LedTimerSnapshot } from "@/lib/screens/led-timer";
+import { LED_TIMER_MAX_MS, LED_TIMER_WON_HOLD_MS, type LedTimerSnapshot } from "@/lib/screens/led-timer";
 import { foodChallengeStartEligibility, type FoodChallengeBlockReason } from "@/lib/food-challenge/eligibility";
 import {
   contactShowsWaiverTag,
   type FoodChallengeContact,
 } from "@/lib/food-challenge/ghl";
-import { foodChallengeParticipantName, foodChallengeWallLabel } from "@/lib/food-challenge/label";
+import { foodChallengeParticipantName, foodChallengeWallLabel, foodChallengeWonLabel } from "@/lib/food-challenge/label";
 import { foodChallengePipelineHandoff, snapshotOpportunity } from "@/lib/food-challenge/pipeline";
 import { foodChallengeResultFromClock, type FoodChallengeResult } from "@/lib/food-challenge/tags";
 import { FoodChallengeStoreError } from "@/lib/food-challenge/store";
@@ -143,7 +143,7 @@ function clipError(message: string) {
 
 export function validateChallengeCountdown(durationMs: number) {
   if (!Number.isFinite(durationMs) || durationMs < 1000 || durationMs > LED_TIMER_MAX_MS) {
-    return "Set a countdown between 1 second and 12 hours. The official challenge length is not configured in FloBama OS.";
+    return "Set a countdown between 1 second and 12 hours.";
   }
   return null;
 }
@@ -563,13 +563,98 @@ export async function controlFoodChallengeTimer(input: {
   };
 }
 
+type FoodChallengeWallFollowUp = "stop" | "celebrate" | "leave";
+
+function resultWord(result: FoodChallengeResult) {
+  return result === "won" ? "Won" : "Lost";
+}
+
+/**
+ * Lost clears the wall immediately. The first Won replaces the countdown with
+ * a one-minute celebration and leaves the timer active. A retry of the same
+ * result does not restart that minute or clear it.
+ */
+async function applyWallFollowUp(input: {
+  attempt: FoodChallengeAttempt;
+  timer: FoodChallengeTimerPort;
+  followUp: FoodChallengeWallFollowUp;
+}): Promise<{ timer?: LedTimerSnapshot; serverNow?: string; wallNote: string | null }> {
+  if (input.followUp === "leave") return { wallNote: null };
+  if (input.followUp === "celebrate") {
+    const shown = await input.timer.start({
+      label: foodChallengeWonLabel(input.attempt.participantName),
+      durationMs: LED_TIMER_WON_HOLD_MS,
+    });
+    if (!shown.ok) {
+      return {
+        timer: shown.timer,
+        serverNow: shown.serverNow,
+        wallNote: `The wall did not show the Won screen: ${shown.message}`,
+      };
+    }
+    return { timer: shown.timer, serverNow: shown.serverNow, wallNote: null };
+  }
+  const stopped = await input.timer.control("stop");
+  if (!stopped.ok) {
+    return {
+      timer: stopped.timer,
+      serverNow: stopped.serverNow,
+      wallNote: `The wall timer did not clear: ${stopped.message}`,
+    };
+  }
+  return { timer: stopped.timer, serverNow: stopped.serverNow, wallNote: null };
+}
+
+function recordedMessage(input: {
+  result: FoodChallengeResult;
+  tag: string;
+  name: string;
+  followUp: FoodChallengeWallFollowUp;
+  wallNote: string | null;
+  taggedOk: boolean;
+  taggedMessage: string;
+}) {
+  const word = resultWord(input.result);
+  if (!input.taggedOk) {
+    const retry = `Saved ${word} here, but GoHighLevel did not take the ${input.tag} tag. ${input.taggedMessage} You can retry. It will not start a second attempt.`;
+    const extra = input.wallNote
+      ? input.wallNote
+      : input.followUp === "celebrate"
+        ? "The wall is showing the Won screen for one minute."
+        : "";
+    return { ok: false as const, message: [retry, extra].filter(Boolean).join(" ") };
+  }
+  if (input.followUp === "leave") {
+    return {
+      ok: true as const,
+      message: `GoHighLevel now has the ${input.tag} tag. This was the same result, not a new attempt.`,
+    };
+  }
+  if (input.wallNote) {
+    return {
+      ok: true as const,
+      message: `Marked ${word}. GoHighLevel has the ${input.tag} tag. ${input.wallNote}`,
+    };
+  }
+  if (input.followUp === "celebrate") {
+    return {
+      ok: true as const,
+      message: `Marked Won. ${input.name} stays on the wall for one minute, then it returns to ads. GoHighLevel has the ${input.tag} tag on this contact.`,
+    };
+  }
+  return {
+    ok: true as const,
+    message: `Marked ${word}. GoHighLevel has the ${input.tag} tag on this contact.`,
+  };
+}
+
 async function syncResultTag(input: {
   attempt: FoodChallengeAttempt;
   result: FoodChallengeResult;
   ghl: FoodChallengeGhlPort;
   repo: FoodChallengeRepository;
   timer: FoodChallengeTimerPort;
-  stopTimer: boolean;
+  followUp: FoodChallengeWallFollowUp;
 }): Promise<FoodChallengeCommandResult> {
   const handoff = foodChallengePipelineHandoff(input.result);
   if (handoff.callsOpportunitiesApi) {
@@ -593,46 +678,25 @@ async function syncResultTag(input: {
     if (stored) return stored;
   }
 
-  let timer: LedTimerSnapshot | undefined;
-  let serverNow: string | undefined;
-  if (input.stopTimer) {
-    const stopped = await input.timer.control("stop");
-    timer = stopped.timer;
-    serverNow = stopped.serverNow;
-    if (!tagged.ok) {
-      return failure(
-        "tag_failed",
-        `Saved ${input.result === "won" ? "Won" : "Lost"} here, but GoHighLevel did not take the ${handoff.tag} tag. ${tagged.message} You can retry. It will not start a second attempt.`,
-        { attempt: next, timer, serverNow },
-      );
-    }
-    if (!stopped.ok) {
-      return {
-        ok: true,
-        message: `Marked ${input.result === "won" ? "Won" : "Lost"}. GoHighLevel has the ${handoff.tag} tag. The wall timer did not clear: ${stopped.message}`,
-        attempt: next,
-        timer,
-        serverNow,
-      };
-    }
+  const wall = await applyWallFollowUp({ attempt: next, timer: input.timer, followUp: input.followUp });
+  const recorded = recordedMessage({
+    result: input.result,
+    tag: handoff.tag,
+    name: next.participantName,
+    followUp: input.followUp,
+    wallNote: wall.wallNote,
+    taggedOk: tagged.ok,
+    taggedMessage: tagged.ok ? "" : tagged.message,
+  });
+  if (!recorded.ok) {
+    return failure("tag_failed", recorded.message, { attempt: next, timer: wall.timer, serverNow: wall.serverNow });
   }
-
-  if (!tagged.ok) {
-    return failure(
-      "tag_failed",
-      `Saved ${input.result === "won" ? "Won" : "Lost"} here, but GoHighLevel did not take the ${handoff.tag} tag. ${tagged.message} You can retry. It will not start a second attempt.`,
-      { attempt: next, timer, serverNow },
-    );
-  }
-  const word = input.result === "won" ? "Won" : "Lost";
   return {
     ok: true,
-    message: input.stopTimer
-      ? `Marked ${word}. GoHighLevel has the ${handoff.tag} tag on this contact.`
-      : `GoHighLevel now has the ${handoff.tag} tag. This was the same result, not a new attempt.`,
+    message: recorded.message,
     attempt: next,
-    timer,
-    serverNow,
+    timer: wall.timer,
+    serverNow: wall.serverNow,
   };
 }
 
@@ -672,7 +736,7 @@ export async function recordFoodChallengeResult(input: {
       ghl: input.ghl,
       repo: input.repo,
       timer: input.timer,
-      stopTimer: false,
+      followUp: "leave",
     });
   }
 
@@ -706,7 +770,7 @@ export async function recordFoodChallengeResult(input: {
         ghl: input.ghl,
         repo: input.repo,
         timer: input.timer,
-        stopTimer: false,
+        followUp: "leave",
       });
     }
     return failure("error", claim.message || "Could not save the result.");
@@ -718,6 +782,6 @@ export async function recordFoodChallengeResult(input: {
     ghl: input.ghl,
     repo: input.repo,
     timer: input.timer,
-    stopTimer: true,
+    followUp: input.result === "won" ? "celebrate" : "stop",
   });
 }

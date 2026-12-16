@@ -243,7 +243,7 @@ Linked contact name/email/phone come from `GET /associations/relations/{recordId
 
 ## Food Challenge
 
-Server Station → Food Challenge lists GoHighLevel contacts tagged Waiver Signed and starts the existing LED wall timer for the one they choose. Staff mark Won or Lost, which adds Challenge Won or Challenge Lost on that same contact. Setup, the waiver webhook, Ben's pipeline workflow, and values this repo does not contain are in [`docs/food-challenge.md`](./docs/food-challenge.md). Apply `supabase/migrations/20261216000078_food_challenge.sql` in the Supabase SQL editor first. Optional server-only `GHL_FOOD_CHALLENGE_WEBHOOK_SECRET` authenticates the waiver webhook. It is not a second GoHighLevel token.
+Server Station → Food Challenge lists GoHighLevel contacts tagged Waiver Signed and starts the existing LED wall timer for the one they choose. The countdown opens at 30:00; the signed waiver still says 60 minutes. Staff mark Won or Lost, which adds Challenge Won or Challenge Lost on that same contact. Won stays on the wall for one minute, then the timer clears and the wall returns to ads. Lost clears the wall immediately. Setup, the waiver webhook, Ben's pipeline workflow, and values this repo does not contain are in [`docs/food-challenge.md`](./docs/food-challenge.md). Apply `supabase/migrations/20261216000078_food_challenge.sql` in the Supabase SQL editor first. Optional server-only `GHL_FOOD_CHALLENGE_WEBHOOK_SECRET` authenticates the waiver webhook. It is not a second GoHighLevel token.
 
 ## Band booking fit analysis
 
