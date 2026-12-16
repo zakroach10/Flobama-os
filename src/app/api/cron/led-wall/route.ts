@@ -3,6 +3,7 @@ import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
 import { getCronSecret } from "@/lib/env";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { runLedWallAutomation } from "@/lib/screens/led-wall-automation";
+import { retireUnusedLedTimer } from "@/lib/screens/led-timer-idle";
 import { revalidatePath } from "next/cache";
 
 export const dynamic = "force-dynamic";
@@ -30,19 +31,23 @@ export async function GET(request: Request) {
   try {
     const { runServerStationMaintenance } = await import("@/actions/server-station");
     const maintenance = await runServerStationMaintenance(FLO_BAMA_VENUE_ID);
+    const timerRetired = await retireUnusedLedTimer(FLO_BAMA_VENUE_ID);
     const result = await runLedWallAutomation(admin, FLO_BAMA_VENUE_ID, new Date());
     if (
       result.adRollReset ||
       result.artistAutoActivated.length > 0 ||
       maintenance.overridesCleared ||
-      maintenance.itemsExpired > 0
+      maintenance.itemsExpired > 0 ||
+      timerRetired
     ) {
       revalidatePath("/screens");
       revalidatePath("/server");
       revalidatePath("/display/led");
+      revalidatePath("/display/timer");
       revalidatePath("/api/public/v1/screens/led");
+      revalidatePath("/api/public/v1/screens/led/timer");
     }
-    return NextResponse.json({ ok: true, ...result, serverStation: maintenance });
+    return NextResponse.json({ ok: true, ...result, serverStation: maintenance, timerRetired });
   } catch (error) {
     const message = error instanceof Error ? error.message : "LED wall automation failed.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });

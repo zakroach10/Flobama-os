@@ -9,6 +9,8 @@
 
 export const LED_TIMER_POLL_PATH = "/api/public/v1/screens/led/timer";
 export const LED_TIMER_PRESET_MINUTES = [1, 5, 10, 15] as const;
+/** Finished or paused timers return the wall to house ads after this long. */
+export const LED_TIMER_UNUSED_RETURN_MS = 2 * 60 * 1000;
 /** 12 hours. Matches the database check on duration_ms. */
 export const LED_TIMER_MAX_MS = 12 * 60 * 60 * 1000;
 
@@ -123,6 +125,32 @@ export function ledTimerDisplayMs(timer: LedTimerSnapshot, nowMs: number) {
 
 export function ledTimerFinished(timer: LedTimerSnapshot, nowMs: number) {
   return timer.active && timer.mode === "countdown" && ledTimerElapsedMs(timer, nowMs) >= timer.durationMs;
+}
+
+/**
+ * How long a timer has been sitting unused.
+ * A running countdown or stopwatch is in use. A pause, or a countdown left at 0:00, is not.
+ */
+export function ledTimerUnusedMs(timer: LedTimerSnapshot, nowMs: number) {
+  if (!timer.active) return null;
+  if (timer.pausedAt) {
+    const pausedMs = Date.parse(timer.pausedAt);
+    if (!Number.isFinite(pausedMs)) return null;
+    return Math.max(0, nowMs - pausedMs);
+  }
+  if (timer.mode === "countdown" && ledTimerFinished(timer, nowMs)) {
+    return Math.max(0, ledTimerElapsedMs(timer, nowMs) - timer.durationMs);
+  }
+  return null;
+}
+
+export function ledTimerShouldReturnToHouse(
+  timer: LedTimerSnapshot,
+  nowMs: number,
+  idleMs = LED_TIMER_UNUSED_RETURN_MS,
+) {
+  const unused = ledTimerUnusedMs(timer, nowMs);
+  return unused != null && unused >= idleMs;
 }
 
 /**

@@ -94,8 +94,8 @@ export function ServerStationTimerControls({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#f7efe6] lg:text-3xl">Wall timer</h1>
           <p className="mt-1 text-sm text-[#e8d5c4]">
-            Covers the LED wall until you stop it. The clock runs on the wall from the start time, so it stays in
-            sync without updating every second.
+            Covers the LED wall until you stop it. If a countdown sits at 0:00, or the timer stays paused, for 2
+            minutes, the wall goes back to house ads on its own.
           </p>
         </div>
 
