@@ -5,16 +5,19 @@ import { resolveDesiredObsScene, type LedSceneRef } from "@/lib/screens/led-wall
 type Client = SupabaseClient<Database>;
 
 /**
- * While the timer row is active, the runner should cut OBS to the scene that
- * holds the /display/timer browser source. Otherwise keep the normal media scene.
+ * While led_wall_timers.active is true (running or paused), cut OBS to the
+ * scene that holds the /display/timer browser source. Stop clears active, so
+ * the next heartbeat returns the scene resolveDesiredObsScene would have chosen.
  */
 export async function desiredLedObsScene(
   client: Client,
   venueId: string,
   activeScene: LedSceneRef | null,
 ) {
-  const settings = await loadObsSceneSettings(client, venueId);
-  const timerActive = await readTimerActive(client, venueId);
+  const [settings, timerActive] = await Promise.all([
+    loadObsSceneSettings(client, venueId),
+    readTimerActive(client, venueId),
+  ]);
   return resolveDesiredObsScene({
     activeScene,
     mediaObsSceneName: settings.mediaObsSceneName,

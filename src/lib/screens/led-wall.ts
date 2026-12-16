@@ -42,7 +42,10 @@ export function blankToNull(value: string | null | undefined) {
 export function resolveDesiredObsScene(input: {
   activeScene: LedSceneRef | null;
   mediaObsSceneName: string | null;
-  /** When the Server Station timer is running, cut to its dedicated browser-source scene. */
+  /**
+   * True while the Server Station timer row is active, including while paused.
+   * Stop clears it, and the function falls through to the normal scene.
+   */
   timerActive?: boolean;
   timerObsSceneName?: string | null;
 }): string | null {
