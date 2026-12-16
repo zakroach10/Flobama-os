@@ -70,6 +70,7 @@ describe("local-runner playback payload", () => {
       expect(payload.playlist).toEqual([]);
       expect(payload.revision).toBe("stale-rev");
       expect(payload.reloadNonce).toBe(9);
+      expect(payload.apiBase).toBe("https://example.test");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
