@@ -379,6 +379,7 @@ export const ledWallMediaSceneNameSchema = z.object({
 
 export const ledWallTimerSceneNameSchema = z.object({
   timerObsSceneName: optionalScene,
+  returnObsSceneName: optionalScene,
 });
 
 export const activateLedWallSceneSchema = z.object({

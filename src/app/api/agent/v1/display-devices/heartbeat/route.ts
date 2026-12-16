@@ -3,7 +3,7 @@ import { authenticateDisplayDevice, readBearerToken } from "@/lib/display-device
 import { buildDeviceManifest } from "@/lib/display-devices/manifest";
 import { displayDeviceHeartbeatSchema } from "@/lib/validation/schemas";
 import type { Json } from "@/lib/database.types";
-import { desiredLedObsScene } from "@/lib/screens/led-obs-target";
+import { desiredLedObsCommand } from "@/lib/screens/led-obs-target";
 import { getPublicLedPlayback, resolvePlaylistActiveScene } from "@/lib/queries/led-playlists";
 import { listPendingPerformanceCommands } from "@/lib/performance/commands";
 import { listPendingProductionCommands } from "@/lib/production/commands";
@@ -111,6 +111,9 @@ export async function POST(request: Request) {
   const manifestChanged = clientRevision !== manifest.revision;
 
   let desiredObsScene: string | null = null;
+  let timerActive = false;
+  let timerObsScene: string | null = null;
+  let returnObsScene: string | null = null;
   if (auth.device.kind === "led_runner") {
     const [runtimeRes, playbackRes] = await Promise.all([
       auth.admin
@@ -147,7 +150,11 @@ export async function POST(request: Request) {
       }
     }
 
-    desiredObsScene = await desiredLedObsScene(auth.admin, auth.device.venue_id, activeScene);
+    const obs = await desiredLedObsCommand(auth.admin, auth.device.venue_id, activeScene);
+    desiredObsScene = obs.desiredObsScene;
+    timerActive = obs.timerActive;
+    timerObsScene = obs.timerObsScene;
+    returnObsScene = obs.returnObsScene;
   }
 
   const safeRefresh = Boolean(priorStatus?.safe_refresh_requested_at);
@@ -262,6 +269,9 @@ export async function POST(request: Request) {
     commands: {
       safeRefresh,
       desiredObsScene,
+      timerActive,
+      timerObsScene,
+      returnObsScene,
       performanceCommands,
       productionCommands,
     },

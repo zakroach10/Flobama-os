@@ -51,7 +51,7 @@ function fieldMessage(error: z.ZodError) {
 }
 
 function ledSqlMessage(message: string) {
-  if (/timer_obs_scene_name/i.test(message)) {
+  if (/timer_obs_scene_name|timer_return_obs_scene_name/i.test(message)) {
     return `Apply ${LED_WALL_TIMER_OBS_SQL} in the Supabase SQL editor, then try again.`;
   }
   if (isMissingLedWallRelation(message)) {
@@ -352,6 +352,7 @@ export async function saveLedWallTimerSceneAction(input: unknown): Promise<LedWa
     {
       venue_id: gate.context.venue.id,
       timer_obs_scene_name: parsed.data.timerObsSceneName,
+      timer_return_obs_scene_name: parsed.data.returnObsSceneName,
     },
     { onConflict: "venue_id" },
   );

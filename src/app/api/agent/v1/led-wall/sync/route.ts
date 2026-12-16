@@ -7,7 +7,7 @@ import {
   ledAgentTokensMatch,
   parseReportedObsScenes,
 } from "@/lib/screens/led-wall";
-import { desiredLedObsScene } from "@/lib/screens/led-obs-target";
+import { desiredLedObsCommand } from "@/lib/screens/led-obs-target";
 import { LED_WALL_SQL } from "@/lib/constants";
 import { ledWallSyncSchema } from "@/lib/validation/schemas";
 import { getPublicLedPlayback, resolvePlaylistActiveScene } from "@/lib/queries/led-playlists";
@@ -128,10 +128,13 @@ export async function POST(request: Request) {
     }
   }
 
-  const desiredObsScene = await desiredLedObsScene(admin, secret.venue_id, activeScene);
+  const obs = await desiredLedObsCommand(admin, secret.venue_id, activeScene);
 
   return NextResponse.json({
-    desiredObsScene,
+    desiredObsScene: obs.desiredObsScene,
+    timerActive: obs.timerActive,
+    timerObsScene: obs.timerObsScene,
+    returnObsScene: obs.returnObsScene,
     activeSceneId: activeScene?.enabled ? activeScene.id : null,
     activePlaylistId: runtime?.active_playlist_id ?? null,
     revision: playbackRes.playback.revision || runtime?.activated_at || null,

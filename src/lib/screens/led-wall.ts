@@ -66,6 +66,27 @@ export function resolveDesiredObsScene(input: {
   return null;
 }
 
+/**
+ * Where OBS should land when a timer ends and the runner did not see the
+ * previous program scene. An explicit return scene wins. Otherwise use the
+ * scene the wall would show now, and if that is unset (idle wall) the media
+ * scene that holds the Local Runner browser source.
+ */
+export function resolveTimerReturnObsScene(input: {
+  activeScene: LedSceneRef | null;
+  mediaObsSceneName: string | null;
+  returnObsSceneName?: string | null;
+}): string | null {
+  const chosen = blankToNull(input.returnObsSceneName);
+  if (chosen) return chosen;
+  const programmed = resolveDesiredObsScene({
+    activeScene: input.activeScene,
+    mediaObsSceneName: input.mediaObsSceneName,
+    timerActive: false,
+  });
+  return programmed || blankToNull(input.mediaObsSceneName);
+}
+
 export function ledSceneDetail(scene: {
   kind: LedWallSceneKind | string;
   obs_scene_name?: string | null;

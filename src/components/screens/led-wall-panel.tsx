@@ -38,6 +38,7 @@ export function LedWallPanel({
   displayUrl,
   timerUrl,
   timerObsSceneName = "",
+  timerReturnObsSceneName = "",
   supabaseEnv,
   hasTriviaScene = false,
   triviaWallUrl = null,
@@ -52,6 +53,7 @@ export function LedWallPanel({
   displayUrl: string;
   timerUrl: string;
   timerObsSceneName?: string;
+  timerReturnObsSceneName?: string;
   supabaseEnv: PublicSupabaseEnv | null;
   hasTriviaScene?: boolean;
   triviaWallUrl?: string | null;
@@ -128,6 +130,7 @@ export function LedWallPanel({
           displayUrl={displayUrl}
           timerUrl={timerUrl}
           timerObsSceneName={timerObsSceneName}
+          timerReturnObsSceneName={timerReturnObsSceneName}
           supabaseEnv={supabaseEnv}
           setupOpen={setupOpen}
           triviaWallUrl={triviaWallUrl}
@@ -263,6 +266,7 @@ function AdminLedWall({
   displayUrl,
   timerUrl,
   timerObsSceneName,
+  timerReturnObsSceneName,
   supabaseEnv,
   setupOpen,
   triviaWallUrl,
@@ -274,6 +278,7 @@ function AdminLedWall({
   displayUrl: string;
   timerUrl: string;
   timerObsSceneName: string;
+  timerReturnObsSceneName: string;
   supabaseEnv: PublicSupabaseEnv | null;
   setupOpen: boolean;
   triviaWallUrl: string | null;
@@ -410,6 +415,8 @@ function AdminLedWall({
       <LedTimerSettings
         timerUrl={timerUrl}
         timerObsSceneName={timerObsSceneName}
+        returnObsSceneName={timerReturnObsSceneName}
+        mediaObsSceneName={mediaObsSceneName}
         reportedScenes={agent.obsScenes}
       />
 

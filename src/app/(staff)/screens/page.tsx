@@ -286,6 +286,7 @@ export default async function ScreensPage({
               displayUrl={displayUrl}
               timerUrl={timerUrl}
               timerObsSceneName={ledSettings?.timer_obs_scene_name ?? ""}
+              timerReturnObsSceneName={ledSettings?.timer_return_obs_scene_name ?? ""}
               supabaseEnv={supabaseEnv}
               hasTriviaScene={scenes.some((scene) => scene.kind === "trivia")}
               triviaWallUrl={triviaWallUrl}
