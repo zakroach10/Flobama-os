@@ -13,6 +13,15 @@ export const LED_TIMER_PRESET_MINUTES = [1, 5, 10, 15] as const;
 export const LED_TIMER_UNUSED_RETURN_MS = 2 * 60 * 1000;
 /** 12 hours. Matches the database check on duration_ms. */
 export const LED_TIMER_MAX_MS = 12 * 60 * 60 * 1000;
+/**
+ * Food Challenge Won screen. One minute of wall clock, then the same retire
+ * path that clears an idle timer. The phrase is the marker in `label` so this
+ * needs no new column. Duration must be this value as well, so a normal
+ * countdown that happens to mention a win is left alone.
+ * The same pair is duplicated in clients/local-runner/wall-player/player.js.
+ */
+export const LED_TIMER_WON_HOLD_MS = 60_000;
+export const LED_TIMER_WON_PHRASE = "won the FloBama Food Challenge";
 
 export type LedTimerMode = "countdown" | "stopwatch";
 
@@ -144,13 +153,45 @@ export function ledTimerUnusedMs(timer: LedTimerSnapshot, nowMs: number) {
   return null;
 }
 
+/**
+ * A Food Challenge win replaces the countdown with this hold.
+ * Active, countdown, exactly one minute, and the won phrase in the label.
+ */
+export function isLedTimerWonHold(timer: Pick<LedTimerSnapshot, "active" | "mode" | "label" | "durationMs">) {
+  return (
+    timer.active === true &&
+    timer.mode === "countdown" &&
+    timer.durationMs === LED_TIMER_WON_HOLD_MS &&
+    timer.label.includes(LED_TIMER_WON_PHRASE)
+  );
+}
+
+/** Wall-clock age of a Won hold. Pause does not extend the minute. */
+export function ledTimerWonHoldElapsedMs(timer: LedTimerSnapshot, nowMs: number) {
+  if (!isLedTimerWonHold(timer) || !timer.startedAt) return null;
+  const start = Date.parse(timer.startedAt);
+  if (!Number.isFinite(start)) return null;
+  return Math.max(0, nowMs - start);
+}
+
 export function ledTimerShouldReturnToHouse(
   timer: LedTimerSnapshot,
   nowMs: number,
   idleMs = LED_TIMER_UNUSED_RETURN_MS,
 ) {
+  const wonElapsed = ledTimerWonHoldElapsedMs(timer, nowMs);
+  if (wonElapsed != null) return wonElapsed >= LED_TIMER_WON_HOLD_MS;
   const unused = ledTimerUnusedMs(timer, nowMs);
   return unused != null && unused >= idleMs;
+}
+
+/** Station status line for the live timer, including the one-minute Won hold. */
+export function ledTimerStationStatus(timer: LedTimerSnapshot, nowMs: number) {
+  if (!timer.active) return "Off the wall";
+  if (isLedTimerWonHold(timer)) return "Won — on the wall for one minute";
+  if (ledTimerFinished(timer, nowMs)) return "Time's up — still covering the wall";
+  if (timer.pausedAt) return timer.mode === "countdown" ? "Countdown paused" : "Stopwatch paused";
+  return timer.mode === "countdown" ? "Countdown on the wall" : "Stopwatch on the wall";
 }
 
 /**

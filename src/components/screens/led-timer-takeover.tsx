@@ -7,6 +7,7 @@ import {
   LED_TIMER_POLL_PATH,
   formatLedTimerClock,
   idleLedTimer,
+  isLedTimerWonHold,
   ledTimerFinished,
   ledTimerIsNewer,
   ledTimerSkewMs,
@@ -89,10 +90,45 @@ export function LedTimerFace({
   nowMs: number;
   variant?: "wall" | "station";
 }) {
-  const finished = ledTimerFinished(timer, nowMs);
-  const text = formatLedTimerClock(timer, nowMs);
   const label = timer.label.trim();
   const wall = variant === "wall";
+  if (isLedTimerWonHold(timer)) {
+    return (
+      <div
+        data-won-hold="true"
+        className={
+          wall
+            ? "flex h-full w-full flex-col items-center justify-center bg-[radial-gradient(ellipse_at_top,#3a241c_0%,#100e0c_68%)] px-16 text-center text-[#f7efe6]"
+            : "flex flex-col items-center justify-center px-4 py-6 text-center text-[#f7efe6]"
+        }
+      >
+        {wall ? <FlobamaLogo className="mb-8 h-auto w-[min(640px,46vw)]" priority /> : null}
+        <p
+          className={
+            wall
+              ? "font-black leading-none tracking-tight text-[clamp(8rem,22vw,22rem)] text-[#f7efe6] uppercase"
+              : "font-black leading-none tracking-tight text-6xl text-[#f7efe6] uppercase sm:text-8xl"
+          }
+        >
+          Won
+        </p>
+        {label ? (
+          <p
+            className={
+              wall
+                ? "mt-8 max-w-[90%] text-[clamp(2.25rem,4.6vw,5rem)] font-semibold tracking-[0.08em] text-[#e8d5c4] uppercase"
+                : "mt-4 max-w-full text-lg font-semibold tracking-[0.14em] text-[#e8d5c4] uppercase"
+            }
+          >
+            {label}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  const finished = ledTimerFinished(timer, nowMs);
+  const text = formatLedTimerClock(timer, nowMs);
 
   return (
     <div

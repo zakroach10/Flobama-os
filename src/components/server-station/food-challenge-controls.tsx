@@ -15,6 +15,7 @@ import {
   ServerStationShell,
   serverStationInputClass,
 } from "@/components/server-station/shell";
+import { foodChallengeCountdownFields } from "@/lib/food-challenge/label";
 import type { FoodChallengeBoard, FoodChallengeContactRow } from "@/lib/food-challenge/service";
 import { FOOD_CHALLENGE_LIST_POLL_MS } from "@/lib/food-challenge/service";
 import type { ServerStationWallStatus } from "@/lib/server-station/wall-status-shared";
@@ -42,8 +43,8 @@ export function ServerStationFoodChallenge({
   const [board, setBoard] = useState<FoodChallengeBoard | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [minutes, setMinutes] = useState("");
-  const [seconds, setSeconds] = useState("");
+  const [minutes, setMinutes] = useState(() => foodChallengeCountdownFields().minutes);
+  const [seconds, setSeconds] = useState(() => foodChallengeCountdownFields().seconds);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmResult, setConfirmResult] = useState<"won" | "lost" | null>(null);
 
@@ -127,7 +128,8 @@ export function ServerStationFoodChallenge({
           <h1 className="text-2xl font-bold tracking-tight text-[#f7efe6] lg:text-3xl">Food Challenge</h1>
           <p className="mt-1 text-sm text-[#e8d5c4]">
             People who signed the waiver in GoHighLevel, tagged Waiver Signed. Start puts their name and the existing
-            wall timer on the LED wall. You mark Won or Lost. The clock never decides, including at 0:00.
+            wall timer on the LED wall. You mark Won or Lost. Won stays on the wall for one minute, then the wall
+            returns to ads. Lost clears the wall right away. The clock never decides, including at 0:00.
           </p>
         </div>
 
@@ -211,7 +213,8 @@ export function ServerStationFoodChallenge({
               </div>
             )}
             <p className="text-xs text-[#e8d5c4]/80">
-              Won adds the Challenge Won tag. Lost adds the Challenge Lost tag. A retry uses this same attempt.
+              Won adds the Challenge Won tag and leaves a Won screen on the wall for one minute. Lost adds the
+              Challenge Lost tag and clears the wall now. A retry uses this same attempt.
             </p>
           </section>
         ) : (
@@ -247,7 +250,6 @@ export function ServerStationFoodChallenge({
                   className={serverStationInputClass}
                   value={minutes}
                   disabled={pending}
-                  placeholder="Length"
                   onChange={(event) => setMinutes(event.target.value.replace(/[^\d]/g, "").slice(0, 3))}
                   aria-label="Minutes"
                 />
@@ -271,8 +273,8 @@ export function ServerStationFoodChallenge({
               </ServerStationField>
             </div>
             <p className="text-xs text-[#e8d5c4]/80">
-              The official challenge length is not set in FloBama OS. Enter the countdown before Start. Restart keeps
-              that same length.
+              The countdown starts at 30:00. Change it before you press Start. Start does not run on its own. Restart
+              keeps the length you started with. The signed waiver still says 60 minutes.
             </p>
           </section>
         )}

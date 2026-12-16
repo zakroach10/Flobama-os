@@ -14,7 +14,7 @@ import type { ServerStationWallStatus } from "@/lib/server-station/wall-status-s
 import {
   LED_TIMER_PRESET_MINUTES,
   ledTimerDurationMs,
-  ledTimerFinished,
+  ledTimerStationStatus,
   type LedTimerMode,
   type LedTimerSnapshot,
 } from "@/lib/screens/led-timer";
@@ -23,13 +23,6 @@ import { cn } from "@/lib/utils";
 function parsePart(value: string) {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function statusCopy(timer: LedTimerSnapshot, nowMs: number) {
-  if (!timer.active) return "Off the wall";
-  if (ledTimerFinished(timer, nowMs)) return "Time's up — still covering the wall";
-  if (timer.pausedAt) return timer.mode === "countdown" ? "Countdown paused" : "Stopwatch paused";
-  return timer.mode === "countdown" ? "Countdown on the wall" : "Stopwatch on the wall";
 }
 
 export function ServerStationTimerControls({
@@ -102,7 +95,7 @@ export function ServerStationTimerControls({
 
         <section className="overflow-hidden rounded-[28px] border border-white/10 bg-black/30">
           <p className="border-b border-white/10 px-4 py-2 text-center text-xs font-semibold tracking-[0.16em] text-[#e8d5c4] uppercase">
-            {statusCopy(clock.timer, clock.nowMs)}
+            {ledTimerStationStatus(clock.timer, clock.nowMs)}
           </p>
           <LedTimerFace timer={displayTimer} nowMs={clock.nowMs} variant="station" />
         </section>

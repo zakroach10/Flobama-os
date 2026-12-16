@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { POST } from "@/app/api/webhooks/ghl/food-challenge/route";
 import { foodChallengeStartEligibility } from "@/lib/food-challenge/eligibility";
@@ -8,7 +10,13 @@ import {
   waiverSignedSearchBody,
   type FoodChallengeContact,
 } from "@/lib/food-challenge/ghl";
-import { FOOD_CHALLENGE_WALL_PHRASE, foodChallengeWallLabel } from "@/lib/food-challenge/label";
+import {
+  FOOD_CHALLENGE_DEFAULT_COUNTDOWN_MS,
+  FOOD_CHALLENGE_WALL_PHRASE,
+  foodChallengeCountdownFields,
+  foodChallengeWallLabel,
+  foodChallengeWonLabel,
+} from "@/lib/food-challenge/label";
 import { foodChallengePipelineHandoff, snapshotOpportunity } from "@/lib/food-challenge/pipeline";
 import {
   controlFoodChallengeTimer,
@@ -16,6 +24,7 @@ import {
   recordFoodChallengeResult,
   startFoodChallenge,
   timerRestartForAttempt,
+  validateChallengeCountdown,
   type FoodChallengeAttempt,
   type FoodChallengeGhlPort,
   type FoodChallengeRepository,
@@ -35,6 +44,7 @@ import {
 } from "@/lib/food-challenge/webhook";
 import type { GhlDeps } from "@/lib/ghl/client";
 import { menuKeyForServerStationPath } from "@/lib/server-station/features";
+import { LED_TIMER_WON_HOLD_MS, isLedTimerWonHold, ledTimerShouldReturnToHouse } from "@/lib/screens/led-timer";
 
 const VENUE = "11111111-1111-4111-8111-111111111111";
 
@@ -166,13 +176,14 @@ function ghlHarness(options: {
   return { port, calls };
 }
 
-function timerHarness(failStart = false) {
+function timerHarness(failStart: boolean | "celebration" = false) {
   const starts: Array<{ label: string; durationMs: number }> = [];
   const controls: string[] = [];
   const port: FoodChallengeTimerPort = {
     async start(input) {
       starts.push(input);
-      if (failStart) return { ok: false, message: "Apply the timer SQL, then try again." };
+      const fail = failStart === true || (failStart === "celebration" && starts.length > 1);
+      if (fail) return { ok: false, message: "Apply the timer SQL, then try again." };
       return { ok: true, message: "Countdown is on the wall.", serverNow: "2026-12-16T21:00:00.000Z" };
     },
     async control(action) {
@@ -253,6 +264,10 @@ describe("Food Challenge eligibility", () => {
     expect(label.length).toBeLessThanOrEqual(80);
     expect(label).toContain(FOOD_CHALLENGE_WALL_PHRASE);
     expect(foodChallengeWallLabel("Alex Rivera")).toBe(`Alex Rivera ${FOOD_CHALLENGE_WALL_PHRASE}`);
+    const wonLabel = foodChallengeWonLabel("Alexandria Montgomery-Rivera the Third");
+    expect(wonLabel.length).toBeLessThanOrEqual(80);
+    expect(wonLabel).toContain("won the FloBama Food Challenge");
+    expect(foodChallengeWonLabel("Alex Rivera")).toBe("Alex Rivera won the FloBama Food Challenge");
   });
 
   it("never decides Won or Lost from the clock", () => {
@@ -620,11 +635,16 @@ describe("Food Challenge start, timer, and results", () => {
     });
     expect(won.ok).toBe(false);
     expect(won.code).toBe("tag_failed");
+    expect(won.message).toContain("one minute");
     expect(attempts).toHaveLength(1);
     expect(attempts[0]?.status).toBe("won");
     expect(attempts[0]?.resultTag).toBe(CHALLENGE_WON_TAG);
     expect(attempts[0]?.tagSyncStatus).toBe("failed");
-    expect(timer.controls).toEqual(["stop"]);
+    expect(timer.controls).toEqual([]);
+    expect(timer.starts[1]).toEqual({
+      label: foodChallengeWonLabel("Alex Rivera"),
+      durationMs: LED_TIMER_WON_HOLD_MS,
+    });
     expect(ghl.calls.filter((call) => call.startsWith("tag:"))).toEqual([`tag:contact_alex:${CHALLENGE_WON_TAG}`]);
 
     ghl.port.addResultTag = async (contactId, tag) => {
@@ -643,7 +663,8 @@ describe("Food Challenge start, timer, and results", () => {
     expect(retried.ok).toBe(true);
     expect(attempts).toHaveLength(1);
     expect(attempts[0]?.tagSyncStatus).toBe("synced");
-    expect(timer.controls).toEqual(["stop"]);
+    expect(timer.controls).toEqual([]);
+    expect(timer.starts).toHaveLength(2);
     expect(ghl.calls.filter((call) => call.startsWith("tag:"))).toEqual([
       `tag:contact_alex:${CHALLENGE_WON_TAG}`,
       `tag:contact_alex:${CHALLENGE_WON_TAG}`,
@@ -690,8 +711,11 @@ describe("Food Challenge start, timer, and results", () => {
     });
     expect(lost.ok).toBe(true);
     expect(lost.message).toContain(CHALLENGE_LOST_TAG);
+    expect(lost.message).not.toContain("one minute");
     expect(attempts[0]?.status).toBe("lost");
     expect(attempts[0]?.resultTag).toBe(CHALLENGE_LOST_TAG);
+    expect(timer.controls).toEqual(["stop"]);
+    expect(timer.starts).toHaveLength(1);
     expect(ghl.calls.some((call) => call.includes("opportunit"))).toBe(false);
     expect(foodChallengePipelineHandoff("lost").callsOpportunitiesApi).toBe(false);
   });
@@ -712,6 +736,170 @@ describe("Food Challenge start, timer, and results", () => {
     expect(result.ok).toBe(false);
     expect(result.code).toBe("timer");
     expect(attempts).toHaveLength(0);
+  });
+
+  it("defaults the countdown to 30:00 and starts only when Start is called", async () => {
+    expect(FOOD_CHALLENGE_DEFAULT_COUNTDOWN_MS).toBe(1_800_000);
+    expect(foodChallengeCountdownFields()).toEqual({ minutes: "30", seconds: "0", durationMs: 1_800_000 });
+    expect(validateChallengeCountdown(FOOD_CHALLENGE_DEFAULT_COUNTDOWN_MS)).toBeNull();
+    const screen = readFileSync(
+      path.join(process.cwd(), "src/components/server-station/food-challenge-controls.tsx"),
+      "utf8",
+    );
+    expect(screen).toContain("useState(() => foodChallengeCountdownFields().minutes)");
+    expect(screen).toContain("useState(() => foodChallengeCountdownFields().seconds)");
+
+    const { repo, attempts } = memoryRepo();
+    const ghl = ghlHarness({ contacts: { contact_alex: contact() } });
+    const timer = timerHarness();
+    expect(timer.starts).toEqual([]);
+    const started = await startFoodChallenge({
+      venueId: VENUE,
+      actorName: "Sam",
+      contactId: "contact_alex",
+      countdownMs: foodChallengeCountdownFields().durationMs,
+      ghl: ghl.port,
+      repo,
+      timer: timer.port,
+    });
+    expect(started.ok).toBe(true);
+    expect(timer.starts).toEqual([
+      { label: foodChallengeWallLabel("Alex Rivera"), durationMs: FOOD_CHALLENGE_DEFAULT_COUNTDOWN_MS },
+    ]);
+    expect(attempts[0]?.status).toBe("in_progress");
+
+    const paused = await controlFoodChallengeTimer({ venueId: VENUE, action: "pause", repo, timer: timer.port });
+    const resumed = await controlFoodChallengeTimer({ venueId: VENUE, action: "resume", repo, timer: timer.port });
+    const restarted = await controlFoodChallengeTimer({ venueId: VENUE, action: "restart", repo, timer: timer.port });
+    expect(paused.ok && resumed.ok && restarted.ok).toBe(true);
+    expect(timer.controls).toEqual(["pause", "resume"]);
+    expect(timer.starts[1]).toEqual({
+      label: foodChallengeWallLabel("Alex Rivera"),
+      durationMs: FOOD_CHALLENGE_DEFAULT_COUNTDOWN_MS,
+    });
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0]?.status).toBe("in_progress");
+    expect(ghl.calls.filter((call) => call.startsWith("tag:"))).toEqual([]);
+  });
+
+  it("holds a Won screen for 60 seconds and does not restart it when the tag is retried", async () => {
+    const { repo, attempts } = memoryRepo();
+    const ghl = ghlHarness({ contacts: { contact_alex: contact() } });
+    const timer = timerHarness();
+    const started = await startFoodChallenge({
+      venueId: VENUE,
+      actorName: "Sam",
+      contactId: "contact_alex",
+      countdownMs: FOOD_CHALLENGE_DEFAULT_COUNTDOWN_MS,
+      ghl: ghl.port,
+      repo,
+      timer: timer.port,
+    });
+    const wonAt = Date.parse("2026-12-16T18:00:00.000Z");
+    const won = await recordFoodChallengeResult({
+      venueId: VENUE,
+      attemptId: started.attempt!.id,
+      result: "won",
+      actorName: "Sam",
+      ghl: ghl.port,
+      repo,
+      timer: timer.port,
+      now: new Date(wonAt),
+    });
+    expect(won.ok).toBe(true);
+    expect(won.message).toContain("one minute");
+    expect(won.message).toContain(CHALLENGE_WON_TAG);
+    expect(timer.controls).toEqual([]);
+    const celebration = timer.starts[1];
+    expect(celebration).toEqual({
+      label: foodChallengeWonLabel("Alex Rivera"),
+      durationMs: LED_TIMER_WON_HOLD_MS,
+    });
+    const hold = {
+      active: true,
+      mode: "countdown" as const,
+      label: celebration!.label,
+      durationMs: celebration!.durationMs,
+      startedAt: new Date(wonAt).toISOString(),
+      accumulatedPausedMs: 0,
+      pausedAt: null,
+      updatedAt: new Date(wonAt).toISOString(),
+    };
+    expect(isLedTimerWonHold(hold)).toBe(true);
+    expect(ledTimerShouldReturnToHouse(hold, wonAt + LED_TIMER_WON_HOLD_MS - 1)).toBe(false);
+    expect(ledTimerShouldReturnToHouse(hold, wonAt + LED_TIMER_WON_HOLD_MS)).toBe(true);
+    expect(attempts[0]?.status).toBe("won");
+
+    const retried = await recordFoodChallengeResult({
+      venueId: VENUE,
+      attemptId: started.attempt!.id,
+      result: "won",
+      actorName: "Sam",
+      ghl: ghl.port,
+      repo,
+      timer: timer.port,
+    });
+    expect(retried.ok).toBe(true);
+    expect(timer.starts).toHaveLength(2);
+    expect(timer.controls).toEqual([]);
+  });
+
+  it("still marks Won when the celebration cannot be written, and does not stop the wall on that failure", async () => {
+    const { repo, attempts } = memoryRepo();
+    const ghl = ghlHarness({ contacts: { contact_alex: contact() } });
+    const timer = timerHarness("celebration");
+    const started = await startFoodChallenge({
+      venueId: VENUE,
+      actorName: "Sam",
+      contactId: "contact_alex",
+      countdownMs: 60_000,
+      ghl: ghl.port,
+      repo,
+      timer: timer.port,
+    });
+    const won = await recordFoodChallengeResult({
+      venueId: VENUE,
+      attemptId: started.attempt!.id,
+      result: "won",
+      actorName: "Sam",
+      ghl: ghl.port,
+      repo,
+      timer: timer.port,
+    });
+    expect(won.ok).toBe(true);
+    expect(won.message).toContain("did not show the Won screen");
+    expect(attempts[0]?.status).toBe("won");
+    expect(timer.controls).toEqual([]);
+  });
+
+  it("clears the wall immediately when Lost is saved, including when the tag fails", async () => {
+    const { repo, attempts } = memoryRepo();
+    const ghl = ghlHarness({ contacts: { contact_blair: contact({ id: "contact_blair", name: "Blair" }) }, failTag: true });
+    const timer = timerHarness();
+    const started = await startFoodChallenge({
+      venueId: VENUE,
+      actorName: "Sam",
+      contactId: "contact_blair",
+      countdownMs: FOOD_CHALLENGE_DEFAULT_COUNTDOWN_MS,
+      ghl: ghl.port,
+      repo,
+      timer: timer.port,
+    });
+    const lost = await recordFoodChallengeResult({
+      venueId: VENUE,
+      attemptId: started.attempt!.id,
+      result: "lost",
+      actorName: "Sam",
+      ghl: ghl.port,
+      repo,
+      timer: timer.port,
+    });
+    expect(lost.ok).toBe(false);
+    expect(lost.code).toBe("tag_failed");
+    expect(lost.message).not.toContain("one minute");
+    expect(attempts[0]?.status).toBe("lost");
+    expect(timer.controls).toEqual(["stop"]);
+    expect(timer.starts).toHaveLength(1);
   });
 });
 

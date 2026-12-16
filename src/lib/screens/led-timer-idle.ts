@@ -11,6 +11,7 @@ const TIMER_COLUMNS =
 /**
  * If a countdown has sat at 0:00, or any timer has stayed paused, for two minutes,
  * turn the takeover off and put the default house ad roll back on the wall.
+ * A Food Challenge Won screen uses the same clear after 60 seconds of wall clock.
  * A live band program (artist_auto) is left in place; only the timer comes down.
  * Returns true when a timer was retired.
  */
