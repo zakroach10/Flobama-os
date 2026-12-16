@@ -1234,6 +1234,41 @@ export type Database = {
         };
         Relationships: [];
       };
+      led_wall_timers: {
+        Row: {
+          venue_id: string;
+          active: boolean;
+          mode: "countdown" | "stopwatch";
+          label: string;
+          duration_ms: number;
+          started_at: string | null;
+          accumulated_paused_ms: number;
+          paused_at: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          venue_id: string;
+          active?: boolean;
+          mode?: "countdown" | "stopwatch";
+          label?: string;
+          duration_ms?: number;
+          started_at?: string | null;
+          accumulated_paused_ms?: number;
+          paused_at?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          active?: boolean;
+          mode?: "countdown" | "stopwatch";
+          label?: string;
+          duration_ms?: number;
+          started_at?: string | null;
+          accumulated_paused_ms?: number;
+          paused_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       server_station_audit_log: {
         Row: {
           id: string;
@@ -1874,6 +1909,20 @@ export type Database = {
           obs_scene_name: string | null;
           duration_seconds: number;
           starts_at: string;
+        };
+        Relationships: [];
+      };
+      led_wall_timer_listings: {
+        Row: {
+          venue_id: string;
+          active: boolean;
+          mode: string;
+          label: string;
+          duration_ms: number;
+          started_at: string | null;
+          accumulated_paused_ms: number;
+          paused_at: string | null;
+          updated_at: string;
         };
         Relationships: [];
       };

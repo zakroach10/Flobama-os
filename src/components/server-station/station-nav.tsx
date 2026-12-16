@@ -48,6 +48,7 @@ const STATION_HREFS = [
   "/server",
   "/server/events",
   "/server/wall",
+  "/server/timer",
   "/server/performances",
   "/server/specials",
   "/server/birthday",

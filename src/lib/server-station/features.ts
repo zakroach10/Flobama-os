@@ -1,6 +1,7 @@
 export const SERVER_STATION_MENU_KEYS = [
   "events",
   "wall",
+  "timer",
   "performances",
   "specials",
   "birthday",
@@ -17,6 +18,7 @@ export type ServerStationMenusEnabled = Record<ServerStationMenuKey, boolean>;
 export const DEFAULT_SERVER_STATION_MENUS_ENABLED: ServerStationMenusEnabled = {
   events: true,
   wall: true,
+  timer: true,
   performances: true,
   specials: true,
   birthday: true,
@@ -29,6 +31,7 @@ export const DEFAULT_SERVER_STATION_MENUS_ENABLED: ServerStationMenusEnabled = {
 export const SERVER_STATION_MENU_LABELS: Record<ServerStationMenuKey, string> = {
   events: "Explore Events",
   wall: "LED Wall",
+  timer: "Timer",
   performances: "Performances",
   specials: "Food & Drink",
   birthday: "Celebration",
@@ -41,6 +44,7 @@ export const SERVER_STATION_MENU_LABELS: Record<ServerStationMenuKey, string> = 
 export const SERVER_STATION_MENU_PATHS: Record<ServerStationMenuKey, string> = {
   events: "/server/events",
   wall: "/server/wall",
+  timer: "/server/timer",
   performances: "/server/performances",
   specials: "/server/specials",
   birthday: "/server/birthday",

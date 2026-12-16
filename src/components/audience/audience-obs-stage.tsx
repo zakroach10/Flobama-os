@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AudienceWall } from "@/components/audience/audience-wall";
+import { LedTimerTakeover } from "@/components/screens/led-timer-takeover";
 import { AUDIENCE_WALL_HEIGHT, AUDIENCE_WALL_WIDTH } from "@/lib/constants";
 import type { AudienceObsBackground, AudienceWallState } from "@/lib/audience/types";
 
@@ -32,7 +33,7 @@ export function AudienceObsStage({
 
   return (
     <div
-      className={`flex h-full w-full items-center justify-center overflow-hidden ${
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden ${
         background === "transparent" ? "bg-transparent" : "bg-[#07090d]"
       }`}
     >
@@ -52,6 +53,7 @@ export function AudienceObsStage({
           initialQr={initialQr}
         />
       </div>
+      {lockDemo ? null : <LedTimerTakeover />}
     </div>
   );
 }

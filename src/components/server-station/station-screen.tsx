@@ -8,6 +8,7 @@ import { ServerStationGraphicBuilder } from "@/components/server-station/graphic
 import { ServerStationPerformances } from "@/components/server-station/performances";
 import { ServerStationPhoneUploadPanel } from "@/components/server-station/phone-upload-panel";
 import { useStationNav } from "@/components/server-station/station-nav";
+import { ServerStationTimerControls } from "@/components/server-station/timer-controls";
 import { ServerStationWallControls } from "@/components/server-station/wall-controls";
 import { ServerStationYoutubeWall } from "@/components/server-station/youtube-wall";
 import {
@@ -45,6 +46,9 @@ export function StationScreen() {
 
   if (path.startsWith("/server/youtube")) {
     return <ServerStationYoutubeWall actorName={session.actorName} wall={session.wall} />;
+  }
+  if (path.startsWith("/server/timer")) {
+    return <ServerStationTimerControls actorName={session.actorName} wall={session.wall} />;
   }
   if (path.startsWith("/server/wall")) {
     return (
