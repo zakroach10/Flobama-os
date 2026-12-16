@@ -63,6 +63,50 @@ describe("LED wall scene resolution", () => {
   it("stays idle when nothing is active", () => {
     expect(resolveDesiredObsScene({ activeScene: null, mediaObsSceneName: "Web" })).toBeNull();
   });
+
+  it("cuts to the timer scene while a timer is active, even over another OBS scene", () => {
+    expect(
+      resolveDesiredObsScene({
+        activeScene: { id: "1", kind: "obs", enabled: true, obsSceneName: "Band" },
+        mediaObsSceneName: "FloBama Media",
+        timerActive: true,
+        timerObsSceneName: " Timer ",
+      }),
+    ).toBe("Timer");
+  });
+
+  it("cuts to the timer scene when the wall is otherwise idle", () => {
+    expect(
+      resolveDesiredObsScene({
+        activeScene: null,
+        mediaObsSceneName: "FloBama Media",
+        timerActive: true,
+        timerObsSceneName: "Timer",
+      }),
+    ).toBe("Timer");
+  });
+
+  it("keeps the normal scene when the timer scene is blank", () => {
+    expect(
+      resolveDesiredObsScene({
+        activeScene: { id: "2", kind: "media", enabled: true, obsSceneName: null },
+        mediaObsSceneName: "FloBama Media",
+        timerActive: true,
+        timerObsSceneName: "  ",
+      }),
+    ).toBe("FloBama Media");
+  });
+
+  it("returns to the previous scene when the timer is stopped", () => {
+    expect(
+      resolveDesiredObsScene({
+        activeScene: { id: "2", kind: "media", enabled: true, obsSceneName: null },
+        mediaObsSceneName: "FloBama Media",
+        timerActive: false,
+        timerObsSceneName: "Timer",
+      }),
+    ).toBe("FloBama Media");
+  });
 });
 
 describe("LED wall public payload", () => {

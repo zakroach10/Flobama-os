@@ -18,6 +18,7 @@ import {
 import {
   LED_TRIVIA_SCENE_ID,
   LED_WALL_SQL,
+  LED_WALL_TIMER_OBS_SQL,
   TRIVIA_DEFAULT_LOBBY_SECONDS,
   TRIVIA_DEFAULT_PACK_ID,
   TRIVIA_DEFAULT_QUESTION_COUNT,
@@ -32,6 +33,7 @@ import {
   createLedMediaSceneSchema,
   createLedObsSceneSchema,
   ledWallMediaSceneNameSchema,
+  ledWallTimerSceneNameSchema,
   reorderLedWallScenesSchema,
   updateLedWallSceneSchema,
 } from "@/lib/validation/schemas";
@@ -49,6 +51,9 @@ function fieldMessage(error: z.ZodError) {
 }
 
 function ledSqlMessage(message: string) {
+  if (/timer_obs_scene_name/i.test(message)) {
+    return `Apply ${LED_WALL_TIMER_OBS_SQL} in the Supabase SQL editor, then try again.`;
+  }
   if (isMissingLedWallRelation(message)) {
     return `Apply ${LED_WALL_SQL} in the Supabase SQL editor, then try again.`;
   }
@@ -81,6 +86,7 @@ function revalidateLedWall() {
   revalidatePath("/dashboard");
   revalidatePath("/screens");
   revalidatePath("/display/led");
+  revalidatePath("/display/timer");
   revalidatePath("/display/vertical");
   revalidatePath("/api/public/v1/screens/led");
   revalidatePath("/api/public/v1/screens/vertical");
@@ -334,6 +340,29 @@ export async function saveLedWallMediaSceneAction(input: unknown): Promise<LedWa
   if (error) return { ok: false, message: ledSqlMessage(error.message) };
   revalidateLedWall();
   return { ok: true, message: "Media browser scene saved." };
+}
+
+export async function saveLedWallTimerSceneAction(input: unknown): Promise<LedWallActionResult> {
+  const gate = await staffGate("configure");
+  if (!gate.ok) return { ok: false, message: gate.message };
+  const parsed = ledWallTimerSceneNameSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: fieldMessage(parsed.error) };
+
+  const { error } = await gate.supabase.from("led_wall_settings").upsert(
+    {
+      venue_id: gate.context.venue.id,
+      timer_obs_scene_name: parsed.data.timerObsSceneName,
+    },
+    { onConflict: "venue_id" },
+  );
+  if (error) return { ok: false, message: ledSqlMessage(error.message) };
+  revalidateLedWall();
+  return {
+    ok: true,
+    message: parsed.data.timerObsSceneName
+      ? "Timer OBS scene saved. Starting a timer switches the wall to it."
+      : "Timer OBS scene cleared.",
+  };
 }
 
 export async function issueLedWallAgentTokenAction(): Promise<LedWallActionResult> {

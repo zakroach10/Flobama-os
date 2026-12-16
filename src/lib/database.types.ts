@@ -665,6 +665,7 @@ export type Database = {
         Row: {
           venue_id: string;
           media_obs_scene_name: string | null;
+          timer_obs_scene_name: string | null;
           agent_token_issued_at: string | null;
           default_playlist_id: string | null;
           last_ad_roll_reset_on: string | null;
@@ -674,12 +675,14 @@ export type Database = {
         Insert: {
           venue_id: string;
           media_obs_scene_name?: string | null;
+          timer_obs_scene_name?: string | null;
           agent_token_issued_at?: string | null;
           default_playlist_id?: string | null;
           last_ad_roll_reset_on?: string | null;
         };
         Update: {
           media_obs_scene_name?: string | null;
+          timer_obs_scene_name?: string | null;
           agent_token_issued_at?: string | null;
           default_playlist_id?: string | null;
           last_ad_roll_reset_on?: string | null;

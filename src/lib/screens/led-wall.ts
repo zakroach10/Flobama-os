@@ -42,7 +42,17 @@ export function blankToNull(value: string | null | undefined) {
 export function resolveDesiredObsScene(input: {
   activeScene: LedSceneRef | null;
   mediaObsSceneName: string | null;
+  /**
+   * True while the Server Station timer row is active, including while paused.
+   * Stop clears it, and the function falls through to the normal scene.
+   */
+  timerActive?: boolean;
+  timerObsSceneName?: string | null;
 }): string | null {
+  if (input.timerActive) {
+    const timerScene = blankToNull(input.timerObsSceneName);
+    if (timerScene) return timerScene;
+  }
   if (!input.activeScene?.enabled) return null;
   if (input.activeScene.kind === "obs") return blankToNull(input.activeScene.obsSceneName);
   // Media / trivia / audience all render in the /display/led browser source.

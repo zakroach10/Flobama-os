@@ -11,6 +11,7 @@ import {
   issueLedWallAgentTokenAction,
   reorderLedWallScenesAction,
   saveLedWallMediaSceneAction,
+  saveLedWallTimerSceneAction,
   updateLedWallSceneAction,
 } from "@/actions/led-wall";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,8 @@ export function LedWallPanel({
   tokenIssuedAt,
   venueId,
   displayUrl,
+  timerUrl,
+  timerObsSceneName = "",
   supabaseEnv,
   hasTriviaScene = false,
   triviaWallUrl = null,
@@ -47,6 +50,8 @@ export function LedWallPanel({
   tokenIssuedAt: string | null;
   venueId: string;
   displayUrl: string;
+  timerUrl: string;
+  timerObsSceneName?: string;
   supabaseEnv: PublicSupabaseEnv | null;
   hasTriviaScene?: boolean;
   triviaWallUrl?: string | null;
@@ -121,6 +126,8 @@ export function LedWallPanel({
           tokenIssuedAt={tokenIssuedAt}
           venueId={venueId}
           displayUrl={displayUrl}
+          timerUrl={timerUrl}
+          timerObsSceneName={timerObsSceneName}
           supabaseEnv={supabaseEnv}
           setupOpen={setupOpen}
           triviaWallUrl={triviaWallUrl}
@@ -254,6 +261,8 @@ function AdminLedWall({
   tokenIssuedAt,
   venueId,
   displayUrl,
+  timerUrl,
+  timerObsSceneName,
   supabaseEnv,
   setupOpen,
   triviaWallUrl,
@@ -263,6 +272,8 @@ function AdminLedWall({
   tokenIssuedAt: string | null;
   venueId: string;
   displayUrl: string;
+  timerUrl: string;
+  timerObsSceneName: string;
   supabaseEnv: PublicSupabaseEnv | null;
   setupOpen: boolean;
   triviaWallUrl: string | null;
@@ -275,6 +286,7 @@ function AdminLedWall({
   const [file, setFile] = useState<File | null>(null);
   const [fileKey, setFileKey] = useState(0);
   const [browserScene, setBrowserScene] = useState(mediaObsSceneName);
+  const [timerScene, setTimerScene] = useState(timerObsSceneName);
   const [token, setToken] = useState<string | null>(null);
   const reported = agent.obsScenes;
 
@@ -462,6 +474,56 @@ function AdminLedWall({
             </div>
             <Button type="submit" variant="outline" disabled={pending}>
               Save media scene
+            </Button>
+          </form>
+          <form
+            className="grid gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              startTransition(async () => {
+                const result = await saveLedWallTimerSceneAction({ timerObsSceneName: timerScene });
+                if (!result.ok) toast.error(result.message);
+                else {
+                  toast.success(result.message);
+                  router.refresh();
+                }
+              });
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="timer-obs-scene">Timer OBS scene</Label>
+              {reported.length > 0 || timerScene ? (
+                <select
+                  id="timer-obs-scene"
+                  className="h-11 min-h-11 w-full rounded-lg border border-input bg-transparent px-3 text-sm"
+                  value={timerScene}
+                  onChange={(event) => setTimerScene(event.target.value)}
+                >
+                  <option value="">Do not switch for the timer</option>
+                  {timerScene && !reported.includes(timerScene) ? (
+                    <option value={timerScene}>{timerScene}</option>
+                  ) : null}
+                  {reported.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <Input
+                  id="timer-obs-scene"
+                  value={timerScene}
+                  onChange={(event) => setTimerScene(event.target.value)}
+                  placeholder="OBS scene that shows the timer"
+                />
+              )}
+              <p className="text-sm text-muted-foreground">
+                Point that scene&apos;s Browser Source at {timerUrl} (1920×1080). Starting a timer switches OBS here,
+                including while it is paused. Stop switches straight back. Leave this blank to keep the current scene.
+              </p>
+            </div>
+            <Button type="submit" variant="outline" disabled={pending}>
+              Save timer scene
             </Button>
           </form>
           <TriviaWallShareCard shareUrl={triviaWallUrl} />

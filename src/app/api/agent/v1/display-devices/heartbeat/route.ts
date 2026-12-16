@@ -3,7 +3,7 @@ import { authenticateDisplayDevice, readBearerToken } from "@/lib/display-device
 import { buildDeviceManifest } from "@/lib/display-devices/manifest";
 import { displayDeviceHeartbeatSchema } from "@/lib/validation/schemas";
 import type { Json } from "@/lib/database.types";
-import { resolveDesiredObsScene } from "@/lib/screens/led-wall";
+import { desiredLedObsScene } from "@/lib/screens/led-obs-target";
 import { getPublicLedPlayback, resolvePlaylistActiveScene } from "@/lib/queries/led-playlists";
 import { listPendingPerformanceCommands } from "@/lib/performance/commands";
 import { listPendingProductionCommands } from "@/lib/production/commands";
@@ -112,15 +112,10 @@ export async function POST(request: Request) {
 
   let desiredObsScene: string | null = null;
   if (auth.device.kind === "led_runner") {
-    const [runtimeRes, settingsRes, playbackRes] = await Promise.all([
+    const [runtimeRes, playbackRes] = await Promise.all([
       auth.admin
         .from("led_wall_runtime")
         .select("active_scene_id, active_playlist_id, activated_at")
-        .eq("venue_id", auth.device.venue_id)
-        .maybeSingle(),
-      auth.admin
-        .from("led_wall_settings")
-        .select("media_obs_scene_name")
         .eq("venue_id", auth.device.venue_id)
         .maybeSingle(),
       getPublicLedPlayback(auth.admin, auth.device.venue_id),
@@ -152,10 +147,7 @@ export async function POST(request: Request) {
       }
     }
 
-    desiredObsScene = resolveDesiredObsScene({
-      activeScene,
-      mediaObsSceneName: settingsRes.data?.media_obs_scene_name ?? null,
-    });
+    desiredObsScene = await desiredLedObsScene(auth.admin, auth.device.venue_id, activeScene);
   }
 
   const safeRefresh = Boolean(priorStatus?.safe_refresh_requested_at);
