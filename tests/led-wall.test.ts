@@ -63,6 +63,28 @@ describe("LED wall scene resolution", () => {
   it("stays idle when nothing is active", () => {
     expect(resolveDesiredObsScene({ activeScene: null, mediaObsSceneName: "Web" })).toBeNull();
   });
+
+  it("cuts to the timer browser scene while a timer is running", () => {
+    expect(
+      resolveDesiredObsScene({
+        activeScene: { id: "2", kind: "media", enabled: true, obsSceneName: null },
+        mediaObsSceneName: "FloBama Media",
+        timerActive: true,
+        timerObsSceneName: " Timer ",
+      }),
+    ).toBe("Timer");
+  });
+
+  it("keeps the current scene when a timer is running but no timer scene is saved", () => {
+    expect(
+      resolveDesiredObsScene({
+        activeScene: { id: "2", kind: "media", enabled: true, obsSceneName: null },
+        mediaObsSceneName: "FloBama Media",
+        timerActive: true,
+        timerObsSceneName: " ",
+      }),
+    ).toBe("FloBama Media");
+  });
 });
 
 describe("LED wall public payload", () => {

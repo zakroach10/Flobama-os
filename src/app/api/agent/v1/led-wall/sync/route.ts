@@ -6,8 +6,8 @@ import {
   isMissingLedWallRelation,
   ledAgentTokensMatch,
   parseReportedObsScenes,
-  resolveDesiredObsScene,
 } from "@/lib/screens/led-wall";
+import { desiredLedObsScene } from "@/lib/screens/led-obs-target";
 import { LED_WALL_SQL } from "@/lib/constants";
 import { ledWallSyncSchema } from "@/lib/validation/schemas";
 import { getPublicLedPlayback, resolvePlaylistActiveScene } from "@/lib/queries/led-playlists";
@@ -67,13 +67,12 @@ export async function POST(request: Request) {
   );
   if (statusError) return NextResponse.json({ error: "Could not record booth status." }, { status: 500 });
 
-  const [runtimeRes, settingsRes, playbackRes] = await Promise.all([
+  const [runtimeRes, playbackRes] = await Promise.all([
     admin
       .from("led_wall_runtime")
       .select("active_scene_id, active_playlist_id, activated_at")
       .eq("venue_id", secret.venue_id)
       .maybeSingle(),
-    admin.from("led_wall_settings").select("media_obs_scene_name").eq("venue_id", secret.venue_id).maybeSingle(),
     getPublicLedPlayback(admin, secret.venue_id),
   ]);
 
@@ -88,8 +87,6 @@ export async function POST(request: Request) {
       ? { ...fallback.data, active_playlist_id: null }
       : null;
   }
-  const settings = settingsRes.data;
-
   let activeScene: {
     id: string;
     kind: "obs" | "media" | "trivia" | "audience";
@@ -131,10 +128,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const desiredObsScene = resolveDesiredObsScene({
-    activeScene,
-    mediaObsSceneName: settings?.media_obs_scene_name ?? null,
-  });
+  const desiredObsScene = await desiredLedObsScene(admin, secret.venue_id, activeScene);
 
   return NextResponse.json({
     desiredObsScene,
