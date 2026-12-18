@@ -78,7 +78,7 @@ test("preview never sends a command; scheduled Start sends the exact event, arti
  calls[1].resolve({ok:true,timeZone:"America/Chicago",listings:[{eventId:"event-one",title:"Evening show",
   startsAt:"2026-12-18T00:30:00Z",artists:[{artistId:"artist-one",name:"Scheduled artist",sceneIds:[scene.id],defaultSceneId:scene.id}]}]});await tick();
  assert.equal(find(nodes.get("venueBody"),"Interactor"),undefined);
- assert.equal(find(nodes.get("venueBody"),"Pause").disabled,true);
+ assert.equal(find(nodes.get("venueBody"),"Pause"),undefined,"unsupported controls should not take up room");
  assert.ok(find(nodes.get("venueBody"),"CONFIGURED CUE · NOT LIVE"));
  find(nodes.get("venueBody"),"Preview").onclick();
  assert.equal(calls.length,2);

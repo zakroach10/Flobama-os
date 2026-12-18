@@ -1,4 +1,4 @@
-# FloBama OS 0.5.7 — Mac desktop
+# FloBama OS 0.5.8 — Mac desktop
 
 ## Install and open
 1. Download **FloBama-OS-Mac.zip** from FloBama OS Settings, unzip, and open **FloBama OS.app**. Existing Occupancy 0.3.2 installations can use the in-app updater; their legacy filenames and settings are retained for compatibility.
@@ -14,6 +14,8 @@
 The service starts at login but requires a recently open desktop for scans. Logs stay in ~/Library/Application Support/FloBamaOccupancy/logs (the old directory is retained on purpose). Use Connection & Logs to reveal it in Finder. Uninstall using the included macos/uninstall.sh.
 
 ## LED Wall and Local Runner setup
+
+Accounts with LED Wall access land on the Live dashboard at sign-in. They can still switch to Overview from the sidebar. This navigation does not take a cue, start playback, or enable 3DTV output.
 - The LED Wall page reads the actual Runner schedule, showing cached image previews where available and the estimated current/next slot. It is not an OBS program monitor; cloud Audience Interactor, timers, hosted effects and temporary overrides can supersede the rotation. The media cache panel reports the existing Runner’s storage and download activity; queue cards distinguish local files from online streams and OBS scenes. The full approved-library prefetch and native program monitor are planned separately. Use the in-app visual library, preview, TAKE TO WALL, playlist editor and house playlist actions to make authorized changes. A server acknowledgement is not confirmation of physical wall output. Remote operator Macs do not need their own Local Runner.
 - Admins with Screens permission can open Desktop Settings → LED Wall · Local Runner setup. Load existing settings, enter OBS host/port/password (blank retains stored password), and enter a fresh eight-character LED Local Runner code only for initial pairing or replacement. Generate the code under Screens → Display devices. Credentials are stored privately in the existing Runner settings file. No automatic restart; stop the Runner outside show time before saving, then open the separately installed app.
 - Native Syphon output, exact live output preview and cloud takeover rendering parity are future roadmap work. Keep the production browser source in OBS for now.

@@ -119,7 +119,7 @@
   }
  }
  const syphonBridge=(operation,id)=>window.webkit?.messageHandlers?.syphonPreview?.postMessage({operation,...(id?{id}:{})});
- let syphonChoice="",syphonActive=false,syphonReading=false,syphonEpoch=0,syphonFrameAt=0,syphonJPEG="",syphonSource="";
+ let syphonToolsOpen=false,syphonChoice="",syphonActive=false,syphonReading=false,syphonEpoch=0,syphonFrameAt=0,syphonJPEG="",syphonSource="";
  let runnerMonitorKey="",runnerMonitorNode=null,runnerMonitorReady=false,runnerMonitorClock=null,runnerClockReading=false,runnerClockRequestedAt=0;
  function readDirectWallClock(node,video){
   const bridge=window.webkit?.messageHandlers?.directWallClock;
@@ -245,7 +245,11 @@
    }catch{if(gen===syphonEpoch){hint.textContent="Could not connect to that publisher.";stopSyphon()}}
   });connect.disabled=true;options.onchange=()=>{connect.disabled=!options.value};
   const stop=button("Stop monitor",()=>{stopSyphon();hint.textContent="Preview stopped. Wall output unchanged."});
-  return div("studio-syphon-tools",div("actions",search,options,connect,stop),hint);
+  const tools=element("details","studio-syphon-tools");
+  tools.open=syphonToolsOpen;
+  tools.ontoggle=()=>{syphonToolsOpen=tools.open};
+  tools.append(element("summary","","Syphon feed options"),div("actions",search,options,connect,stop),hint);
+  return tools;
  }
  function wallTab(key,bin){
   if(key!=="live"){clearRunnerMonitor();stopSyphon();}
@@ -276,12 +280,10 @@
   libraryPicker(picker,true);
   const live=div("studio-left",div("studio-section-head",heading("Live production"),programLabel),
    stage,syphonPicker(),div("studio-section-head",div("studio-state",element("strong",""),element("span","venue-state"),element("small","hint")),clock),
-   progress,picker,div("actions studio-switch",field("OBS scene",scene),sceneSwitch,button("Browse OBS cues",()=>{libraryBin="obs";libraryQuery="";render();byId("studioInlinePicker")?.scrollIntoView?.({block:"nearest"})})),
-   div("actions studio-transport",labeledButton("Return to rotation","Starts the configured house playlist.",()=>command("resume",{},"Return to the house ad rotation?"),Boolean(data.canTake&&data.defaultPlaylistId)),
-    labeledButton("Pause","The current Runner does not expose ad-roll pause.",()=>{},false),
-    labeledButton("Resume","The current Runner does not expose a paused ad-roll state.",()=>{},false),
-    labeledButton("Skip","The current Runner does not expose a confirmed skip command.",()=>{},false)),
-   heading("Next up"),next);
+   progress,picker,div("studio-quick-controls",
+    div("actions studio-switch",field("OBS scene",scene),sceneSwitch),
+    div("actions studio-transport",labeledButton("Return to rotation","Starts the configured house playlist.",()=>command("resume",{},"Return to the house ad rotation?"),Boolean(data.canTake&&data.defaultPlaylistId)))),
+   div("studio-next-line",heading("Next up"),next));
   const labels=live.querySelector(".studio-state").children;labels[0].id="venueNow";labels[1].id="venueLink";labels[2].id="venueMode";
   return live;
  }
@@ -327,8 +329,9 @@
  function controlCenter(){
   const canRoll=Boolean(data.canTake&&data.defaultPlaylistId);
   const head=div("studio-section-head",heading("Control center"),labeledButton("Run Ad Roll",canRoll?"Activate the house ad roll.":"Configure a house ad roll first.",()=>command("resume",{},"Run the house ad roll on the LED wall?"),canRoll,true));
-  const artists=actionSection("Today’s artists",button("+ Visual",()=>wallTab("library","artists")));
-  artists.append(button("Refresh lineup",()=>loadStudio("schedule")));
+  const artists=actionSection("Today’s artists",div("lineup-tools",
+   button("Refresh lineup",()=>loadStudio("schedule")),button("+ Visual",()=>wallTab("library","artists"))));
+  artists.classList.add("studio-artists");
   const today=studioViews.schedule;
   if(!today)artists.append(small("Load the venue’s scheduled artist visuals."));
   else if(!today.listings.length)artists.append(small("No performances scheduled today."));
@@ -349,7 +352,7 @@
     ]));
    }
   }
-  const manual=actionSection("Manual cue",button("Browse cues",()=>byId("studioInlinePicker")?.scrollIntoView?.({block:"nearest"})));
+  const manual=actionSection("Manual cue",button("Browse cues",()=>byId("studioInlinePicker")?.querySelector?.("input")?.focus()));
   const manualSelection=div("studio-manual-selection");manualSelection.id="studioManual";manual.append(manualSelection);
   const rotation=actionSection("Ad Roll",data.canConfigure&&data.defaultPlaylistId?button("+ Add cue",async()=>{wallTab("library","uploads");await loadEditor(data.defaultPlaylistId);byId("playlistEditor")?.scrollIntoView?.({block:"nearest"})}):null);
   const rows=div("studio-ad-list");rows.id="studioAdList";rotation.append(rows);
@@ -504,10 +507,12 @@
   const search=input("search","Search "+label,libraryQuery);search.setAttribute("aria-label","Search "+label);
   const gallery=div("venue-gallery studio-library-grid");
   const preview=div("studio-library-preview");
+  const layout=div("studio-library"+(embedded?" studio-picker-compact":""),div("studio-library-browser",search,gallery),preview);
   const setPreview=()=>{
    preview.replaceChildren(heading("Cue preview"));
    const chosen=(data.scenes||[]).find(scene=>scene.id===selected?.id&&includes(scene));
-   if(!chosen){preview.append(small("Select a cue to preview it. This never changes the wall."));return}
+   if(embedded){preview.hidden=!chosen;layout.classList.toggle("has-cue-preview",Boolean(chosen));}
+   if(!chosen){if(!embedded)preview.append(small("Select a cue to preview it. This never changes the wall."));return}
    const videoSrc=chosen.media_kind==="video"?safeUrl(chosen.asset_url):null;
    let visual=thumb(chosen.preview_url,chosen.kind==="obs"?"OBS SCENE":chosen.media_kind==="video"?"VIDEO":"VISUAL");
    if(videoSrc){
@@ -521,7 +526,7 @@
     ? small(chosen.preview_url?"Stored scene still.":"This OBS scene has no stored still. Use OBS to verify its picture.")
     : small(videoSrc?"Video preview is muted and does not play on the wall.":chosen.preview_url?"Media still. Not a live feed.":"No stored still for this upload.");
    preview.append(div("studio-bin-frame",visual),
-    element("strong","",chosen.title),...(chosen.obs_scene_name?[small("OBS scene: "+chosen.obs_scene_name)]:[]),content,
+    div("studio-preview-meta",element("strong","",chosen.title),...(chosen.obs_scene_name?[small("OBS scene: "+chosen.obs_scene_name)]:[]),content),
     div("actions",...(embedded?[]:[button("Preview below live player",()=>wallTab("live"))]),studioTake(chosen,"Take to wall")));
   };
   const draw=()=>{
@@ -540,7 +545,7 @@
    }
   };
   search.oninput=draw;
-  target.append(nav,div("studio-library"+(embedded?" studio-picker-compact":""),div("studio-library-browser",search,gallery),preview));draw();setPreview();
+  target.append(nav,layout);draw();setPreview();
  }
  function studioPanel(){
   if(!data){body.append(small("Loading authorized venue data…"));return}

@@ -98,6 +98,71 @@ body.wall-dashboard{overflow:hidden}
 .studio-syphon-tools .button,.studio-syphon-tools .venue-input{font-size:10px;padding:3px 5px}
 .studio-syphon-tools .venue-input{width:auto;max-width:100%}
 .studio-syphon-tools>.hint{display:block;font-size:10px;line-height:1.2;margin:3px 0 0}
+
+.wall-dashboard .shell{grid-template-columns:162px minmax(0,1fr)}
+.wall-dashboard .sidebar{padding:16px 9px}.wall-dashboard .sidebar .brand{gap:8px;margin-bottom:16px;padding:0 3px}
+.wall-dashboard .sidebar .logo{width:33px;height:33px;font-size:20px;border-radius:8px;flex:none}
+.wall-dashboard .sidebar h1{font-size:15px}.wall-dashboard .sidebar .sub{font-size:11px}
+.wall-dashboard .sidebar .nav-label{margin:14px 8px 3px}
+.wall-dashboard .sidebar .nav{padding:8px 9px;margin-bottom:2px}
+.wall-dashboard main{max-width:none;padding:9px 12px}
+.wall-dashboard main>header{margin-bottom:5px}
+.wall-dashboard main>header .actions{align-items:center;gap:5px}
+.wall-dashboard main>header .actions .button{padding:6px 8px;font-size:12px}
+.wall-dashboard main>header .hint{margin:0}
+.wall-dashboard #globalMessage:empty{display:none}
+.wall-dashboard #globalMessage:not(:empty){min-height:0;margin:4px 0}
+.wall-dashboard .venue-section{margin:0}
+.wall-dashboard .venue-toolbar{display:flex;flex:none;flex-direction:row-reverse;align-items:center;gap:6px;margin-bottom:4px;min-width:0}
+.wall-dashboard .venue-section-head{margin:0}
+.wall-dashboard .venue-toolbar .venue-status{flex:1;min-width:0;margin:0}
+.wall-dashboard .studio-grid{grid-template-columns:minmax(0,1fr) clamp(270px,32%,408px);gap:9px}
+.wall-dashboard .studio-stage{flex:1.7 1 0;min-height:105px}
+.wall-dashboard .studio-inline-picker{flex:1 1 0;min-height:117px}
+.wall-dashboard .studio-picker-compact{grid-template-columns:minmax(0,1fr);align-items:stretch;overflow:hidden}
+.wall-dashboard .studio-picker-compact.has-cue-preview{grid-template-columns:minmax(0,1fr) minmax(126px,34%)}
+.wall-dashboard .studio-library-grid{margin:4px 0}
+.wall-dashboard .studio-picker-compact .studio-library-grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));grid-auto-rows:max-content}
+.wall-dashboard .studio-picker-compact .visual-card{min-height:72px}.wall-dashboard .studio-picker-compact .venue-cue-meta{padding:5px;gap:3px}
+.wall-dashboard .studio-picker-compact .venue-cue-meta small{display:none}
+.wall-dashboard .studio-picker-compact .venue-thumb{max-height:68px;flex:none}
+.wall-dashboard .studio-picker-compact .studio-bin-frame .venue-thumb{max-height:none}
+.wall-dashboard .studio-picker-compact .studio-library-preview{display:grid;grid-template-rows:auto minmax(28px,1fr) auto auto;gap:3px;overflow:hidden}
+.wall-dashboard .studio-picker-compact .studio-library-preview>.venue-subtitle{margin:0}
+.wall-dashboard .studio-picker-compact .studio-bin-frame{height:100%;min-height:0;max-height:none;aspect-ratio:auto;margin:0}
+.wall-dashboard .studio-picker-compact .studio-preview-meta{min-width:0;overflow:hidden}
+.wall-dashboard .studio-picker-compact .studio-preview-meta>strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wall-dashboard .studio-picker-compact .studio-preview-meta>.hint{display:none}
+.wall-dashboard .studio-picker-compact .studio-library-preview>.actions{margin:0}
+.wall-dashboard .studio-syphon-tools{box-sizing:border-box;flex:none;margin:0 0 3px}
+.wall-dashboard .studio-syphon-tools summary{color:var(--muted);font-size:11px;cursor:pointer;width:max-content;padding:2px 4px}
+.wall-dashboard .studio-syphon-tools[open]{padding-bottom:4px}
+.wall-dashboard .studio-syphon-tools>.hint{margin-left:4px}
+.wall-dashboard .studio-switch{margin:0;flex:1;min-width:0}
+.wall-dashboard .studio-switch .button:last-child{display:inline-block}
+.wall-dashboard .studio-transport{margin:0;flex:none}
+.wall-dashboard .studio-quick-controls{display:flex;align-items:center;flex:none;gap:5px;margin:2px 0;flex-wrap:wrap}
+.wall-dashboard .studio-switch .venue-field{min-width:95px}
+.wall-dashboard .studio-next-line{display:flex;align-items:center;flex:none;gap:6px;min-width:0;margin-top:2px}
+.wall-dashboard .studio-next-line .venue-subtitle{font-size:11px;margin:0;flex:none;color:var(--muted)}
+.wall-dashboard .studio-next{flex:1;min-width:0}
+.wall-dashboard .studio-right{grid-template-rows:auto auto auto minmax(0,1fr)}
+.wall-dashboard .studio-right .studio-artists{max-height:clamp(100px,29vh,264px)}
+.wall-dashboard .studio-right .studio-block{margin-top:4px;padding-top:4px}
+.wall-dashboard .studio-right .studio-block .studio-section-head{margin-bottom:2px}
+.wall-dashboard .studio-right .studio-row{grid-template-columns:49px minmax(0,1fr);gap:4px 7px;padding:5px;margin:3px 0}
+.wall-dashboard .studio-right .studio-row .button{padding:4px 6px}
+.wall-dashboard .studio-right .hint{margin-top:2px}
+.wall-dashboard .studio-right .lineup-tools{display:flex;gap:4px}
+.wall-dashboard .studio-right>.studio-block:nth-child(4){overflow:hidden}
+.wall-dashboard .studio-right .studio-manual-selection .studio-row{grid-template-columns:minmax(0,1fr) auto}
+.wall-dashboard .studio-right .studio-manual-selection .venue-thumb{display:none}
+.wall-dashboard .studio-right .studio-manual-selection .studio-row .actions{grid-column:auto}
+@media(min-width:1280px){.wall-dashboard .studio-right .studio-row{grid-template-columns:48px minmax(0,1fr) auto}.wall-dashboard .studio-right .studio-row .actions{grid-column:auto;max-width:118px;justify-content:flex-end}}
+@media(max-width:850px){.wall-dashboard .shell{grid-template-columns:134px minmax(0,1fr)}.wall-dashboard .studio-grid{grid-template-columns:minmax(0,1fr) minmax(202px,36%);gap:6px}.wall-dashboard .studio-picker-compact .studio-library-grid{grid-template-columns:repeat(auto-fill,minmax(85px,1fr))}}
+@media(max-height:620px){.wall-dashboard .studio-stage{min-height:78px}.wall-dashboard .studio-inline-picker{min-height:87px}.wall-dashboard .studio-right .studio-artists{max-height:27vh}}
+@media(max-width:700px){.wall-dashboard .shell{display:flex;flex-direction:column}.wall-dashboard .sidebar{flex:none;padding:4px 8px;height:auto}.wall-dashboard .sidebar .brand{display:none}.wall-dashboard main{flex:1;height:auto;padding:6px 8px}}
+.wall-dashboard .studio-inline-picker:has(.has-cue-preview){min-height:148px}
 </style></head><body><div class="shell"><aside class="sidebar">
 <div class="brand"><div class="logo">F</div><div><h1>FloBama OS</h1><p class="sub">Venue desktop</p></div></div>
 <button class="nav active" data-page="dashboard">Overview</button>
@@ -106,7 +171,7 @@ body.wall-dashboard{overflow:hidden}
 <p class="nav-label">Production</p>
 <button class="nav" data-module="production">Production</button><button class="nav" data-module="cameras">Cameras</button><button class="nav" data-page="occupancy">Occupancy</button>
 <p class="nav-label">System</p><button class="nav" data-page="settings">Settings</button><button class="nav" data-module="admin">Venue Administration</button>
-</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.5.6</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
+</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.5.8</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
 <div id="globalMessage" role="status"></div>
 <section class="armform" id="updateform"><h2>App updates</h2><p id="updateStatus">Check the production release for a newer version.</p><div class="actions"><button class="button primary" id="checkUpdate">Check for Updates</button><button class="button primary" id="installUpdate" hidden>Install &amp; Restart</button><button class="button" id="closeUpdate">Close</button></div><p class="hint">Updates are downloaded from FloBama OS, verified, and installed only after your approval. Scans remain disabled after restarting.</p></section>
 <section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p><label>Ecamm Local Runner port <input id="runnerPort" type="number" min="1" max="65535" value="4173"></label><button class="button" id="saveRunner">Save Runner Port</button></section>
@@ -136,7 +201,7 @@ body.wall-dashboard{overflow:hidden}
 <button class="quick" data-module="active"><strong>Active wall</strong><span>Check the current override</span></button>
 </div><p class="hint">Venue controls are bundled in this app and send authenticated commands to FloBama OS. Keep the separate Local Runner running for wall and production commands.</p>
 </section>
-<section id="venuePanel" class="venue-section" hidden><div class="venue-section-head"><h2 id="venueTitle">Venue controls</h2><button class="button" id="venueRefresh">Refresh</button></div><div id="venueStatus" class="venue-status" role="status"></div><div id="venueBody"></div></section>
+<section id="venuePanel" class="venue-section" hidden><div class="venue-toolbar"><div class="venue-section-head"><h2 id="venueTitle">Venue controls</h2><button class="button" id="venueRefresh">Refresh</button></div><div id="venueStatus" class="venue-status" role="status"></div></div><div id="venueBody"></div></section>
 <section id="wallPanel" hidden>
 <div class="module-banner panel"><div><h2 id="wallMode">Wall schedule</h2><p id="wallModeDetail">Waiting for the Local Runner.</p></div><button class="button primary" data-module="wall">Refresh wall controls</button></div>
 <div class="wall-focus" id="wallFocus"></div>
@@ -218,7 +283,7 @@ body.wall-dashboard{overflow:hidden}
 </div></section></main></div>
 <script>
 const $=id=>document.getElementById(id);
-let activePage="dashboard";
+let activePage="dashboard",initialPageChosen=false;
 let current=null,selected=null,rendered=null,inFlight=false,liveId=0,liveGeneration=0,cameraSignature="",liveSelected=null,liveMode=true;
 function leaveOccupancy(next){
  if(activePage!=="occupancy"||next==="occupancy")return;
@@ -340,6 +405,12 @@ $("repairNDI").onclick=()=>{if(confirm("Restart the desktop to set up the option
 function renderDesktop(s){
  const r=s.runner,o=s.occupancy,a=s.desktop;
  window.venueUI?.check(a);
+ // Choose the operator landing page once per signed-in page load, never on
+ // a refresh, permission change, or while someone is using another module.
+ if(a&&!initialPageChosen&&window.venueUI){
+  initialPageChosen=true;
+  if(activePage==="dashboard"&&a.modules?.includes("wall"))showPage("wall");
+ }
  text("accountName",a?a.name+" · "+a.role:"Sign in required");
  document.querySelectorAll("[data-module]").forEach(b=>b.hidden=!a?.modules?.includes(b.dataset.module));
  document.querySelectorAll('[data-page="wall"]').forEach(b=>b.hidden=!a?.modules?.includes("wall"));
@@ -429,7 +500,7 @@ function renderUpdate(u){
 }
 function diagnostics(){
  const c=current?.connection;
- return ["FloBama OS v"+(current?.update?.current||"0.5.7"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
+ return ["FloBama OS v"+(current?.update?.current||"0.5.8"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");

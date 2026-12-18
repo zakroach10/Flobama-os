@@ -63,3 +63,28 @@ it("only enables startup for 3DTV, requires confirmation, and only saves a prefe
   expect(native.mock.calls.some(([r])=>r.operation==="open")).toBe(false);
  }finally{w.close()}
 });
+
+it("opens LED Wall on the first authorized view without touching 3DTV or stealing later navigation",()=>{
+ const html=readFileSync("clients/occupancy-client/local-ui.html","utf8");
+ for(const modules of [["wall"],["server"]]){
+  const dom=new JSDOM(html,{runScripts:"outside-only",url:"http://127.0.0.1:5001/local/"});
+  const w=dom.window;
+  const venue={open:vi.fn(),close:vi.fn(),check:vi.fn()};
+  const output=vi.fn();
+  try{
+   Object.assign(w,{venueUI:venue,webkit:{messageHandlers:{directWall:{postMessage:output}}},fetch:()=>new Promise(()=>{})});
+   w.eval(w.document.querySelector("script:not([src])")!.textContent!+
+    "\nglobalThis.applyActorForTest=modules=>{current={desktop:{modules,name:'Operator'},occupancy:{}};renderDesktop(current);};");
+   const apply=(w as unknown as {applyActorForTest:(m:string[])=>void}).applyActorForTest;
+   apply(modules);
+   expect(w.document.getElementById("pageTitle")?.textContent).toBe(modules.includes("wall")?"LED Wall":"Venue overview");
+   expect(venue.open.mock.calls).toEqual(modules.includes("wall")?[["wall"]]:[]);
+   (w.document.querySelector('[data-page="dashboard"]') as HTMLButtonElement).click();
+   apply(["wall"]);
+   apply(["wall"]);
+   expect(w.document.getElementById("pageTitle")?.textContent).toBe("Venue overview");
+   expect(venue.open.mock.calls).toHaveLength(modules.includes("wall")?1:0);
+   expect(output).not.toHaveBeenCalled();
+  }finally{w.close()}
+ }
+});
