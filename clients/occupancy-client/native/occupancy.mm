@@ -2,6 +2,8 @@
 #import <Foundation/Foundation.h>
 #import <Vision/Vision.h>
 #import <CoreVideo/CoreVideo.h>
+#import <CoreImage/CoreImage.h>
+#import <ImageIO/ImageIO.h>
 #include <Processing.NDI.Lib.h>
 #include <algorithm>
 #include <chrono>
@@ -70,7 +72,38 @@ static void recall(Receiver& recv, int preset) {
   // This is a preset recall only; never save/overwrite camera presets.
   if (!NDIlib_recv_ptz_recall_preset(recv.ptr,preset,1.0f)) throw std::runtime_error("NDI preset recall rejected");
 }
-static int analyze(const NDIlib_video_frame_v2_t& frame, double left, double right) {
+struct Detection { double x, y; bool counted; };
+struct FrameResult {
+  int count = 0, width = 0, height = 0;
+  std::string jpeg;
+  std::vector<Detection> detections;
+};
+
+static void encodePreview(CVPixelBufferRef buffer, FrameResult& result) {
+  // Keep wide frames useful without retaining full-resolution video in memory.
+  CIImage* image = [CIImage imageWithCVPixelBuffer:buffer];
+  CGRect area = image.extent;
+  double scale = std::min(1.0, 1000.0 / std::max(area.size.width, area.size.height));
+  CIImage* resized = [image imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale)];
+  static CIContext* context = [CIContext contextWithOptions:nil];
+  CGImageRef cg = [context createCGImage:resized fromRect:resized.extent];
+  if (!cg) return;
+  NSMutableData* data = [NSMutableData data];
+  CGImageDestinationRef writer = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, CFSTR("public.jpeg"), 1, nullptr);
+  if (writer) {
+    CGImageDestinationAddImage(writer, cg, (__bridge CFDictionaryRef)@{(__bridge NSString*)kCGImageDestinationLossyCompressionQuality:@0.68});
+    if (CGImageDestinationFinalize(writer) && data.length < 800000) {
+      NSString* encoded = [data base64EncodedStringWithOptions:0];
+      result.jpeg = encoded.UTF8String ?: "";
+      result.width = (int)CGImageGetWidth(cg);
+      result.height = (int)CGImageGetHeight(cg);
+    }
+    CFRelease(writer);
+  }
+  CGImageRelease(cg);
+}
+
+static FrameResult analyze(const NDIlib_video_frame_v2_t& frame, double left, double right) {
   if (frame.xres < 640 || frame.yres < 360 || frame.xres > 7680 || frame.yres > 4320 ||
       !frame.p_data || frame.line_stride_in_bytes < frame.xres*4 ||
       (frame.FourCC != NDIlib_FourCC_video_type_BGRX && frame.FourCC != NDIlib_FourCC_video_type_BGRA))
@@ -91,36 +124,55 @@ static int analyze(const NDIlib_video_frame_v2_t& frame, double left, double rig
   VNImageRequestHandler* handler = [[VNImageRequestHandler alloc] initWithCVPixelBuffer:buffer options:@{}];
   NSError* error = nil;
   BOOL success = [handler performRequests:@[request] error:&error];
-  CVPixelBufferRelease(buffer);
-  if (!success || error) throw std::runtime_error("Apple Vision person detection failed");
-  int count=0;
+  if (!success || error) { CVPixelBufferRelease(buffer); throw std::runtime_error("Apple Vision person detection failed"); }
+  FrameResult result;
   for (VNHumanObservation* person in request.results) {
     const double x=CGRectGetMidX(person.boundingBox);
-    if (person.confidence >= 0.45 && x >= left && (x < right || (right == 1 && x <= 1))) count++;
+    const double y=1.0-CGRectGetMidY(person.boundingBox); // Vision origin is bottom-left.
+    if (person.confidence < 0.45 || x<0 || x>1 || y<0 || y>1) continue;
+    const bool counted=x>=left && (x<right || (right==1 && x<=1));
+    result.detections.push_back({x,y,counted});
+    if (counted) result.count++;
   }
-  return count;
+  encodePreview(buffer,result);
+  CVPixelBufferRelease(buffer);
+  return result;
 }
-static int countPeople(Receiver& recv,double left,double right) {
-  std::vector<int> counts;
+static FrameResult countPeople(Receiver& recv,double left,double right) {
+  std::vector<FrameResult> frames;
   auto deadline=Clock::now()+std::chrono::seconds(6);
   auto nextFrame=Clock::now();
-  while (Clock::now()<deadline && counts.size()<3) {
+  while (Clock::now()<deadline && frames.size()<3) {
     @autoreleasepool {
       NDIlib_video_frame_v2_t frame{};
       auto type=NDIlib_recv_capture_v3(recv.ptr,&frame,nullptr,nullptr,200);
       if (type != NDIlib_frame_type_video) continue;
       try {
         if (Clock::now() >= nextFrame) {
-          counts.push_back(analyze(frame,left,right));
+          frames.push_back(analyze(frame,left,right));
           nextFrame=Clock::now()+std::chrono::milliseconds(250);
         }
       } catch (...) { NDIlib_recv_free_video_v2(recv.ptr,&frame); throw; }
       NDIlib_recv_free_video_v2(recv.ptr,&frame);
     }
   }
-  if (counts.size()!=3) throw std::runtime_error("Could not obtain three genuine NDI frames");
-  std::sort(counts.begin(),counts.end());
-  return counts[1];
+  if (frames.size()!=3) throw std::runtime_error("Could not obtain three genuine NDI frames");
+  std::stable_sort(frames.begin(),frames.end(),[](const FrameResult& a,const FrameResult& b){return a.count<b.count;});
+  return frames[1]; // The displayed dots and count are from the same median frame.
+}
+static void printResult(const FrameResult& result) {
+  NSMutableDictionary* reply = [@{@"count":@(result.count)} mutableCopy];
+  if (!result.jpeg.empty()) {
+    NSMutableArray* detections = [NSMutableArray array];
+    for (const auto& dot : result.detections)
+      [detections addObject:@{@"x":@(dot.x),@"y":@(dot.y),@"counted":@(dot.counted)}];
+    NSString* jpeg = [NSString stringWithUTF8String:result.jpeg.c_str()];
+    reply[@"preview"] = @{@"jpeg":jpeg,@"width":@(result.width),@"height":@(result.height),@"detections":detections};
+  }
+  NSData* json = [NSJSONSerialization dataWithJSONObject:reply options:0 error:nullptr];
+  if (!json) throw std::runtime_error("Unable to encode local result");
+  std::cout.write(static_cast<const char*>(json.bytes),json.length);
+  std::cout<<'\n';
 }
 int main(int argc,const char* argv[]) {
   @autoreleasepool {
@@ -137,7 +189,7 @@ int main(int argc,const char* argv[]) {
         double left=std::stod(argv[3]),right=std::stod(argv[4]);
         if (!std::isfinite(left)||!std::isfinite(right)||left<0||right>1||left>=right) throw std::runtime_error("Invalid count boundaries");
         Runtime runtime; Receiver recv(discover(sourceName));
-        std::cout<<"{\"count\":"<<countPeople(recv,left,right)<<"}\n";
+        printResult(countPeople(recv,left,right));
       } else throw std::runtime_error("Invalid operation");
       return 0;
     } catch (const std::exception& error) { std::cerr<<error.what()<<"\n"; return 1; }

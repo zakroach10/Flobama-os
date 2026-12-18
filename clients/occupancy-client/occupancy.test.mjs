@@ -43,3 +43,21 @@ test("client does not report success if server rejects the result",async()=>{
   const result=await performScan(plan,f.env);
   assert.equal(result.ok,false);
 });
+test("actual preview dots are local-only and agree with the count",async()=>{
+  const f=fixture();const events=[];
+  const preview={jpeg:"/9j/2Q==",width:1000,height:560,detections:[{x:.2,y:.4,counted:true},{x:.8,y:.5,counted:false}]};
+  f.env.native=async args=>args[0]==="count"?{count:1,preview}:{ok:true};
+  const result=await performScan(plan,{...f.env,onProgress:e=>events.push(e)});
+  assert.equal(result.ok,true);
+  assert.equal(events.filter(e=>e.type==="frame").length,2);
+  assert.equal(events.find(e=>e.type==="frame").preview.detections.filter(p=>p.counted).length,1);
+  assert.deepEqual(f.finishes[0].counts,[{label:"Floor",count:1},{label:"Bar",count:1}]);
+  assert.ok(!JSON.stringify(f.finishes).includes(preview.jpeg));
+});
+test("malformed or inconsistent previews are not presented as real detections",async()=>{
+  const {validPreview}=await import("./lib.mjs");
+  const p={jpeg:"/9j/2Q==",width:1000,height:560,detections:[{x:.2,y:.4,counted:true}]};
+  assert.equal(validPreview(p,2),null);
+  assert.equal(validPreview({...p,detections:[{x:-1,y:.4,counted:true}]},1),null);
+  assert.equal(validPreview(p,1).detections.length,1);
+});

@@ -46,7 +46,7 @@ export function createApi(config) {
 export function nativeCommand(config) {
   return async (args,signal,beforeMove) => {
     if(args[0]!=="recall") {
-      const {stdout}=await runFile(config.nativePath,args,{timeout:12000,signal,maxBuffer:4096,killSignal:"SIGKILL"});
+      const {stdout}=await runFile(config.nativePath,args,{timeout:12000,signal,maxBuffer:2*1024*1024,killSignal:"SIGKILL"});
       return JSON.parse(stdout);
     }
     // Native process first discovers the exact source and confirms PTZ capability.
@@ -79,7 +79,7 @@ export function nativeCommand(config) {
   };
 }
 
-export async function performScan(run, { api, interlock, native, wait = delay, guardIntervalMs=400, signal }) {
+export async function performScan(run, { api, interlock, native, wait = delay, guardIntervalMs=400, signal, onProgress=()=>{} }) {
   const flags = () => ({runId:run.id,revision:run.revision});
   const check = async () => {
     signal?.throwIfAborted();
@@ -120,16 +120,21 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
     if (!Array.isArray(run.zones)||run.zones.length<2||run.zones.length>3||!run.source||
       !Number.isInteger(run.returnPreset)) throw new Error("Invalid wide-shot plan");
     for (const zone of run.zones) {
+      onProgress({type:"moving",label:zone.label});
       if (!Number.isInteger(zone.preset) || !(zone.left>=0&&zone.right<=1&&zone.left<zone.right)) throw new Error("Invalid zone");
       await guarded(async sig => {
         const result = await native(["recall",run.source,String(zone.preset)],sig,check);
         if(result.ok!==true) throw new Error("Camera preset rejected");
       });
       await guarded(sig => wait(3000,undefined,{signal:sig}));
+      onProgress({type:"analyzing",label:zone.label});
       const result = await guarded(sig=>native(["count",run.source,String(zone.left),String(zone.right)],sig));
       if (!Number.isInteger(result.count)||result.count<0||result.count>600) throw new Error("Invalid person count");
       counts.push({label:zone.label,count:result.count});
+      // Preview data is delivered to the local UI only. It never enters the API payload.
+      onProgress({type:"frame",label:zone.label,count:result.count,preview:validPreview(result.preview,result.count),left:zone.left,right:zone.right});
     }
+    onProgress({type:"returning"});
     await guarded(async sig => {
       const result = await native(["recall",run.source,String(run.returnPreset)],sig,check);
       if(result.ok!==true) throw new Error("Return preset rejected");
@@ -144,4 +149,18 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
     await api({operation:"finish",...flags(),error:reason.slice(0,180)}).catch(()=>{});
     return {ok:false,reason};
   }
+}
+
+// Limit the image and overlay to data from the local native helper. A missing or
+// malformed preview must not turn a valid count into a fabricated annotated image.
+export function validPreview(preview,count) {
+  if(!preview || typeof preview.jpeg!=="string" || preview.jpeg.length>1400000 ||
+     !/^[A-Za-z0-9+/]+={0,2}$/.test(preview.jpeg) ||
+     !Number.isInteger(preview.width)||!Number.isInteger(preview.height)||
+     preview.width<1||preview.height<1||preview.width>1280||preview.height>1280||
+     !Array.isArray(preview.detections)||preview.detections.length>2000) return null;
+  const detections=preview.detections.filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
+    p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1&&typeof p.counted==="boolean");
+  if(detections.length!==preview.detections.length || detections.filter(p=>p.counted).length!==count) return null;
+  return {jpeg:preview.jpeg,width:preview.width,height:preview.height,detections:detections.map(p=>({x:p.x,y:p.y,counted:p.counted}))};
 }
