@@ -25,9 +25,14 @@ test("runner status fails closed on wrong port, response, or missing service",as
 test("native bridge and desktop module allowlist agree",async()=>{
   const swift=await readFile(new URL("./macos/ui.swift",import.meta.url),"utf8");
   const html=await readFile(new URL("./local-ui.html",import.meta.url),"utf8");
-  for(const [key,path] of Object.entries(CLOUD_MODULES)){
-    assert.ok(swift.includes('"'+key+'": "'+path+'"'),key);
-  }
+  assert.ok(swift.includes("WKScriptMessageHandlerWithReply"));
+  assert.ok(swift.includes("/api/desktop/native-auth"));
+  assert.ok(swift.includes("/api/desktop/venue"));
+  assert.ok(swift.includes("SecItemCopyMatching"));
+  assert.ok(!swift.includes("cloudWeb"));
+  assert.ok(!swift.includes("showModule("));
+  const bridge=await readFile(new URL("./venue-ui.js",import.meta.url),"utf8");
+  for(const key of Object.keys(CLOUD_MODULES))assert.ok(new RegExp("\\b"+key+"\\b").test(bridge),key);
   for(const match of html.matchAll(/data-module="([^"]+)"/g))assert.ok(Object.hasOwn(CLOUD_MODULES,match[1]),match[1]);
 });
 test("an unpaired desktop opens without network credentials and rejects hardware operations",async()=>{

@@ -4,6 +4,7 @@ import { readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const venueScript = await readFile(fileURLToPath(new URL("./venue-ui.js",import.meta.url)),"utf8");
 const page = await readFile(fileURLToPath(new URL("./local-ui.html",import.meta.url)),"utf8");
 
 export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=()=>({active:false,frame:null}),configDir,desktopChallenge,canViewFrames=()=>true,wallImage=async()=>null}) {
@@ -12,7 +13,7 @@ export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=(
   const server=createServer(async (req,res)=>{
     const finish=(code,body,type="application/json")=>{
       res.writeHead(code,{"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
-        "Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
+        "Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
       res.end(body);
     };
     try{
@@ -21,6 +22,7 @@ export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=(
       if(req.headers.host!==host||!req.url?.startsWith(root))return finish(404,"Not found","text/plain");
       const path=req.url.slice(root.length);
       if(req.method==="GET"&&path==="")return finish(200,page,"text/html; charset=utf-8");
+      if(req.method==="GET"&&path==="venue-ui.js")return finish(200,venueScript,"text/javascript; charset=utf-8");
       if(req.method==="GET"&&path==="desktop-challenge"&&desktopChallenge)return finish(200,JSON.stringify({challenge:desktopChallenge()}));
       if(req.method==="GET"&&path==="state"){onSeen();return finish(200,JSON.stringify(state()));}
       if(req.method==="GET"&&/^live(?:\?after=[0-9]+)?$/.test(path)){

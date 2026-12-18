@@ -1,7 +1,8 @@
 # FloBama OS — connected venue desktop roadmap
 
 ## Phase 1–2: Desktop identity and local venue operations
-- Single staff sign-in at launch, persistent platform-specific browser profile, explicit sign-out/switch user; existing staff roles and per-person menu grants apply to desktop and web. No kiosk PIN/idle timeout for authenticated staff; shared kiosks retain pairing and PIN safety. A revoked session or revoked access must still lock controls.
+- Stabilization priority (0.4.2): native login and bundled in-app controls, using authenticated command APIs with server-side authorization. No embedded website menus. Validate existing visual commands and permissions on the booth Mac before introducing new features. Native camera viewing/PTZ, full administration parity and Windows packaging remain separate milestones.
+- Single staff sign-in at launch, native platform-specific secure credential storage (macOS Keychain), explicit sign-out/switch user; existing staff roles and per-person menu grants apply to desktop and web. No kiosk PIN/idle timeout for authenticated staff; shared kiosks retain pairing and PIN safety. A revoked session or revoked access must still lock controls.
 - Mac flagship: LED Wall, Server Station, Production, Cameras and optional on-device Occupancy. Keep device pairing distinct from a person's login: an administrator configures each booth runner and its machine credentials once.
 - Local Runner setup in desktop Settings: safe existing settings import, OBS connection configuration, pairing-code entry, display of browser-source URL and explicit start; no automatic restart during a show. Continue using the standalone Runner service until replacement is validated.
 - Next: finer per-person Server Station action grants, a central audit trail and master-admin command priority across control sources; server-side command arbitration must enforce this, not just the UI.

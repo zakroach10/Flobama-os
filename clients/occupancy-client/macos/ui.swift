@@ -1,349 +1,350 @@
 import AppKit
 import WebKit
+import Security
 
-final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKUIDelegate {
+// Never persist access tokens or credentials in the HTML runtime or a
+// configuration file. Only the native window can use the Keychain session.
+private enum SessionKeychain {
+    static let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "com.flobama.os.native-session",
+        kSecAttrAccount as String: "refresh-token"
+    ]
+    static func load() -> String? {
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+    @discardableResult static func save(_ token: String) -> Bool {
+        let value = Data(token.utf8)
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: value] as CFDictionary)
+        if status == errSecSuccess { return true }
+        if status != errSecItemNotFound { return false }
+        var item = query
+        item[kSecValueData as String] = value
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+    @discardableResult static func clear() -> Bool {
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+}
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKUIDelegate {
     let address: URL
+    let cloudOrigin = URL(string: "https://flobama-os.vercel.app")!
+    let redirects = NoRedirects()
+    lazy var network: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 35
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config, delegate: redirects, delegateQueue: nil)
+    }()
     var window: NSWindow?
     var localWeb: WKWebView?
-    var cloudWeb: WKWebView?
-    var cloudContainer: NSView?
-    var backButton: NSButton?
-    var signOutButton: NSButton?
-    var accountLabel: NSTextField?
+    var loginView: NSView?
+    var loginEmail = NSTextField(string: "")
+    var loginPassword = NSSecureTextField(string: "")
+    var loginButton: NSButton?
+    var retryButton: NSButton?
+    var loginStatus = NSTextField(wrappingLabelWithString: "")
     var authTimer: Timer?
-    var authenticated = false
+    var accessToken: String?
+    var refreshToken: String?
+    var accessExpiresAt: TimeInterval = 0
     var allowedModules = Set<String>()
-    var refreshedAt = Date.distantPast
-    var refreshing = false
-    var signingOut = false
-    var signOutPending = false
-    var sessionGeneration = 0
+    var authBusy = false
+    var authenticated = false
+    var lastGrantAt = Date.distantPast
+    var generation = 0
     var localLoaded = false
-    var showingLocal = false
-    let cloudOrigin = URL(string: "https://flobama-os.vercel.app")!
-    let modules = ["wall": "/screens", "server": "/server", "stationWall": "/server/wall", "upload": "/server/upload",
-                   "cameras": "/cameras", "production": "/production", "events": "/server/events",
-                   "timer": "/server/timer", "message": "/server/message",
-                   "performances": "/server/performances", "specials": "/server/specials",
-                   "birthday": "/server/birthday", "food": "/server/food-challenge",
-                   "youtube": "/server/youtube", "active": "/server/active", "admin": "/settings"]
-    private func trustedCloud(_ url: URL) -> Bool {
-        url.scheme == "https" && url.host == cloudOrigin.host && (url.port == nil || url.port == 443)
-            && url.user == nil && url.password == nil
-    }
-    private func requestLocal(_ path: String, _ payload: [String: Any]? = nil, completion: @escaping ([String: Any]?) -> Void) {
-        guard let u = URL(string: path, relativeTo: address)?.absoluteURL else { completion(nil); return }
-        var request = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+
+    init(address: URL) { self.address = address }
+
+    private func request(_ url: URL, _ payload: [String: Any]? = nil, token: String? = nil, local: Bool = false,
+                         completion: @escaping (Int, [String: Any]?) -> Void) {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         if let payload = payload {
             request.httpMethod = "POST"
-            request.setValue("http://127.0.0.1:\(address.port!)", forHTTPHeaderField: "Origin")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+            if local { request.setValue("http://127.0.0.1:\(address.port!)", forHTTPHeaderField: "Origin") }
+            if let token = token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+            guard let data = try? JSONSerialization.data(withJSONObject: payload) else { completion(400,nil); return }
+            request.httpBody = data
         }
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            let result = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-            DispatchQueue.main.async { completion(result) }
+        network.dataTask(with: request) { data, response, _ in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let body = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            DispatchQueue.main.async { completion(status, body) }
         }.resume()
     }
-    private func switchToCloud() {
-        showingLocal = false
-        cloudContainer?.isHidden = false
-        localWeb?.isHidden = true
-        window?.title = authenticated ? "FloBama OS — Venue Controls" : "FloBama OS — Sign in"
-        backButton?.isHidden = !authenticated
-        signOutButton?.isHidden = !authenticated
+    private func local(_ path: String, _ payload: [String: Any]? = nil, completion: @escaping ([String: Any]?) -> Void) {
+        guard let url = URL(string:path,relativeTo:address)?.absoluteURL else { completion(nil); return }
+        request(url,payload,local:true) { _, result in completion(result) }
     }
-    private func showLogin() {
-        switchToCloud()
-        guard let web = cloudWeb else { return }
-        if web.url?.path != "/desktop" {
-            web.load(URLRequest(url: URL(string: "/desktop", relativeTo: cloudOrigin)!.absoluteURL))
-        }
+    private func cloud(_ path: String, _ payload: [String: Any], token: String? = nil, completion: @escaping (Int,[String:Any]?) -> Void) {
+        guard ["/api/desktop/native-auth","/api/desktop/session","/api/desktop/venue"].contains(path),
+              let url = URL(string:path,relativeTo:cloudOrigin)?.absoluteURL else { completion(400,nil); return }
+        request(url,payload,token:token,completion:completion)
     }
-    private func lockDesktop() {
-        sessionGeneration += 1
-        authenticated = false; allowedModules.removeAll(); refreshing = false
-        refreshedAt = .distantPast
-        accountLabel?.stringValue = "Sign in to FloBama OS"
-        requestLocal("control", ["action":"desktopLock"]) { _ in }
-        showLogin()
+    private func setBusy(_ busy: Bool) {
+        authBusy = busy
+        loginButton?.isEnabled = !busy
+        retryButton?.isEnabled = !busy && refreshToken != nil
+        loginEmail.isEnabled = !busy
+        loginPassword.isEnabled = !busy
     }
-    @objc func home() {
-        guard authenticated, Date().timeIntervalSince(refreshedAt) < 105, let localWeb = localWeb else {
-            lockDesktop(); refreshDesktopSession(); return
-        }
-        showingLocal = true
-        localWeb.isHidden = false; cloudContainer?.isHidden = true
+    private func showLogin(_ message: String) {
+        authenticated = false; allowedModules.removeAll()
+        localWeb?.isHidden = true; loginView?.isHidden = false
+        // Drop all prior account data from the renderer, including its history.
+        if localLoaded { localWeb?.stopLoading(); localWeb?.loadHTMLString("",baseURL:nil); localLoaded = false }
+        window?.title = "FloBama OS — Sign in"
+        loginStatus.stringValue = message
+        retryButton?.isHidden = refreshToken == nil
+        setBusy(false)
+    }
+    private func lock(_ message: String, forget: Bool = false) {
+        generation += 1
+        authenticated = false; accessToken = nil; accessExpiresAt = 0; lastGrantAt = .distantPast
+        if forget { refreshToken = nil; SessionKeychain.clear() }
+        local("control",["action":"desktopLock"]) { _ in }
+        showLogin(message)
+    }
+    private func showDashboard() {
+        guard let localWeb = localWeb else { return }
+        loginView?.isHidden = true; localWeb.isHidden = false
+        if !localLoaded { localLoaded = true; localWeb.load(URLRequest(url:address,cachePolicy:.reloadIgnoringLocalCacheData)) }
         window?.title = "FloBama OS"
-        if !localLoaded {
-            localLoaded = true
-            localWeb.load(URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData))
+    }
+    private func acceptGrant(_ grant: String, generation started: Int) {
+        local("control",["action":"desktopAuthorize","grant":grant]) { result in
+            guard self.generation == started else { return }
+            self.setBusy(false)
+            if result?["ok"] as? Bool == true, let actor = result?["actor"] as? [String: Any] {
+                self.allowedModules = Set(actor["modules"] as? [String] ?? [])
+                self.lastGrantAt = Date()
+                self.authenticated = true
+                self.showDashboard()
+            } else {
+                if !self.authenticated || Date().timeIntervalSince(self.lastGrantAt) > 100 {
+                    self.lock("Could not verify the local desktop service. Retry saved sign-in.")
+                }
+            }
         }
     }
-    private func showModule(_ key: String) {
-        guard authenticated, Date().timeIntervalSince(refreshedAt) < 105, allowedModules.contains(key),
-              let route = modules[key], let target = URL(string: route, relativeTo: cloudOrigin)?.absoluteURL,
-              let web = cloudWeb else { refreshDesktopSession(); return }
-        switchToCloud()
-        web.load(URLRequest(url: target))
+    private func authenticate(_ operation: String, fields: [String: Any]) {
+        guard !authBusy else { return }
+        setBusy(true)
+        if !authenticated { loginStatus.stringValue = "Connecting securely to FloBama OS…" }
+        let started = generation
+        local("desktop-challenge") { challenge in
+            guard self.generation == started else { return }
+            guard let proof = challenge?["challenge"] as? String else {
+                self.setBusy(false); self.loginStatus.stringValue = "Local service unavailable. Quit and reopen the app."; return
+            }
+            var body = fields; body["operation"] = operation; body["challenge"] = proof
+            self.cloud("/api/desktop/native-auth",body) { code,result in
+                guard self.generation == started else { return }
+                if code == 200, result?["ok"] as? Bool == true,
+                   let access = result?["accessToken"] as? String, let refresh = result?["refreshToken"] as? String,
+                   let grant = result?["grant"] as? String, let expires = result?["expiresAt"] as? Double {
+                    self.accessToken = access; self.refreshToken = refresh; self.accessExpiresAt = expires
+                    if !SessionKeychain.save(refresh) {
+                        let alert=NSAlert();alert.messageText="Session could not be saved in Keychain";alert.informativeText="FloBama OS can still run now, but you may need to sign in again next time. Check macOS Keychain access.";alert.runModal()
+                    }
+                    self.acceptGrant(grant,generation:started); return
+                }
+                self.setBusy(false)
+                if code == 503, let rotated = result?["refreshToken"] as? String {
+                    self.refreshToken=rotated;SessionKeychain.save(rotated)
+                }
+                let message = result?["message"] as? String ?? "Could not connect. Check your internet connection and retry."
+                if code == 401 || code == 403 {
+                    self.lock(message,forget:operation == "refresh"); return
+                }
+                if !self.authenticated || Date().timeIntervalSince(self.lastGrantAt) >= 100 {
+                    self.lock(message)
+                }
+            }
+        }
+    }
+    @objc func submitLogin() {
+        let email = loginEmail.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+        let password = loginPassword.stringValue
+        loginPassword.stringValue = ""
+        guard !email.isEmpty, !password.isEmpty else { loginStatus.stringValue = "Enter your email and password."; return }
+        // Switching accounts invalidates the previous local session.
+        generation += 1; accessToken = nil; refreshToken = nil; SessionKeychain.clear()
+        authenticate("login",fields:["email":email,"password":password])
+    }
+    @objc func retrySaved() {
+        guard let token = refreshToken else { return }
+        authenticate("refresh",fields:["refreshToken":token])
     }
     @objc func refreshDesktopSession() {
-        guard !refreshing, !signingOut, !signOutPending, let web = cloudWeb, let origin = web.url, trustedCloud(origin) else { return }
-        refreshing = true
-        let generation = sessionGeneration
-        let begin: (String) -> Void = { [weak self] challenge in
-            guard let self = self, self.sessionGeneration == generation else { return }
-            web.callAsyncJavaScript("""
-                const response = await fetch('/api/desktop/session', {method:'POST', credentials:'same-origin',
-                    headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({challenge})});
-                const body = await response.json();
-                return {status:response.status,grant:body.grant || null};
-                """, arguments:["challenge": challenge], in:nil, in:.defaultClient) { result in
-                guard self.sessionGeneration == generation, !self.signingOut else { return }
-                if case .success(let value) = result, let body = value as? [String: Any] {
-                    let status = body["status"] as? Int ?? 500
-                    if status == 401 || status == 403 { self.lockDesktop(); return }
-                    if status == 200, let grant = body["grant"] as? String {
-                        self.requestLocal("control", ["action":"desktopAuthorize","grant":grant]) { accepted in
-                            guard self.sessionGeneration == generation, !self.signingOut else { return }
-                            self.refreshing = false
-                            if accepted?["ok"] as? Bool == true, let actor = accepted?["actor"] as? [String: Any] {
-                                let first = !self.authenticated
-                                self.authenticated = true
-                                self.allowedModules = Set(actor["modules"] as? [String] ?? [])
-                                self.refreshedAt = Date()
-                                self.accountLabel?.stringValue = (actor["name"] as? String ?? "Staff") + " · " + (actor["role"] as? String ?? "")
-                                self.backButton?.isHidden = false
-                                self.signOutButton?.isHidden = false
-                                if first { self.home() }
-                            } else if Date().timeIntervalSince(self.refreshedAt) >= 105 { self.lockDesktop() }
-                        }
-                        return
-                    }
-                }
-                self.refreshing = false
-                if Date().timeIntervalSince(self.refreshedAt) >= 105 && self.authenticated { self.lockDesktop() }
+        guard !authBusy, authenticated else { return }
+        guard let access = accessToken, Date().timeIntervalSince1970 + 90 < accessExpiresAt else { retrySaved(); return }
+        setBusy(true)
+        let started = generation
+        local("desktop-challenge") { challenge in
+            guard self.generation == started else { return }
+            guard let proof = challenge?["challenge"] as? String else {
+                self.setBusy(false)
+                if Date().timeIntervalSince(self.lastGrantAt) >= 100 { self.lock("Local service disconnected. Retry saved sign-in.") }
+                return
+            }
+            self.cloud("/api/desktop/session",["challenge":proof],token:access) { code,result in
+                guard self.generation == started else { return }
+                if code == 200, let grant = result?["grant"] as? String { self.acceptGrant(grant,generation:started); return }
+                self.setBusy(false)
+                if code == 401 { self.retrySaved(); return }
+                if code == 403 { self.lock("Staff access was revoked.",forget:true); return }
+                if Date().timeIntervalSince(self.lastGrantAt) >= 100 { self.lock("Server permissions could not be refreshed. Retry saved sign-in.") }
             }
         }
-        requestLocal("desktop-challenge") { result in
-                guard self.sessionGeneration == generation else { return }
-                if let value = result?["challenge"] as? String {
-                    begin(value)
-                } else { self.refreshing = false }
-            }
     }
     @objc func signOut() {
-        guard !signingOut else { return }
-        signingOut = true; signOutPending = true
-        // Stop local camera work immediately. The cloud sign-out uses the same persistent staff session.
-        sessionGeneration += 1; refreshing = false
-        authenticated = false; allowedModules.removeAll(); refreshedAt = .distantPast
-        requestLocal("control", ["action":"desktopLock"]) { _ in }
-        switchToCloud()
-        guard let web = cloudWeb, let url = web.url, trustedCloud(url) else { signingOut = false; signOutPending = false; showLogin(); return }
-        web.callAsyncJavaScript("""
-            const response=await fetch('/api/desktop/sign-out',{method:'POST',credentials:'same-origin',cache:'no-store'});
-            return response.ok;
-            """, arguments:[:], in:nil, in:.defaultClient) { result in
-            self.signingOut = false
-            if case .success(let value) = result, value as? Bool == true {
-                self.signOutPending = false
-                self.accountLabel?.stringValue = "Sign in to FloBama OS"
-                web.load(URLRequest(url: URL(string:"/desktop",relativeTo:self.cloudOrigin)!.absoluteURL))
-            } else {
-                // Keep the local controls locked even if the network prevented account sign-out.
-                self.accountLabel?.stringValue = "Sign-out incomplete — retry"
-                self.signOutButton?.isHidden = false
-                let alert = NSAlert()
-                alert.messageText = "Could not sign out of FloBama OS"
-                alert.informativeText = "The desktop is locked. Reconnect to the internet and click Sign out again so the saved session is revoked."
-                alert.runModal()
+        let token = refreshToken
+        lock("Signed out. Sign in to FloBama OS.",forget:true)
+        if let token = token {
+            // Best effort online revocation. Keychain deletion and local lock
+            // happen immediately even when the network is unavailable.
+            cloud("/api/desktop/native-auth",["operation":"logout","refreshToken":token]) { _,_ in }
+        }
+    }
+    private func validLocal(_ message: WKScriptMessage) -> Bool {
+        guard message.webView === localWeb, message.frameInfo.isMainFrame,
+              let url=message.frameInfo.request.url, url.scheme==address.scheme,
+              url.host==address.host, url.port==address.port else { return false }
+        return url.path == address.path
+    }
+    // Reply-style bridge: only structured data and a fixed application API,
+    // no remote webview, arbitrary URLs, cookies, or exposed access tokens.
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.name == "venueApi", validLocal(message), authenticated,
+              Date().timeIntervalSince(lastGrantAt) < 110, let token=accessToken,
+              let body=message.body as? [String:Any], let module=body["module"] as? String,
+              allowedModules.contains(module), let op=body["operation"] as? String, op.count<=40,
+              let serialized=try? JSONSerialization.data(withJSONObject:body), serialized.count<=16000 else {
+            replyHandler(["ok":false,"message":"Sign in or check your tool permissions."],nil);return
+        }
+        let started=generation
+        cloud("/api/desktop/venue",body,token:token) { code,result in
+            guard self.generation == started, self.authenticated, self.allowedModules.contains(module) else {
+                replyHandler(["ok":false,"message":"Account changed. Refresh venue state."],nil);return
             }
-        }
-    }
-    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
-        guard webView === cloudWeb, let url = frame.request.url, trustedCloud(url) else {
-            completionHandler(nil); return
-        }
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        if let w = window {
-            panel.beginSheetModal(for: w) { result in completionHandler(result == .OK ? panel.urls : nil) }
-        } else { completionHandler(nil) }
-    }
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if webView === cloudWeb, let target = navigationAction.request.url {
-            if trustedCloud(target) { webView.load(navigationAction.request) }
-            else if target.scheme == "https", navigationAction.navigationType == .linkActivated { NSWorkspace.shared.open(target) }
-        }
-        return nil
-    }
-    init(address: URL) { self.address = address }
-    @objc func openLogs() {
-        let folder = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/FloBamaOccupancy/logs", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            guard NSWorkspace.shared.open(folder) else { throw NSError(domain: "FloBamaOccupancy", code: 1) }
-        } catch {
-            let alert = NSAlert()
-            alert.messageText = "Could not open the diagnostics folder"
-            alert.informativeText = folder.path
-            alert.runModal()
+            // Never retry a mutation automatically: it may already have committed.
+            if code == 401 { self.refreshDesktopSession() }
+            replyHandler(result ?? ["ok":false,"message":"Could not confirm the operation. Refresh state before retrying."],nil)
         }
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        if message.webView === cloudWeb, message.name == "desktopReady", message.frameInfo.isMainFrame,
-           let url = message.frameInfo.request.url, trustedCloud(url), url.path == "/desktop" {
-            refreshDesktopSession(); return
-        }
-        guard message.webView === localWeb, message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == address.host,
-              message.frameInfo.request.url?.port == address.port else { return }
-        if message.name == "openLogs" { openLogs() }
-        if message.name == "signOut" { signOut() }
-        if message.name == "openRunner", authenticated, allowedModules.contains("wall") {
-            requestLocal("control", ["action":"runnerOpen"]) { result in
-            guard result?["ok"] as? Bool == true else { return }
-            let candidates = [URL(fileURLWithPath:"/Applications/FloBama Local Runner.app"),
-                FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/FloBama Local Runner.app")]
-            if let installed = candidates.first(where: { FileManager.default.fileExists(atPath:$0.path) }) {
-                NSWorkspace.shared.open(installed)
-            } else {
-                let alert = NSAlert(); alert.messageText = "Local Runner is not installed"
-                alert.informativeText = "Download and install FloBama Local Runner from Screens → Display devices, then return here."
-                alert.runModal()
+        guard validLocal(message) else { return }
+        switch message.name {
+        case "openLogs": openLogs()
+        case "signOut": signOut()
+        case "openRunner":
+            guard authenticated, allowedModules.contains("wall") else { return }
+            local("control",["action":"runnerOpen"]) { result in
+                guard result?["ok"] as? Bool == true else { return }
+                let candidates=[URL(fileURLWithPath:"/Applications/FloBama Local Runner.app"),FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/FloBama Local Runner.app")]
+                if let installed=candidates.first(where:{ FileManager.default.fileExists(atPath:$0.path) }) {
+                    NSWorkspace.shared.open(installed)
+                } else {
+                    let alert=NSAlert();alert.messageText="Local Runner is not installed";alert.informativeText="Install the existing FloBama Local Runner on the booth Mac before pairing this device.";alert.runModal()
+                }
             }
-            }
-        }
-        if message.name == "openModule", let key = message.body as? String { showModule(key) }
-        if message.name == "restartForUpdate" { NSApplication.shared.terminate(nil) }
-        if message.name == "copyDiagnostics", let value = message.body as? String, value.count <= 2000 {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(value, forType: .string)
+        case "restartForUpdate": NSApplication.shared.terminate(nil)
+        case "copyDiagnostics":
+            if let value=message.body as? String,value.count<=2000 { NSPasteboard.general.clearContents();NSPasteboard.general.setString(value,forType:.string) }
+        default: break
         }
     }
-    private func showLoadError(_ webView: WKWebView) {
-        if webView === cloudWeb {
-            let alert = NSAlert(); alert.messageText = "Venue controls could not load"; alert.informativeText = "Check internet access and your FloBama OS login, then return to Desktop and try again."; alert.runModal(); return
+    @objc func openLogs() {
+        let folder=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/FloBamaOccupancy/logs",isDirectory:true)
+        try? FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        if !NSWorkspace.shared.open(folder) {
+            let alert=NSAlert();alert.messageText="Unable to open logs";alert.informativeText=folder.path;alert.runModal()
         }
-        let alert = NSAlert()
-        alert.messageText = "The local FloBama OS dashboard could not connect"
-        alert.informativeText = "Quit and reopen the app to restart the local service. You can open the actual log folder here."
-        alert.addButton(withTitle: "Open Logs")
-        alert.addButton(withTitle: "OK")
-        if alert.runModal() == .alertFirstButtonReturn { openLogs() }
     }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { if (error as NSError).code != NSURLErrorCancelled { showLoadError(webView) } }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { if (error as NSError).code != NSURLErrorCancelled { showLoadError(webView) } }
+    func webView(_ webView: WKWebView,runOpenPanelWith parameters: WKOpenPanelParameters,initiatedByFrame frame: WKFrameInfo,completionHandler: @escaping ([URL]?) -> Void) {
+        guard webView === localWeb,authenticated,frame.isMainFrame,frame.request.url?.path==address.path,
+              frame.request.url?.host==address.host,frame.request.url?.port==address.port else {completionHandler(nil);return}
+        let panel=NSOpenPanel();panel.canChooseFiles=true;panel.canChooseDirectories=false;panel.allowsMultipleSelection=false
+        if let w=window {panel.beginSheetModal(for:w){result in completionHandler(result == .OK ? panel.urls:nil)}} else {completionHandler(nil)}
+    }
+    func webView(_ webView: WKWebView,decidePolicyFor action: WKNavigationAction,decisionHandler: @escaping (WKNavigationActionPolicy)->Void) {
+        guard let target=action.request.url else {decisionHandler(.cancel);return}
+        // No navigation to a cloud page, even from a malicious media link.
+        let localTarget=target.scheme==address.scheme && target.host==address.host && target.port==address.port && target.path==address.path
+        decisionHandler(localTarget || target.absoluteString=="about:blank" ? .allow:.cancel)
+    }
+    func webView(_ webView: WKWebView,didFailProvisionalNavigation navigation: WKNavigation!,withError error:Error) {
+        if (error as NSError).code != NSURLErrorCancelled { lock("Local dashboard could not connect. Reopen FloBama OS or check logs.") }
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
+
+    private func makeLogin() -> NSView {
+        let root=NSView();root.wantsLayer=true;root.layer?.backgroundColor=NSColor(calibratedRed:0.07,green:0.09,blue:0.10,alpha:1).cgColor
+        let title=NSTextField(labelWithString:"FloBama OS");title.font=NSFont.boldSystemFont(ofSize:38);title.textColor = .white
+        let subtitle=NSTextField(labelWithString:"Venue control station");subtitle.textColor=NSColor.lightGray;subtitle.font=NSFont.systemFont(ofSize:15)
+        let emailLabel=NSTextField(labelWithString:"Email address");emailLabel.textColor = .white
+        let passLabel=NSTextField(labelWithString:"Password");passLabel.textColor = .white
+        loginEmail.placeholderString="you@example.com";loginEmail.font=NSFont.systemFont(ofSize:16);loginEmail.controlSize = .large
+        loginPassword.placeholderString="Your FloBama OS password";loginPassword.font=NSFont.systemFont(ofSize:16);loginPassword.controlSize = .large
+        loginEmail.isEditable=true;loginPassword.isEditable=true
+        let button=NSButton(title:"Sign in",target:self,action:#selector(submitLogin));button.bezelStyle = .rounded;button.controlSize = .large;button.keyEquivalent="\r";loginButton=button
+        let retry=NSButton(title:"Retry saved sign-in",target:self,action:#selector(retrySaved));retry.bezelStyle = .rounded;retryButton=retry
+        loginStatus.textColor=NSColor.lightGray;loginStatus.maximumNumberOfLines=4
+        let icon = NSImageView(image:NSApplication.shared.applicationIconImage);icon.imageScaling = .scaleProportionallyUpOrDown
+        let stack=NSStackView(views:[icon,title,subtitle,emailLabel,loginEmail,passLabel,loginPassword,button,retry,loginStatus]);stack.orientation = .vertical;stack.alignment = .leading;stack.spacing=13
+        stack.translatesAutoresizingMaskIntoConstraints=false;root.addSubview(stack)
+        NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo:root.centerXAnchor),stack.centerYAnchor.constraint(equalTo:root.centerYAnchor),stack.widthAnchor.constraint(equalToConstant:350),icon.widthAnchor.constraint(equalToConstant:74),icon.heightAnchor.constraint(equalToConstant:74),loginEmail.widthAnchor.constraint(equalTo:stack.widthAnchor),loginPassword.widthAnchor.constraint(equalTo:stack.widthAnchor),button.widthAnchor.constraint(equalTo:stack.widthAnchor),retry.widthAnchor.constraint(equalTo:stack.widthAnchor),loginStatus.widthAnchor.constraint(equalTo:stack.widthAnchor)])
+        return root
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.regular)
-        let menu = NSMenu()
-        let appItem = NSMenuItem()
-        menu.addItem(appItem)
-        let appMenu = NSMenu()
-        let logsItem = NSMenuItem(title: "Open Logs", action: #selector(openLogs), keyEquivalent: "l")
-        logsItem.target = self
-        appMenu.addItem(logsItem)
-        appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(NSMenuItem(title: "Quit FloBama OS", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        appItem.submenu = appMenu
-        NSApplication.shared.mainMenu = menu
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        config.userContentController.add(self, name: "openLogs")
-        config.userContentController.add(self, name: "openModule")
-        config.userContentController.add(self, name: "signOut")
-        config.userContentController.add(self, name:"openRunner")
-        config.userContentController.add(self, name: "copyDiagnostics")
-        config.userContentController.add(self, name: "restartForUpdate")
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.navigationDelegate = self
-        localWeb = web
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 790),
-                         styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        w.title = "FloBama OS"
-        w.minSize = NSSize(width: 690, height: 560)
-        // The cloud view is shared by login and all modules. WebKit keeps its persistent
-        // cookie store across app restarts; the private loopback view never gets those cookies.
-        let cloudConfig = WKWebViewConfiguration()
-        cloudConfig.websiteDataStore = .default()
-        cloudConfig.userContentController.add(self,name:"desktopReady")
-        let remote = WKWebView(frame:.zero,configuration:cloudConfig)
-        remote.navigationDelegate = self; remote.uiDelegate = self; cloudWeb = remote
-        let cloudRoot = NSView(), root = NSView()
-        cloudContainer = cloudRoot
-        let back = NSButton(title:"‹ Desktop",target:self,action:#selector(home))
-        backButton = back; back.isHidden = true
-        let sign = NSButton(title:"Sign out",target:self,action:#selector(signOut))
-        signOutButton = sign; sign.isHidden = true
-        let account = NSTextField(labelWithString:"Sign in to FloBama OS"); accountLabel = account
-        ([back,sign,account,remote] as [NSView]).forEach { $0.translatesAutoresizingMaskIntoConstraints = false; cloudRoot.addSubview($0) }
-        NSLayoutConstraint.activate([
-            back.leadingAnchor.constraint(equalTo:cloudRoot.leadingAnchor,constant:12),
-            back.topAnchor.constraint(equalTo:cloudRoot.topAnchor,constant:7),
-            sign.trailingAnchor.constraint(equalTo:cloudRoot.trailingAnchor,constant:-12),
-            sign.centerYAnchor.constraint(equalTo:back.centerYAnchor),
-            account.leadingAnchor.constraint(equalTo:back.trailingAnchor,constant:14),
-            account.trailingAnchor.constraint(lessThanOrEqualTo:sign.leadingAnchor,constant:-10),
-            account.centerYAnchor.constraint(equalTo:back.centerYAnchor),
-            remote.topAnchor.constraint(equalTo:back.bottomAnchor,constant:7),
-            remote.leadingAnchor.constraint(equalTo:cloudRoot.leadingAnchor),
-            remote.trailingAnchor.constraint(equalTo:cloudRoot.trailingAnchor),
-            remote.bottomAnchor.constraint(equalTo:cloudRoot.bottomAnchor)
-        ])
-        ([web,cloudRoot] as [NSView]).forEach { view in
-            view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view)
-            NSLayoutConstraint.activate([view.topAnchor.constraint(equalTo:root.topAnchor),view.bottomAnchor.constraint(equalTo:root.bottomAnchor),
-              view.leadingAnchor.constraint(equalTo:root.leadingAnchor),view.trailingAnchor.constraint(equalTo:root.trailingAnchor)])
+        let menu=NSMenu(),appItem=NSMenuItem(),appMenu=NSMenu();menu.addItem(appItem)
+        let logs=NSMenuItem(title:"Open Logs",action:#selector(openLogs),keyEquivalent:"l");logs.target=self;appMenu.addItem(logs)
+        let sign=NSMenuItem(title:"Sign out",action:#selector(signOut),keyEquivalent:"");sign.target=self;appMenu.addItem(sign)
+        appMenu.addItem(NSMenuItem.separator());appMenu.addItem(NSMenuItem(title:"Quit FloBama OS",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q"));appItem.submenu=appMenu;NSApplication.shared.mainMenu=menu
+        let config=WKWebViewConfiguration();config.websiteDataStore = .nonPersistent()
+        for name in ["openLogs","signOut","openRunner","copyDiagnostics","restartForUpdate"] { config.userContentController.add(self,name:name) }
+        config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"venueApi")
+        let web=WKWebView(frame:.zero,configuration:config);web.navigationDelegate=self;web.uiDelegate=self;localWeb=web
+        let w=NSWindow(contentRect:NSRect(x:0,y:0,width:1180,height:790),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
+        w.minSize=NSSize(width:690,height:600)
+        let root=NSView(),login=makeLogin();loginView=login
+        ([web,login] as [NSView]).forEach { view in
+            view.translatesAutoresizingMaskIntoConstraints=false;root.addSubview(view)
+            NSLayoutConstraint.activate([view.topAnchor.constraint(equalTo:root.topAnchor),view.bottomAnchor.constraint(equalTo:root.bottomAnchor),view.leadingAnchor.constraint(equalTo:root.leadingAnchor),view.trailingAnchor.constraint(equalTo:root.trailingAnchor)])
         }
-        web.isHidden = true
-        w.contentView = root
-        w.center()
-        w.makeKeyAndOrderFront(nil)
-        window = w
-        showLogin()
-        authTimer = Timer.scheduledTimer(timeInterval: 25, target:self, selector:#selector(refreshDesktopSession), userInfo:nil, repeats:true)
-        NSApplication.shared.activate(ignoringOtherApps: true)
-    }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if webView === cloudWeb { refreshDesktopSession() }
-    }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if webView === cloudWeb {
-            guard let target = navigationAction.request.url else { decisionHandler(.cancel); return }
-            if trustedCloud(target) {
-                let loginPath = target.path == "/" || target.path == "/login" || target.path == "/server/login" ||
-                    (target.path == "/wall" && target.query?.contains("reason=expired") == true)
-                if loginPath && navigationAction.targetFrame?.isMainFrame == true {
-                    decisionHandler(.cancel)
-                    lockDesktop()
-                    return
-                }
-                decisionHandler(.allow); return
-            }
-            if target.scheme == "https", navigationAction.navigationType == .linkActivated,
-               navigationAction.sourceFrame.isMainFrame { NSWorkspace.shared.open(target) }
-            decisionHandler(.cancel); return
-        }
-        guard let target = navigationAction.request.url,
-              target.scheme == address.scheme, target.host == address.host, target.port == address.port else {
-            decisionHandler(.cancel); return
-        }
-        decisionHandler(.allow)
+        w.contentView=root;w.center();w.makeKeyAndOrderFront(nil);window=w
+        refreshToken=SessionKeychain.load()
+        showLogin(refreshToken==nil ? "Sign in using your FloBama OS staff account." : "Restoring your saved session…")
+        if refreshToken != nil { retrySaved() }
+        authTimer=Timer.scheduledTimer(timeInterval:25,target:self,selector:#selector(refreshDesktopSession),userInfo:nil,repeats:true)
+        NSApplication.shared.activate(ignoringOtherApps:true)
     }
 }
-guard CommandLine.arguments.count == 2,
-      let address = URL(string: CommandLine.arguments[1]),
-      address.scheme == "http", address.host == "127.0.0.1", address.port != nil else {
-    fputs("Local dashboard URL missing.\n", stderr); exit(1)
+
+guard CommandLine.arguments.count==2,let address=URL(string:CommandLine.arguments[1]),address.scheme=="http",address.host=="127.0.0.1",address.port != nil else {
+    fputs("Local dashboard URL missing.\n",stderr);exit(1)
 }
-let app = NSApplication.shared
-let desktop = Desktop(address: address)
-app.delegate = desktop
+let app=NSApplication.shared
+let desktop=Desktop(address:address)
+app.delegate=desktop
 app.run()
