@@ -43,7 +43,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKUIDelegate {
     let address: URL
     let cloudOrigin = URL(string: "https://flobama-os.vercel.app")!
-    let redirects = NoRedirects()
+    private let redirects = NoRedirects()
     lazy var network: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
