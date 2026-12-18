@@ -163,6 +163,7 @@ body.wall-dashboard{overflow:hidden}
 @media(max-height:620px){.wall-dashboard .studio-stage{min-height:78px}.wall-dashboard .studio-inline-picker{min-height:87px}.wall-dashboard .studio-right .studio-artists{max-height:27vh}}
 @media(max-width:700px){.wall-dashboard .shell{display:flex;flex-direction:column}.wall-dashboard .sidebar{flex:none;padding:4px 8px;height:auto}.wall-dashboard .sidebar .brand{display:none}.wall-dashboard main{flex:1;height:auto;padding:6px 8px}}
 .wall-dashboard .studio-inline-picker:has(.has-cue-preview){min-height:148px}
+#liveImage{position:relative;width:100%} #zoneDraw{position:absolute;inset:0;pointer-events:none} #zoneDraw[data-mode]{pointer-events:auto;cursor:crosshair;touch-action:none} #zonePaint{position:absolute;inset:0;pointer-events:none} .zone-edit-mark{position:absolute;pointer-events:none;border:2px solid #78b6ff;background:#5095f73a} .zone-edit-mark.count-box{border-color:#ffa45a;background:none;box-shadow:0 0 0 150vmax #0005;clip-path:inset(-400% -1000%)} #zonePaint{overflow:hidden} #sweepPlanList{padding-left:22px} #sweepPlanList li{margin-bottom:9px} #sweepPlanList .actions{margin-top:4px}
 #setupMessage{color:#ffcf9d;font-size:12px}
 #cameraLayout.teaching-open{grid-template-columns:minmax(0,1fr) minmax(280px,360px);align-items:start}
 @media(max-width:930px){#cameraLayout.teaching-open{grid-template-columns:1fr}}
@@ -183,7 +184,7 @@ body.wall-dashboard{overflow:hidden}
 <p class="nav-label">Production</p>
 <button class="nav" data-module="production">Production</button><button class="nav" data-module="cameras">Cameras</button><button class="nav" data-page="occupancy">Occupancy</button>
 <p class="nav-label">System</p><button class="nav" data-page="settings">Settings</button><button class="nav" data-module="admin">Venue Administration</button>
-</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.6.2</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
+</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.6.3</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
 <div id="globalMessage" role="status"></div>
 <section class="armform" id="updateform"><h2>App updates</h2><p id="updateStatus">Check the production release for a newer version.</p><div class="actions"><button class="button primary" id="checkUpdate">Check for Updates</button><button class="button primary" id="installUpdate" hidden>Install &amp; Restart</button><button class="button" id="closeUpdate">Close</button></div><p class="hint">Updates are downloaded from FloBama OS, verified, and installed only after your approval. Scans remain disabled after restarting.</p></section>
 <section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p><label>Ecamm Local Runner port <input id="runnerPort" type="number" min="1" max="65535" value="4173"></label><button class="button" id="saveRunner">Save Runner Port</button></section>
@@ -287,15 +288,16 @@ body.wall-dashboard{overflow:hidden}
 <div class="view-tabs"><button class="active" id="liveTab">Live camera</button><button id="zonesTab">Zone snapshots</button></div>
 <div class="layout" id="cameraLayout"><section class="panel">
 <div id="liveView"><div class="view-title"><h2>Live AI monitor</h2><span id="liveBadge" class="live-badge">STOPPED</span></div>
-<div class="live-stage"><p id="livePlaceholder" class="live-placeholder">Select a registered NDI camera and click Start Live AI. Person detections and their current camera count will appear on the live image.</p><canvas id="liveCanvas" hidden></canvas><div class="live-label" id="liveLabel" hidden>● LIVE</div></div>
+<div class="live-stage"><p id="livePlaceholder" class="live-placeholder">Select a registered NDI camera and click Start Live AI. Person detections and their current camera count will appear on the live image.</p><div id="liveImage"><canvas id="liveCanvas" hidden></canvas><div id="zoneDraw" hidden aria-label="Draw on the camera preview"><div id="zonePaint"></div></div></div><div class="live-label" id="liveLabel" hidden>● LIVE</div></div>
 <div class="caption"><span id="liveFrameTime">No live frame</span><span><i class="key"></i>Visible person detection</span></div>
 <p class="hint">Dots update with the genuine NDI image. The live count is not added frame-by-frame to the room subtotal.</p></div>
 <div id="snapshotView" hidden><h2 id="frameTitle">Camera analysis</h2><div id="viewer" class="viewer"><div class="placeholder" id="empty">The actual NDI image and AI detections appear here when a room scan runs.</div><div id="imagewrap" class="imagewrap" hidden><img id="frame" alt="Locally analyzed room-zone camera frame"><div class="analysis-layer" id="layer"></div></div></div>
 <div class="caption"><span id="frameTime">No image captured</span><div class="legend"><span><i class="key"></i>Counted</span><span><i class="key gray"></i>Outside zone</span></div></div></div></section>
 <aside class="panel" id="calibrationPanel" hidden>
   <h2>Set up scan zones</h2><div id="setupMessage" role="status"></div>
-  <p class="hint">Off-show only. Open the zone editor, click Disable all scans, then start Camera Setup here. Keep other PTZ controllers idle. Use short moves while watching Live Camera.</p>
-  <div class="actions" style="margin-top:10px"><button class="button" id="zoneEditor">Open zone editor</button><button class="button primary" id="calibrationStart">Start Camera Setup</button><button class="button" id="calibrationEnd">End setup</button><button class="button" id="reviewTeach" hidden>Review captured zones</button></div>
+  <p class="hint">Off-show only. Pause scans, then aim the camera and save each view. Keep other camera controllers idle.</p>
+  <div class="actions" style="margin-top:10px"><button class="button" id="zoneEditor">Reload saved sweep</button><button class="button danger" id="pauseSweep">Pause venue scans</button><button class="button primary" id="calibrationStart">Start Camera Setup</button><button class="button" id="calibrationEnd">End setup</button><button class="button" id="reviewTeach" hidden>Review captured zones</button></div>
+  <label class="venue-field" style="margin-top:8px"><span>Camera for this sweep</span><select class="venue-input" id="setupCamera"><option value="">Choose a camera</option></select></label>
   <div id="calibrationControls" hidden>
     <div class="actions" style="margin-top:12px;align-items:center">
       <div id="cameraStick" tabindex="0" role="group" aria-label="Camera joystick. Drag or hold the arrow keys to aim. Release to stop requesting moves." aria-disabled="true">
@@ -306,22 +308,41 @@ body.wall-dashboard{overflow:hidden}
       <div class="actions" style="margin-top:6px"><button class="button" data-adjust="zoomout">Zoom out</button><button class="button" data-adjust="zoomin">Zoom in</button></div></div>
     </div>
     <div id="teaching" style="margin-top:12px">
-      <h3>Teach the sweep</h3>
-      <p class="hint">Reserve known-empty camera slots once, then aim and save each zone. The camera cannot tell FloBama OS what is already in a slot.</p>
+      <h3>Save a view</h3>
+      <details id="presetBank"><summary>One-time camera storage setup</summary>
+      <p class="hint">Set a block of preset slots you know are unused. The camera doesn’t show the app which slots are occupied. After this, the app picks the next slot each time you save a view.</p>
       <div class="actions" style="margin-top:8px">
         <label class="venue-field"><span>First unused slot (0–99)</span><input class="venue-input" type="number" min="0" max="99" id="teachFirst"></label>
-        <label class="venue-field"><span>Number of slots (1–6)</span><input class="venue-input" type="number" min="1" max="6" value="6" id="teachCount"></label>
-        <button class="button" id="reserveTeach">Reserve slots</button>
-      </div>
+        <label class="venue-field"><span>Number of slots (1–24)</span><input class="venue-input" type="number" min="1" max="24" value="6" id="teachCount"></label>
+        <button class="button" id="reserveTeach">Save free slots</button>
+      </div></details>
       <div class="actions" style="margin-top:8px"><label class="venue-field"><span>Zone name (optional)</span><input class="venue-input" type="text" maxlength="40" id="teachName" placeholder="e.g. Back tables"></label>
       <button class="button primary" id="teachSave">Save current view as zone</button></div>
       <p class="hint" id="teachStatus" aria-live="polite"></p>
-      <ol id="teachList"></ol>
+
     </div>
     <details style="margin-top:12px"><summary>Manual camera presets</summary>
-    <div class="actions" style="margin-top:8px"><label class="venue-field"><span>Preset slot (0–99)</span><input class="venue-input" id="calibrationSlot" type="number" min="0" max="99" placeholder="Slot"></label><button class="button" id="recallSlot">Recall preset</button><button class="button" id="saveSlot">Save current framing</button><button class="button" id="draftZone">Use slot in zone editor</button></div></details>
+    <div class="actions" style="margin-top:8px"><label class="venue-field"><span>Preset slot (0–99)</span><input class="venue-input" id="calibrationSlot" type="number" min="0" max="99" placeholder="Slot"></label><button class="button" id="recallSlot">Recall preset</button><button class="button" id="saveSlot">Save current framing</button></div></details>
 
   </div>
+  <section id="nativeSweep" hidden style="margin-top:15px">
+    <h3>Scan order</h3>
+    <p class="hint">New views count the whole picture. If two views overlap, choose <strong>Preview and verify</strong> and mark which part counts. Use <strong>Ignore a screen</strong> to draw a box around a TV or projector.</p>
+    <ol id="sweepPlanList"></ol>
+    <section id="confirmView" hidden>
+      <h4 id="recallHeading">Check the recalled view</h4>
+      <img id="savedFraming" hidden alt="Framing when this zone was saved" style="width:100%;max-height:160px;object-fit:contain">
+      <p id="recallHint" class="hint"></p>
+      <div class="actions"><button class="button primary" id="acceptView">Yes, framing matches</button><button class="button" id="rejectView">Wrong view</button></div>
+    </section>
+    <div class="actions" id="shapeButtons" hidden><button class="button" id="drawCount">Mark count area</button><button class="button" id="wholePicture">Count whole picture</button><button class="button" id="drawMask">Ignore a screen</button><button class="button" id="undoMask">Undo last screen</button><button class="button" id="cancelDraw">Cancel drawing</button></div>
+    <label class="venue-field"><span>Where the camera returns after counting</span><select class="venue-input" id="planReturn"></select></label>
+    <label class="venue-field" style="margin-top:8px"><span>When to scan</span><select class="venue-input" id="planAutomatic"><option value="manual">Only when I click Scan Now</option><option value="auto">Repeat while this Mac is armed</option></select></label>
+    <label class="venue-field" id="planIntervalWrap" hidden><span>Minutes between scans</span><input class="venue-input" id="planInterval" value="5" min="1" max="60" type="number"></label>
+    <label class="hint" style="display:block;margin-bottom:8px"><input type="checkbox" id="planVerified"> I checked that the count areas don’t overlap and that the return view is right.</label>
+    <div class="actions"><button class="button primary" id="saveSweep">Save sweep</button><button class="button" id="enableSweep">Enable venue scans</button></div>
+    <p class="hint" id="scheduleSummary"></p>
+  </section>
 </aside>
 <aside class="panel" id="zoneSummary"><h2>Pan-and-zoom zones</h2><div id="zones"><p class="hint">Captured zones will appear during scans.</p></div><p id="partial" class="hint"></p><p class="hint">Zone counts stay in the sweep after people leave the shot. This estimates occupancy across the room, not entries or exits. Select a zone to inspect its median-count frame. Orange lines identify the counting area; blue boxes exclude projector and TV pictures.</p></aside></div>
 <footer>Images and detection positions stay on this Mac and are discarded on client restart. Only anonymous counts are sent to FloBama OS. Closing the app disables local scan authorization; estimates are not official occupancy or fire-code counts.</footer>
@@ -332,7 +353,7 @@ let activePage="dashboard",initialPageChosen=false;
 let current=null,selected=null,rendered=null,inFlight=false,liveId=0,liveGeneration=0,cameraSignature="",liveSelected=null,liveMode=true;
 function leaveOccupancy(next){
  if(activePage!=="occupancy"||next==="occupancy")return;
- endJoystick();
+ endJoystick();clearDrawing();
  void fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"leaveOccupancy"})}).catch(()=>text("globalMessage","Cannot reach Occupancy. Verify scans are disabled before moving cameras."));
 }
 function showPage(page){
@@ -546,7 +567,7 @@ function renderUpdate(u){
 }
 function diagnostics(){
  const c=current?.connection;
- return ["FloBama OS v"+(current?.update?.current||"0.6.2"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
+ return ["FloBama OS v"+(current?.update?.current||"0.6.3"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");
@@ -566,13 +587,16 @@ async function control(action,extra={}){
   if(inFlight)return;
   text("globalMessage","");text("message","");inFlight=true;refreshButtons();
   try{const res=await fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});const data=await res.json();text("message",data.message||data.error||"");if(activePage!=="occupancy"||action.startsWith("update")||action==="runnerPort")text("globalMessage",data.message||data.error||"");
-  if(data.ok&&action==="teachZone")$("teachName").value="";
+  if(data.ok&&data.setup)loadSweepPlan(data.setup);
+  if(data.ok&&action==="teachZone"){$("teachName").value="";}
+  if(!data.ok&&action==="readSweepPlan"&&!plan)text("scheduleSummary","Could not load Camera Setup.");
   if(data.ok&&data.runnerSetup)fillRunnerSetup(data.runnerSetup);
   if(action==="runnerOpen")text("runnerSetupStatus",data.message||data.error||"Could not start Local Runner.");
   if(data.ok&&data.restart){
     if(window.webkit?.messageHandlers?.restartForUpdate)window.webkit.messageHandlers.restartForUpdate.postMessage("restart");
     else text("globalMessage","Restart the Mac app to continue.");
-  }}
+  }
+  return data;}
   catch{text("message","Could not reach the local client.");text("globalMessage","Could not reach the local client.");}
   finally{inFlight=false;await poll()}
 }
@@ -607,7 +631,7 @@ async function driveJoystick(id){
 }
 function startJoystick(){
  if(joy||inFlight||!current?.calibration?.open||current.calibration.busy)return false;
- joy=crypto.randomUUID();void driveJoystick(joy);refreshButtons();return true;
+ clearDrawing();joy=crypto.randomUUID();void driveJoystick(joy);refreshButtons();return true;
 }
 function aimStick(x,y){
  const scale=Math.min(1,34/Math.max(1,Math.hypot(x,y)));x*=scale;y*=scale;
@@ -631,26 +655,222 @@ window.addEventListener("blur",()=>{endJoystick();refreshButtons();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden){endJoystick();refreshButtons();}});
 $("reserveTeach").onclick=()=>{
  const first=$("teachFirst").valueAsNumber,count=$("teachCount").valueAsNumber;
- if(!Number.isInteger(first)||first<0||!Number.isInteger(count)||count<1||count>6||first+count>100){text("message","Enter a valid first slot and range of 1–6.");return;}
+ if(!Number.isInteger(first)||first<0||!Number.isInteger(count)||count<1||count>24||first+count>100){text("message","Enter a valid first slot and range of 1–24.");return;}
  if(confirm("Confirm camera slots "+first+"–"+(first+count-1)+" are unused. Saving a view writes to the camera and can overwrite an existing preset if the slot is not empty."))
    void control("reserveTeachingSlots",{first,count,confirmation:"UNUSED_SLOTS"});
 };
-$("teachSave").onclick=()=>control("teachZone",{label:$("teachName").value});
-$("reviewTeach").onclick=()=>control("openZoneEditor",{taught:true});
-let teachListKey="";
+let plan=null, planZones=[], planDirty=false, selectedPlanCamera=null, trackingNewViews=false, capturedKnown=new Set();
+const verifiedViews=new Set(), savedFraming=new Map();
+let checkPreset=null;
+let zonePreview=null, previewAfter=0, lastLiveFrameAt=0, drawing=null, activeDraw=null;
+const overlay=$("zoneDraw");
+function clearDrawing(resetView=true){
+ drawing=null;activeDraw=null;delete overlay.dataset.mode;
+ if(resetView){zonePreview=null;previewAfter=0;checkPreset=null;}
+ paintZone();
+}
+function paintZone(){
+ const zone=planZones.find(z=>z.preset===zonePreview);
+ const visible=!!zone&&liveMode&&!$("liveCanvas").hidden&&lastLiveFrameAt>=previewAfter;
+ overlay.hidden=!visible;
+ const marks=[];
+ if(visible){
+   const area=document.createElement("div");
+   area.className="zone-edit-mark count-box";area.style.left=(100*zone.left)+"%";area.style.width=(100*(zone.right-zone.left))+"%";
+   area.style.top="0";area.style.height="100%";marks.push(area);
+   for(const m of [...(zone.screenMasks??[]),...(activeDraw?[activeDraw.box]:[])]){
+     const b=document.createElement("div");b.className="zone-edit-mark";
+     b.style.left=(100*m.left)+"%";b.style.top=(100*m.top)+"%";
+     b.style.width=(100*(m.right-m.left))+"%";b.style.height=(100*(m.bottom-m.top))+"%";marks.push(b);
+   }
+ }
+ $("zonePaint").replaceChildren(...marks);
+}
+function changedPlan(){
+ planDirty=true;$("planVerified").checked=false;paintZone();refreshButtons();
+}
+function loadSweepPlan(data){
+ if(!data?.revision||!Array.isArray(data.cameras)||!Array.isArray(data.zones))return;
+ verifiedViews.clear();savedFraming.clear();
+ plan=data;planDirty=false;trackingNewViews=false;capturedKnown=new Set();
+ selectedPlanCamera=data.sourceKey??(data.cameras.length===1?data.cameras[0].key:null);
+ planZones=data.zones.map(z=>({...z}));
+ const source=$("setupCamera");
+ source.replaceChildren(new Option("Choose a camera",""),...data.cameras.map(c=>new Option(c.title,c.key)));
+ source.value=selectedPlanCamera??"";
+ $("planAutomatic").value=data.automatic?"auto":"manual";
+ $("planInterval").value=String(data.interval);
+ $("planVerified").checked=false;
+ $("planReturn").value=data.returnPreset??"";
+ clearDrawing();
+ renderSweepList(data.returnPreset);
+ if(data.captured?.length)importCaptures(data.captured);
+}
+function importCaptures(captures){
+ for(const z of captures){
+   if(capturedKnown.has(z.preset))continue;
+   if(!planZones.some(x=>x.preset===z.preset)&&planZones.length>=6)continue;
+   capturedKnown.add(z.preset);
+   if(planZones.some(x=>x.preset===z.preset))continue;
+   const seed=z.label.trim()||"View";let label=seed;
+   for(let n=2;planZones.some(x=>x.label.toLowerCase()===label.toLowerCase());n++){const tail=" ("+n+")";label=seed.slice(0,40-tail.length)+tail;}
+   planZones.push({label,preset:z.preset,left:0,right:1});
+   planDirty=true;$("planVerified").checked=false;
+ }
+ renderSweepList();
+}
+function renderSweepList(returnValue=$("planReturn").value){
+ const lift=(id,delta)=>{
+   const i=planZones.findIndex(z=>z.preset===id),j=i+delta;
+   if(j<0||j>=planZones.length)return;
+   [planZones[i],planZones[j]]=[planZones[j],planZones[i]];changedPlan();renderSweepList();
+ };
+ const rows=planZones.map((z,i)=>{
+   const li=document.createElement("li"), name=document.createElement("input"), actions=document.createElement("div");
+   name.className="venue-input";name.value=z.label;name.maxLength=40;name.setAttribute("aria-label","View "+(i+1)+" name");
+   name.oninput=()=>{z.label=name.value;changedPlan();const option=Array.from($("planReturn").options).find(o=>o.value===String(z.preset));if(option)option.textContent=name.value||"Unnamed view";};
+   actions.className="actions";
+   function add(label,handler,disabled=false){
+     const b=document.createElement("button");b.className="button";b.type="button";b.textContent=label;
+     b.dataset.planAction=label;b.dataset.blocked=String(disabled);b.onclick=handler;actions.append(b);
+   }
+   add(verifiedViews.has(z.preset)?"Preview verified view":"Preview and verify",async()=>{
+     clearDrawing();showLive(true);verifiedViews.delete(z.preset);
+     const res=await control("recallCalibration",{preset:z.preset});
+     if(res?.ok){zonePreview=checkPreset=z.preset;previewAfter=Date.now()+3000;paintZone();refreshButtons();text("message","Wait for the camera to settle. Check the live view before confirming.");}
+   });
+   add("Earlier",()=>lift(z.preset,-1),i===0);
+   add("Later",()=>lift(z.preset,1),i===planZones.length-1);
+   add("Remove",()=>{planZones=planZones.filter(x=>x!==z);if(zonePreview===z.preset)clearDrawing();changedPlan();renderSweepList();});
+   const status=document.createElement("span");status.className="hint";
+   status.textContent=verifiedViews.has(z.preset)?" Verified":" Not yet verified";
+   li.append(name,status,actions);return li;
+ });
+ $("sweepPlanList").replaceChildren(...rows);
+
+ $("planReturn").replaceChildren(new Option("Choose the return view",""),...planZones.map(z=>new Option(z.label,String(z.preset))));
+ if(Array.from($("planReturn").options).some(o=>o.value===String(returnValue)))$("planReturn").value=String(returnValue);
+ refreshButtons();
+}
+$("setupCamera").onchange=()=>{
+ const next=$("setupCamera").value;
+ if(planZones.length&&next!==selectedPlanCamera&&!confirm("Use a different camera? The current draft will be replaced, but the saved sweep will not change until you save.")){$("setupCamera").value=selectedPlanCamera??"";return;}
+ verifiedViews.clear();savedFraming.clear();selectedPlanCamera=next||null;
+ planZones=next===plan?.sourceKey?plan.zones.map(z=>({...z})):[];capturedKnown=new Set();trackingNewViews=false;
+ clearDrawing();changedPlan();renderSweepList(next===plan?.sourceKey?plan.returnPreset:"");
+};
+$("teachSave").onclick=async()=>{
+ trackingNewViews=true;clearDrawing();
+ const slot=current?.calibration?.nextSlot;
+ const canvas=$("liveCanvas");const thumb=document.createElement("canvas");thumb.width=320;thumb.height=Math.round(320*canvas.height/canvas.width);
+ thumb.getContext("2d").drawImage(canvas,0,0,thumb.width,thumb.height);
+ const saved=await control("teachZone",{label:$("teachName").value});
+ if(saved?.ok&&slot!=null)savedFraming.set(slot,thumb.toDataURL("image/jpeg",.72));
+ if(current?.calibration?.taught?.length)importCaptures(current.calibration.taught);
+};
+$("reviewTeach").onclick=()=>{
+ if(current?.calibration?.taught?.length)importCaptures(current.calibration.taught);
+ $("nativeSweep").scrollIntoView({block:"nearest"});
+};
+$("zoneEditor").onclick=()=>{
+ if(!planDirty||confirm("Reload without the current sweep edits? Saved camera views are kept."))void control("readSweepPlan");
+};
+$("pauseSweep").onclick=()=>{
+ if(plan&&confirm("Pause venue scanning for setup? A move already sent can finish."))void control("pauseSweepPlan",{revision:plan.revision});
+};
+$("planReturn").onchange=$("planAutomatic").onchange=$("planInterval").onchange=changedPlan;
+$("planVerified").onchange=refreshButtons;
+$("acceptView").onclick=async()=>{
+ const preset=checkPreset;
+ if(preset==null||!liveMode||Date.now()-lastLiveFrameAt>2500||lastLiveFrameAt<previewAfter)return;
+ const result=await control("verifyCalibrationView",{preset});
+ if(result?.ok){verifiedViews.add(preset);checkPreset=null;changedPlan();renderSweepList();}
+};
+$("rejectView").onclick=()=>{
+ if(checkPreset==null)return;
+ verifiedViews.delete(checkPreset);clearDrawing();changedPlan();renderSweepList();
+ text("message","This view is not verified. Aim the camera again, save a replacement, and remove the wrong view from the sweep.");
+};
+$("saveSweep").onclick=()=>{
+ if(!plan||!selectedPlanCamera||!$("planReturn").value||!$("planVerified").checked||!planZones.every(z=>verifiedViews.has(z.preset)))return;
+ if(plan.sourceKey&&selectedPlanCamera!==plan.sourceKey&&!confirm("Replace the venue’s saved sweep with these views from the selected camera?"))return;
+ void control("saveSweepPlan",{revision:plan.revision,sourceKey:selectedPlanCamera,zones:planZones,returnPreset:Number($("planReturn").value),
+   automatic:$("planAutomatic").value==="auto",interval:$("planInterval").valueAsNumber,verified:true});
+};
+$("enableSweep").onclick=()=>{
+ if(plan&&!planDirty&&!current?.calibration?.open&&confirm("Allow local operators to arm the saved sweep? This does not move the camera or arm this Mac."))
+   void control("enableSweepPlan",{revision:plan.revision});
+};
+function beginDraw(mode){
+ if(zonePreview==null||overlay.hidden)return;
+ drawing=mode;overlay.dataset.mode=mode;refreshButtons();
+ text("message",mode==="screen"?"Drag a box around the TV or projector.":"Drag across the part of the picture this view should count.");
+}
+$("drawCount").onclick=()=>beginDraw("count");
+$("drawMask").onclick=()=>beginDraw("screen");
+$("cancelDraw").onclick=()=>clearDrawing(false);
+$("wholePicture").onclick=()=>{const z=planZones.find(z=>z.preset===zonePreview);if(z){z.left=0;z.right=1;clearDrawing(false);changedPlan();}};
+$("undoMask").onclick=()=>{const z=planZones.find(z=>z.preset===zonePreview);if(z?.screenMasks?.length){z.screenMasks=z.screenMasks.slice(0,-1);clearDrawing(false);changedPlan();}};
+function drawPoint(e){
+ const r=overlay.getBoundingClientRect();
+ const clamp=v=>Math.round(Math.max(0,Math.min(1,v))*1000)/1000;
+ return {x:clamp((e.clientX-r.left)/r.width),y:clamp((e.clientY-r.top)/r.height)};
+}
+overlay.onpointerdown=e=>{
+ if(!drawing||e.button!==0||activeDraw)return;
+ const p=drawPoint(e);
+ activeDraw={id:e.pointerId,p,box:{left:p.x,right:p.x,top:p.y,bottom:p.y}};
+ overlay.setPointerCapture(e.pointerId);
+};
+overlay.onpointermove=e=>{
+ if(!activeDraw||activeDraw.id!==e.pointerId)return;
+ const q=drawPoint(e),p=activeDraw.p;
+ activeDraw.box={left:Math.min(p.x,q.x),right:Math.max(p.x,q.x),top:drawing==="count"?0:Math.min(p.y,q.y),bottom:drawing==="count"?1:Math.max(p.y,q.y)};
+ paintZone();
+};
+overlay.onpointerup=e=>{
+ if(e.pointerId!==activeDraw?.id)return;
+ overlay.onpointermove(e);
+ const mode=drawing,box=activeDraw.box,z=planZones.find(z=>z.preset===zonePreview);
+ clearDrawing(false);
+ if(!z||box.right-box.left<.02||box.bottom-box.top<.02){text("message","Draw a larger selection to make it usable.");return;}
+ if(mode==="count"){z.left=box.left;z.right=box.right;}
+ else if((z.screenMasks?.length??0)<8)z.screenMasks=[...(z.screenMasks??[]),box];
+ changedPlan();
+};
+overlay.onpointercancel=overlay.onlostpointercapture=()=>{if(activeDraw)clearDrawing(false);};
 function renderTeaching(setup){
- const zones=setup?.taught??[],key=JSON.stringify(zones);
+ const zones=setup?.taught??[];
  $("reviewTeach").hidden=!zones.length;
  $("reviewTeach").disabled=inFlight||!!joy;
- $("teachSave").disabled=inFlight||!!joy||!setup?.open||!!setup?.busy||setup.nextSlot==null;
- text("teachStatus",setup?.nextSlot!=null?"Ready to save the next zone.":setup?.pool?"No free slots left in this range. Review the captured zones.":"Reserve empty slots to start capturing views.");
- if(key!==teachListKey){
-   teachListKey=key;
-   $("teachList").replaceChildren(...zones.map(z=>{
-     const li=document.createElement("li");li.textContent=z.label;
-     const b=document.createElement("button");b.className="button";b.textContent="Recall";b.setAttribute("aria-label","Recall "+z.label);b.onclick=()=>control("recallCalibration",{preset:z.preset});li.append(b);return li;
-   }));
+ $("teachSave").disabled=inFlight||!!joy||!setup?.open||!!setup?.busy||setup.nextSlot==null||
+   planZones.length>=6||$("liveCanvas").hidden||Date.now()-lastLiveFrameAt>2500;
+ if(setup?.open&&!setup.pool)$("presetBank").open=true;
+ text("teachStatus",setup?.nextSlot!=null?(planZones.length>=6?"Six views saved. Remove one before adding another.":"Ready to save the current view."):"If needed, set aside camera storage in the one-time setup above.");
+ $("nativeSweep").hidden=!plan;
+ $("pauseSweep").disabled=inFlight||!plan?.enabled;
+ $("zoneEditor").disabled=inFlight||!!setup?.open;
+ $("setupCamera").disabled=inFlight||!!setup?.open||!plan||!!plan.enabled;
+ $("planIntervalWrap").hidden=$("planAutomatic").value!=="auto";
+ $("saveSweep").disabled=inFlight||!!joy||!!setup?.busy||!plan||plan.enabled||!planDirty||!planZones.length||
+   !$("planReturn").value||!$("planVerified").checked||!$("planInterval").checkValidity()||!setup?.open||!planZones.every(z=>verifiedViews.has(z.preset));
+ $("enableSweep").disabled=inFlight||!!setup?.open||!plan||plan.enabled||planDirty||!plan.calibrated;
+ $("shapeButtons").hidden=zonePreview==null||$("liveCanvas").hidden||lastLiveFrameAt<previewAfter;
+ for(const b of $("sweepPlanList").querySelectorAll("button"))b.disabled=inFlight||!!joy||b.dataset.blocked==="true"||
+   (b.dataset.planAction.startsWith("Preview")&&!setup?.open);
+ const checking=!!setup?.open&&checkPreset!=null;
+ $("confirmView").hidden=!checking;
+ $("acceptView").disabled=inFlight||!checking||!liveMode||$("liveCanvas").hidden||lastLiveFrameAt<previewAfter||Date.now()-lastLiveFrameAt>2500;
+ if(checking){
+   const title=planZones.find(z=>z.preset===checkPreset)?.label||"this zone", picture=savedFraming.get(checkPreset);
+   text("recallHeading","Check "+title);
+   if(picture&&$("savedFraming").getAttribute("src")!==picture)$("savedFraming").src=picture;
+   $("savedFraming").hidden=!picture;
+   text("recallHint",picture?"Compare the live view with the saved picture above. If you didn’t move away first, aim away and preview again.":"Check that the settled live picture shows the intended section at the right zoom.");
  }
+ text("scheduleSummary",!plan?"Load the saved sweep to begin.":plan.enabled?
+   (plan.automatic?"Venue schedule: every "+plan.interval+" minutes while an authorized Mac stays armed.":"Venue scans enabled for on-demand counts."):
+   "Scans are paused. Move away, preview and confirm each view, then choose a verified return view.");
 }
 $("calibration").onclick=()=>{
  if(current?.calibration?.open){$("calibrationPanel").scrollIntoView({block:"nearest"});return;}
@@ -659,15 +879,14 @@ $("calibration").onclick=()=>{
  $("calibrationPanel").hidden=!open;
  $("zoneSummary").hidden=open;
  $("cameraLayout").classList.toggle("teaching-open",open);
- if(open){showLive(true);$("calibrationPanel").scrollIntoView({block:"nearest"});}
+ if(open){showLive(true);if(!plan)void control("readSweepPlan");$("calibrationPanel").scrollIntoView({block:"nearest"});}
 };
-$("zoneEditor").onclick=()=>control("openZoneEditor");
-$("calibrationStart").onclick=()=>{if(confirm("Is the camera off-show, with no recording or stream and no other PTZ controllers in use?")){showLive(true);control("beginCalibration",{confirmation:"OFF_SHOW"});}};
-$("calibrationEnd").onclick=()=>{endJoystick();control("endCalibration");};
-for(const b of $("calibrationControls").querySelectorAll("[data-adjust]"))b.onclick=()=>control("moveCalibration",{direction:b.dataset.adjust});
+$("calibrationStart").onclick=()=>{if(confirm("Is the camera off-show, with no recording or stream and no other PTZ controllers in use?")){showLive(true);trackingNewViews=true;verifiedViews.clear();clearDrawing();control("beginCalibration",{confirmation:"OFF_SHOW",sourceKey:selectedPlanCamera??undefined}).then(()=>{if(current?.calibration?.open)importCaptures(current.calibration.taught??[]);});}};
+$("calibrationEnd").onclick=()=>{endJoystick();clearDrawing();verifiedViews.clear();renderSweepList();control("endCalibration");};
+for(const b of $("calibrationControls").querySelectorAll("[data-adjust]"))b.onclick=()=>{clearDrawing();control("moveCalibration",{direction:b.dataset.adjust});};
 $("recallSlot").onclick=()=>{const preset=setupSlot();if(preset!=null)control("recallCalibration",{preset})};
 $("saveSlot").onclick=()=>{const preset=setupSlot();if(preset!=null&&confirm("Save this framing into camera preset "+preset+"? This overwrites whatever is currently in that slot."))control("saveCalibration",{preset,confirmPreset:preset})};
-$("draftZone").onclick=()=>{const preset=setupSlot();if(preset!=null)control("openZoneEditor",{preset})};
+
 $("arm").onclick=()=>{$("armform").classList.add("open");$("confirmed").checked=false};
 $("cancel").onclick=()=>$("armform").classList.remove("open");
 $("confirm").onclick=()=>{
@@ -682,14 +901,14 @@ $("liveStop").onclick=()=>{clearLive("Live AI stopped.");control("liveStop")};
 $("liveCamera").onchange=()=>{clearLive("Switching camera…");control("liveSelect",{key:$("liveCamera").value})};
 $("liveRate").onchange=()=>control("liveRate",{fps:Number($("liveRate").value)});
 $("liveTab").onclick=()=>showLive(true);
-$("zonesTab").onclick=()=>showLive(false);
+$("zonesTab").onclick=()=>{clearDrawing();showLive(false);};
 function refreshButtons(){
  $("arm").disabled=inFlight||!current||current.scanning||current.armed||current.updating;
  renderUpdate(current?.update);
  const setup=current?.calibration;
  $("calibration").hidden=!setup;
  $("calibrationControls").hidden=!setup?.open;
- $("calibrationStart").disabled=inFlight||!setup||!!setup.open||!!setup.busy||!!current?.armed||!!current?.scanning;
+ $("calibrationStart").disabled=inFlight||!setup||!!setup.open||!!setup.busy||!!current?.armed||!!current?.scanning||!plan||plan.enabled||!selectedPlanCamera;
  $("calibrationEnd").disabled=inFlight||!setup?.open;
  if(joy&&(!setup?.open||activePage!=="occupancy"))endJoystick();
  renderTeaching(setup);
@@ -730,7 +949,7 @@ function showLive(value){
 }
 function clearLive(message){
  liveGeneration++;liveId=0;
- $("liveCanvas").hidden=true;$("liveLabel").hidden=true;$("livePlaceholder").hidden=false;
+ $("liveCanvas").hidden=true;$("zoneDraw").hidden=true;$("liveLabel").hidden=true;$("livePlaceholder").hidden=false;
  text("livePlaceholder",message||"Waiting for a live NDI frame.");
  text("liveCount","—");text("liveMeta","No current detection");text("liveFrameTime","No live frame");
 }
@@ -773,7 +992,7 @@ async function pollLive(){
    ctx.beginPath();ctx.arc(dot.x*p.width,dot.y*p.height,Math.max(4,p.width/180),0,Math.PI*2);
    ctx.fillStyle=dot.counted?"#75f6a2":"#a3abb4";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#123c2a";ctx.stroke();
   }
-  liveId=frame.id;$("livePlaceholder").hidden=true;canvas.hidden=false;$("liveLabel").hidden=false;
+  const refreshShapes=canvas.hidden||(zonePreview!=null&&lastLiveFrameAt<previewAfter&&frame.capturedAtMs>=previewAfter);lastLiveFrameAt=frame.capturedAtMs;liveId=frame.id;$("livePlaceholder").hidden=true;canvas.hidden=false;if(refreshShapes){paintZone();refreshButtons();}$("liveLabel").hidden=false;
   text("liveLabel",frame.count==null?"● LIVE · MOVING":"● LIVE · "+frame.count+" PEOPLE");text("liveCount",frame.count??"—");
   text("liveMeta","Current camera view");text("liveFrameTime",new Date(frame.capturedAtMs).toLocaleTimeString()+" · local Vision detection");
  }catch{clearLive("Live feed disconnected; waiting to reconnect.");}
@@ -781,6 +1000,9 @@ async function pollLive(){
 }
 function render(s){
  const previous=current;current=s;renderDesktop(s);
+ if(!s.calibration){savedFraming.clear();verifiedViews.clear();if(plan){plan=null;planZones=[];planDirty=false;capturedKnown=new Set();clearDrawing();}}
+ if(trackingNewViews&&s.calibration?.open&&(s.calibration.taught??[]).some(z=>!capturedKnown.has(z.preset))&&planZones.length<6)
+   importCaptures(s.calibration.taught);
  if(s.scanning&&!previous?.scanning)showLive(true);
  renderMonitor(s.monitor);renderUpdate(s.update);
  text("runningTotal",s.runningTotal??"—");const coverage=s.frames.length+" "+(s.frames.length===1?"zone":"zones")+" retained";

@@ -60,7 +60,7 @@ export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=(
         let body="";
         for await (const chunk of req){
           body+=chunk.toString();
-          if(body.length>4096)return finish(413,JSON.stringify({error:"Request too large."}));
+          if(body.length>8192)return finish(413,JSON.stringify({error:"Request too large."}));
         }
         let payload;
         try{payload=JSON.parse(body)}catch{return finish(400,JSON.stringify({error:"Invalid request."}));}

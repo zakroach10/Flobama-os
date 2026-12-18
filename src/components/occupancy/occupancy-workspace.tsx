@@ -34,7 +34,7 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,
   const newTaught=taught.filter(z=>!shots.some(old=>old.preset===z.preset));
   function useTaught(replace:boolean){
     if(!canUseTaught||taughtApplied||!newTaught.length)return;
-    if(replace&&(taught.length<2||!window.confirm("Replace the scan zone list with these captured views? This does not erase any camera presets.")))return;
+    if(replace&&(taught.length<1||!window.confirm("Replace the scan zone list with these captured views? This does not erase any camera presets.")))return;
     const next=addTaughtZones(replace?[]:shots,replace?taught:newTaught);
     if(next.length>MAX_SCAN_ZONES)return;
     setShots(next);setEnabled(false);setCalibrated(false);setTaughtApplied(true);
@@ -108,7 +108,7 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,
         <label className="space-y-1 text-sm">Minutes between scans<input type="number" min="1" max="60" className={inputClass} value={interval} onChange={e=>setInterval(Number(e.target.value))}/></label>
       </div>
       <div className="space-y-3">
-        <h3 className="font-medium">Two to six calibrated pan-and-zoom presets</h3>
+        <h3 className="font-medium">One to six calibrated pan-and-zoom presets</h3>
         <p className="text-xs text-muted-foreground">Save pan, tilt, and optical zoom together for each room zone. Use closer presets for distant seating so people are large enough for detection. List zones in sweep order. Each physical area belongs to one zone; the count boundaries below are percentages of that saved view’s width.</p>
         {canUseTaught&&newTaught.length>0&&!taughtApplied&&<div className="space-y-2 rounded-md border p-3 text-sm">
           <p className="font-medium">Captured in Camera Setup, in this order</p>
@@ -116,7 +116,7 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,
           <p className="text-muted-foreground">Check coverage, screen exclusions, and the safe return view before saving. Scans stay off until you enable them separately.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass} disabled={shots.length+newTaught.length>MAX_SCAN_ZONES} onClick={()=>useTaught(false)}>Add captured zones</button>
-            <button type="button" className={buttonClass} disabled={taught.length<2||shots.length===0} onClick={()=>useTaught(true)}>Replace zone list</button>
+            <button type="button" className={buttonClass} disabled={taught.length<1||shots.length===0} onClick={()=>useTaught(true)}>Replace zone list</button>
           </div>
         </div>}
         {taughtApplied&&<p className="text-sm">Review boundaries and TV/projector exclusions, then save the new sweep. To enable scans, reopen this page after saving.</p>}
@@ -128,7 +128,7 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,
           <div className="flex items-center justify-between gap-2 sm:col-span-4"><strong className="text-sm">Step {i+1}</strong>
             <div className="flex flex-wrap gap-1"><button type="button" className={buttonClass} disabled={i===0} onClick={()=>moveZone(i,-1)}>Move earlier</button>
             <button type="button" className={buttonClass} disabled={i===shots.length-1} onClick={()=>moveZone(i,1)}>Move later</button>
-            <button type="button" className={buttonClass} disabled={shots.length<=2} onClick={()=>{setShots(old=>old.filter((_,j)=>i!==j));setCalibrated(false);}}>Remove zone</button></div>
+            <button type="button" className={buttonClass} disabled={shots.length<=1} onClick={()=>{setShots(old=>old.filter((_,j)=>i!==j));setCalibrated(false);}}>Remove zone</button></div>
           </div>
           <label className="text-xs">Zone name<input className={inputClass} maxLength={40} value={shot.label} onChange={e=>editShot(i,{label:e.target.value})}/></label>
           <label className="text-xs">Preset ID<input type="number" min="0" max="99" className={inputClass} value={shot.preset} onChange={e=>editShot(i,{preset:Number(e.target.value)})}/></label>

@@ -186,7 +186,7 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
   };
   const counts=[];
   try {
-    if (!Array.isArray(run.zones)||run.zones.length<2||run.zones.length>MAX_SCAN_ZONES||!run.source||
+    if (!Array.isArray(run.zones)||run.zones.length<1||run.zones.length>MAX_SCAN_ZONES||!run.source||
       !Number.isInteger(run.returnPreset)||run.returnPreset<0||run.returnPreset>99||
       new Set(run.zones.map(zone=>zone?.preset)).size!==run.zones.length||
       !run.zones.every(zone=>zone&&typeof zone.label==="string"&&zone.label.trim()&&Number.isInteger(zone.preset)&&zone.preset>=0&&zone.preset<=99&&Number.isFinite(zone.left)&&Number.isFinite(zone.right)&&zone.left>=0&&zone.right<=1&&zone.left<zone.right&&validScreenMasks(zone.screenMasks)))
@@ -259,4 +259,16 @@ export function cleanTaughtZones(value) {
     zones.push({preset:z.preset,label:z.label.trim()});
   }
   return zones;
+}
+
+// A camera cannot list its preset occupancy. Only allocate from a bank its
+// operator explicitly verified as unused, and never silently recycle a slot.
+export function nextManagedTeachingSlot(bank,protectedSlots,drafts) {
+  if(!bank||!Number.isInteger(bank.first)||!Number.isInteger(bank.count)||
+    bank.first<0||bank.count<1||bank.count>24||bank.first+bank.count>100||
+    !Array.isArray(bank.used)||!bank.used.every(x=>Number.isInteger(x)&&x>=0&&x<=99)||
+    !Array.isArray(protectedSlots)||!protectedSlots.every(x=>Number.isInteger(x)&&x>=0&&x<=99)||
+    !Array.isArray(drafts)||drafts.length>=MAX_SCAN_ZONES)return null;
+  const blocked=new Set([...protectedSlots,...bank.used,...drafts.map(z=>z.preset)]);
+  return Array.from({length:bank.count},(_,i)=>bank.first+i).find(x=>!blocked.has(x))??null;
 }

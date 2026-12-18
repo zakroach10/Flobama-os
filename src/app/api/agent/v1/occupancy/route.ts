@@ -4,6 +4,8 @@ import { z } from "zod";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { readBearerToken } from "@/lib/cameras/agent-auth";
 import { ecammIsActive, ecammIsIdle, presetsSchema, countSchema, REQUEST_TTL_MS, RUN_TTL_MS, MAX_SCAN_ZONES, OPERATOR_SCAN_MODE, zoneSchema } from "@/lib/occupancy/schema";
+import { verifyDesktopGrant } from "@/lib/auth/desktop-session";
+import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
 import type { Database } from "@/lib/database.types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -11,13 +13,21 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 type Admin = SupabaseClient<Database>;
 type Settings = Database["public"]["Tables"]["occupancy_settings"]["Row"];
-const statusSchema = z.object({ localReady: z.boolean(), localReason: z.string().max(180).optional(), ecammUuid: z.string().min(1).max(100).optional(), scanMode: z.literal(OPERATOR_SCAN_MODE).optional() });
+const sourceSchema=z.string().min(1).max(160);
+const revisionSchema=z.string().datetime({offset:true});
+const desktopProof=z.object({grant:z.string().max(3000),challenge:z.string().regex(/^[a-f0-9]{64}$/)});
+const statusSchema = z.object({ singleZone:z.literal(true).optional(), localReady: z.boolean(), localReason: z.string().max(180).optional(), ecammUuid: z.string().min(1).max(100).optional(), scanMode: z.literal(OPERATOR_SCAN_MODE).optional() });
 const schema = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("calibrate") }),
+  z.object({ operation: z.literal("calibrate"), sourceKey:sourceSchema.optional(), proof:desktopProof.optional() }),
+  z.object({ operation: z.literal("setupRead"),proof:desktopProof }),
+  z.object({ operation: z.literal("setupPause"),proof:desktopProof,revision:revisionSchema }),
+  z.object({ operation: z.literal("setupSave"),proof:desktopProof,revision:revisionSchema,sourceKey:sourceSchema,zones:presetsSchema,
+    returnPreset:z.number().int().min(0).max(99),automatic:z.boolean(),interval:z.number().int().min(1).max(60),verified:z.literal(true) }),
+  z.object({ operation: z.literal("setupEnable"),proof:desktopProof,revision:revisionSchema }),
   statusSchema.extend({ operation: z.literal("poll"), manual: z.boolean().optional() }),
   z.object({ operation: z.literal("monitor"), passive:z.boolean().optional(), sourceKey: z.string().min(1).max(256).optional(), ecammUuid: z.string().min(1).max(100).optional(), scanMode: z.literal(OPERATOR_SCAN_MODE).optional(), runId: z.string().uuid().optional(), revision: z.string().optional() }),
   statusSchema.extend({ operation: z.literal("guard"), runId: z.string().uuid(), revision: z.string() }),
-  z.object({ operation: z.literal("finish"), runId: z.string().uuid(), revision: z.string(), counts: z.array(countSchema).min(2).max(MAX_SCAN_ZONES).optional(), error: z.string().max(180).optional() }),
+  z.object({ operation: z.literal("finish"), runId: z.string().uuid(), revision: z.string(), counts: z.array(countSchema).min(1).max(MAX_SCAN_ZONES).optional(), error: z.string().max(180).optional() }),
 ]);
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const age = (v: string | null) => v ? Date.now() - Date.parse(v) : Infinity;
@@ -40,13 +50,14 @@ async function cameraForControl(admin: Admin, s: Settings) {
   return { source: c.connection_target, sourceKey: s.camera_source_key };
 }
 
-async function safety(admin: Admin, s: Settings, localReady: boolean, localReason?: string, ecammUuid?: string, operatorPause=false) {
+async function safety(admin: Admin, s: Settings, localReady: boolean, localReason?: string, ecammUuid?: string, operatorPause=false, singleZone=false) {
   if (!s.enabled) return { reason: "Disabled in Settings." };
   if (!localReady) return { reason: localReason || "Local client interlock is not armed." };
   const zones = presetsSchema.safeParse(s.presets);
   if (!s.calibrated || !zones.success || !s.camera_source_key || s.return_preset == null) {
     return { reason: "Camera and count zones need calibration." };
   }
+  if(zones.data.length===1&&!(operatorPause&&singleZone))return {reason:"Update FloBama OS to run a single-view sweep."};
   if (!operatorPause && zones.data.length > 3) return { reason: "Update FloBama OS to scan more than three zones." };
   if (!operatorPause && zones.data.some(zone=>zone.screenMasks?.length)) return { reason: "Update FloBama OS to use screen exclusion zones." };
   const camera = await cameraForControl(admin,s);
@@ -121,17 +132,62 @@ export async function POST(request: Request) {
   const s = settings.data;
   const now = new Date().toISOString();
 
+  if (input.operation === "setupRead" || input.operation === "setupPause" || input.operation === "setupSave" ||
+      input.operation === "setupEnable" || (input.operation === "calibrate" && input.sourceKey !== undefined)) {
+    const actor=verifyDesktopGrant(input.proof?.grant,input.proof?.challenge)?.actor;
+    if(venueId!==FLO_BAMA_VENUE_ID||!actor?.configureOccupancy||!actor.occupancy){
+      return json({ok:false,message:"Administrator camera access is required. Sign in again on the Mac."});
+    }
+  }
+  if(input.operation==="setupRead"){
+    const available=await monitor(admin,s,undefined,undefined,false,true);
+    const zones=presetsSchema.safeParse(s.presets);
+    return json({ok:true,setup:{revision:s.updated_at,enabled:s.enabled,active:!!s.active_run,automatic:s.automatic,
+      interval:s.interval_minutes,sourceKey:s.camera_source_key,returnPreset:s.return_preset,calibrated:s.calibrated,
+      zones:zones.success?zones.data:[],cameras:available.cameras}});
+  }
+  if(input.operation==="setupPause"||input.operation==="setupSave"||input.operation==="setupEnable"){
+    if(input.revision!==s.updated_at)return json({ok:false,message:"Scan settings changed. Reload Camera Setup and try again."});
+    if(input.operation==="setupPause"){
+      const changed=await admin.from("occupancy_settings").update({enabled:false,request_at:null,updated_at:now})
+        .eq("venue_id",venueId).eq("updated_at",s.updated_at).select("venue_id").maybeSingle();
+      if(changed.error||!changed.data)return json({ok:false,message:"Could not pause scans. Reload and try again."});
+      return json({ok:true,message:"Venue scanning paused. A camera move already sent can finish."});
+    }
+    if(s.enabled||s.active_run)return json({ok:false,message:"Pause venue scans and wait for any active sweep to finish."});
+    const configured=presetsSchema.safeParse(s.presets);
+    let patch:Database["public"]["Tables"]["occupancy_settings"]["Update"];
+    if(input.operation==="setupSave"){
+      const sameCamera=s.camera_source_key===input.sourceKey;
+      if(!(sameCamera&&s.return_preset===input.returnPreset)&&!input.zones.some(z=>z.preset===input.returnPreset)){
+        return json({ok:false,message:"Choose one of the saved views as the return view."});
+      }
+      const camera=await cameraForControl(admin,{...s,camera_source_key:input.sourceKey});
+      if("reason" in camera)return json({ok:false,message:camera.reason});
+      patch={camera_source_key:input.sourceKey,presets:input.zones,return_preset:input.returnPreset,calibrated:true,enabled:false,automatic:input.automatic,interval_minutes:input.interval,request_at:null,updated_at:now};
+    }else{
+      if(!s.calibrated||!configured.success||s.return_preset==null)return json({ok:false,message:"Save and verify the sweep first."});
+      const camera=await cameraForControl(admin,s);
+      if("reason" in camera)return json({ok:false,message:camera.reason});
+      patch={enabled:true,request_at:null,updated_at:now};
+    }
+    const changed=await admin.from("occupancy_settings").update(patch).eq("venue_id",venueId).eq("updated_at",s.updated_at)
+      .eq("enabled",false).is("active_run",null).select("venue_id").maybeSingle();
+    if(changed.error||!changed.data)return json({ok:false,message:"Sweep settings changed or could not be saved. Reload and try again."});
+    return json({ok:true,message:input.operation==="setupSave"?"Sweep saved. Scans are still paused.":"Venue scans enabled. Arm scanning on this Mac when safe."});
+  }
   if (input.operation === "calibrate") {
     if (s.enabled || s.active_run && age(s.run_started_at) < RUN_TTL_MS) {
       return json({allowed:false,reason:"Disable all scans in Live Occupancy settings and wait for any active sweep to stop."});
     }
-    const camera=await cameraForControl(admin,s);
+    const camera=await cameraForControl(admin,{...s,camera_source_key:input.sourceKey??s.camera_source_key});
     if ("reason" in camera) return json({allowed:false,reason:camera.reason});
-    const teachPlan = z.array(zoneSchema).max(MAX_SCAN_ZONES).safeParse(s.presets);
+    const sameCamera=camera.sourceKey===s.camera_source_key;
+    const teachPlan = z.array(zoneSchema).max(MAX_SCAN_ZONES).safeParse(sameCamera?s.presets:[]);
     return json({allowed:true,...camera,
       revision:s.updated_at,
       configuredSlots:teachPlan.success?teachPlan.data.map(zone=>zone.preset):null,
-      protectedSlots:teachPlan.success?[...teachPlan.data.map(zone=>zone.preset),...(s.return_preset==null?[]:[s.return_preset])]:null,
+      protectedSlots:teachPlan.success?[...teachPlan.data.map(zone=>zone.preset),...(!sameCamera||s.return_preset==null?[]:[s.return_preset])]:null,
     });
   }
   if (input.operation === "monitor") {
@@ -160,7 +216,7 @@ export async function POST(request: Request) {
       .eq("venue_id",venueId).eq("active_run",input.runId);
     return finished.error ? json({ error: "Could not release scan." }, 503) : json({ saved });
   }
-  const safe = await safety(admin, s, input.localReady, input.localReason, input.ecammUuid, input.scanMode === OPERATOR_SCAN_MODE);
+  const safe = await safety(admin, s, input.localReady, input.localReason, input.ecammUuid, input.scanMode === OPERATOR_SCAN_MODE, input.singleZone===true);
   const reason = "reason" in safe ? safe.reason : null;
   if (input.operation === "guard") {
     const permitted = !reason && s.active_run === input.runId && s.updated_at === input.revision && age(s.run_started_at) < RUN_TTL_MS;

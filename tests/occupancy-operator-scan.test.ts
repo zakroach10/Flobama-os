@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { issueDesktopGrant, type DesktopActor } from "../src/lib/auth/desktop-session";
+import { FLO_BAMA_VENUE_ID } from "../src/lib/constants";
 import { POST } from "../src/app/api/agent/v1/occupancy/route";
 
 const createAdmin = vi.hoisted(()=>vi.fn());
@@ -10,7 +12,7 @@ const camera={source_key:"room",title:"Room camera",connection_target:"NDI Room"
 const mock=(extra:Record<string,unknown>={},blocked=false)=>{
   const settings={venue_id:"venue",enabled:true,calibrated:true,ecamm_device_id:null,camera_source_key:"room",presets:zones,
     return_preset:9,automatic:false,updated_at:revision,active_run:null,run_started_at:null,...extra};
-  const lookup:Record<string,unknown>={occupancy_client_credentials:{venue_id:"venue"},occupancy_settings:settings,
+  const lookup:Record<string,unknown>={occupancy_client_credentials:{venue_id:settings.venue_id},occupancy_settings:settings,
     camera_sources:[camera],production_device_status:{error:true},camera_control_leases:blocked?[{camera_id:1}]:[],camera_commands:[],camera_hidden_sources:[]};
   const reads:string[]=[];const writes:Record<string,unknown>[]=[];
   createAdmin.mockReturnValue({from(table:string){
@@ -75,5 +77,46 @@ describe("off-show calibration permission",()=>{
     expect(await post({operation:"calibrate"})).toMatchObject({allowed:false});
     mock({enabled:false},true);
     expect(await post({operation:"calibrate"})).toMatchObject({allowed:false,reason:"Paused: PTZ control is in use."});
+  });
+});
+
+describe("Mac-only sweep settings",()=>{
+  const challenge="c".repeat(64), key="synthetic-no-production-key";
+  const actor:DesktopActor={userId:"mac-user",name:"Staff",role:"admin",modules:["cameras"],occupancy:true,configureOccupancy:true,localSettings:true,configureRunner:false,runnerStatus:true};
+  beforeEach(()=>{createAdmin.mockReset();vi.stubEnv("CRON_SECRET",key);});
+  afterEach(()=>vi.unstubAllEnvs());
+  const proof=(configure=true)=>({grant:issueDesktopGrant({...actor,configureOccupancy:configure},challenge,key),challenge});
+  const write={operation:"setupSave",revision,sourceKey:"room",zones:zones.slice(0,1),returnPreset:9,verified:true,automatic:true,interval:5};
+  it("requires both the paired venue and an authentic administrator grant",async()=>{
+    for(const [patch,attempt] of [
+      [{venue_id:FLO_BAMA_VENUE_ID,enabled:false},{...write,proof:proof(false)}],
+      [{venue_id:FLO_BAMA_VENUE_ID,enabled:false},{...write,proof:{...proof(),challenge:"a".repeat(64)}}],
+      [{enabled:false},{...write,proof:proof()}],
+    ] as const){
+      const f=mock(patch);
+      expect(await post(attempt)).toMatchObject({ok:false});
+      expect(f.writes).toEqual([]);
+    }
+  });
+  it("cannot write from a stale revision or while scanning is enabled",async()=>{
+    for(const patch of [{enabled:true},{enabled:false,updated_at:"2026-12-18T19:00:00.000Z"},{enabled:false,active_run:runId}]){
+      const f=mock({venue_id:FLO_BAMA_VENUE_ID,...patch});
+      expect(await post({...write,proof:proof()})).toMatchObject({ok:false});
+      expect(f.writes).toEqual([]);
+    }
+  });
+  it("saves a schedule without enabling movement, then enables separately",async()=>{
+    const f=mock({venue_id:FLO_BAMA_VENUE_ID,enabled:false});
+    expect(await post({...write,proof:proof()})).toMatchObject({ok:true});
+    expect(f.writes[0]).toMatchObject({enabled:false,automatic:true,interval_minutes:5,presets:zones.slice(0,1)});
+    expect(await post({operation:"setupEnable",revision,proof:proof()})).toMatchObject({ok:true});
+    expect(f.writes[1]).toMatchObject({enabled:true});
+  });
+  it("permits a supported armed client to claim a due single-view scan",async()=>{
+    const f=mock({presets:zones.slice(0,1),automatic:true,last_started_at:null,interval_minutes:5});
+    const base={operation:"poll",localReady:true,scanMode:"operator-pause"};
+    expect(await post(base)).toMatchObject({run:null});
+    expect(await post({...base,singleZone:true})).toMatchObject({run:{zones:zones.slice(0,1),source:"NDI Room"}});
+    expect(f.writes.filter(w=>"active_run" in w)).toHaveLength(1);
   });
 });

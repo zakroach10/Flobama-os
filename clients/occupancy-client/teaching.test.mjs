@@ -18,3 +18,11 @@ test("reloads clean captured zones in their original order",()=>{
  assert.deepEqual(cleanTaughtZones([{preset:23,label:" Back "},{preset:20,label:"Front"},{preset:23,label:"Duplicate"},{preset:-1,label:"Invalid"}]),
   [{preset:23,label:"Back"},{preset:20,label:"Front"}]);
 });
+test("a managed bank skips existing and captured slots and does not recycle",async()=>{
+ const {nextManagedTeachingSlot}=await import("./lib.mjs");
+ const bank={first:20,count:12,used:[21,23]};
+ assert.equal(nextManagedTeachingSlot(bank,[20],[{preset:22}]),24);
+ assert.equal(nextManagedTeachingSlot(bank,null,[]),null);
+ assert.equal(nextManagedTeachingSlot({first:20,count:25,used:[]},[],[]),null);
+ assert.equal(nextManagedTeachingSlot(bank,[],Array.from({length:6},(_,preset)=>({preset}))),null);
+});

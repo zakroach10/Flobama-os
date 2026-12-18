@@ -70,6 +70,19 @@ static void waitForPtzPermit(Receiver& recv) {
   std::string permit;
   if (!std::getline(std::cin,permit) || permit!="GO") throw std::runtime_error("PTZ authorization not granted");
 }
+// Do not destroy a just-opened receiver immediately after submitting a preset
+// command. Keep draining the same connection briefly so the camera has time
+// to receive it. This is not a camera acknowledgment or a framing check.
+static void drainAfterPreset(Receiver& recv) {
+  const auto deadline = Clock::now() + std::chrono::milliseconds(650);
+  while (Clock::now() < deadline) {
+    NDIlib_video_frame_v2_t frame{};
+    const auto type = NDIlib_recv_capture_v3(recv.ptr,&frame,nullptr,nullptr,75);
+    if (type == NDIlib_frame_type_video) NDIlib_recv_free_video_v2(recv.ptr,&frame);
+    if (type == NDIlib_frame_type_error) throw std::runtime_error("NDI camera disconnected after preset command");
+  }
+  if (NDIlib_recv_get_no_connections(recv.ptr)<1) throw std::runtime_error("NDI camera disconnected after preset command");
+}
 static void recall(Receiver& recv, int preset) {
   waitForPtzPermit(recv);
   if (!NDIlib_recv_ptz_recall_preset(recv.ptr,preset,1.0f)) throw std::runtime_error("NDI preset recall rejected");
@@ -240,6 +253,7 @@ int main(int argc,const char* argv[]) {
           waitForPtzPermit(recv);
           if(!NDIlib_recv_ptz_store_preset(recv.ptr,preset))throw std::runtime_error("NDI preset save rejected");
         }else recall(recv,preset);
+        drainAfterPreset(recv);
         std::cout<<"{\"ok\":true}\n";
       } else if (action=="nudge" && argc==4) {
         Runtime runtime; Receiver recv(discover(sourceName)); nudge(recv,argv[3]);

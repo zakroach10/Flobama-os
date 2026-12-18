@@ -19,10 +19,10 @@ export function createDesktopAuthorization({fetcher=fetch,now=Date.now}={}){
         !["occupancy","configureOccupancy","localSettings","configureRunner","runnerStatus"].every(k=>typeof actor[k]==="boolean")||
         !Number.isSafeInteger(expiresAt)||expiresAt<=now()||expiresAt>now()+125000)return false;
       // Only trust the server-validated response. Never accept account or role from the local UI.
-      session={actor:{userId:actor.userId,name:actor.name.slice(0,120),role:actor.role,modules:[...actor.modules],occupancy:actor.occupancy,
+      session={grant,actor:{userId:actor.userId,name:actor.name.slice(0,120),role:actor.role,modules:[...actor.modules],occupancy:actor.occupancy,
         configureOccupancy:actor.configureOccupancy,localSettings:actor.localSettings,configureRunner:actor.configureRunner,runnerStatus:actor.runnerStatus},expiresAt};
       return true;
     }catch{return false}
   }
-  return {get challenge(){return challenge},active,accept,clear};
+  return {get challenge(){return challenge},active,accept,clear,proof:()=>active()?{grant:session.grant,challenge}:null};
 }

@@ -17,7 +17,7 @@ export const zoneSchema = z.object({
   right: z.number().min(0).max(1),
   screenMasks: z.array(screenMaskSchema).max(8).optional(),
 }).refine((zone) => zone.left < zone.right, "The left boundary must precede the right boundary.");
-export const presetsSchema = z.array(zoneSchema).min(2).max(MAX_SCAN_ZONES)
+export const presetsSchema = z.array(zoneSchema).min(1).max(MAX_SCAN_ZONES)
   .refine((zones) => new Set(zones.map((zone) => zone.preset)).size === zones.length, "Use distinct presets.")
   .refine((zones) => new Set(zones.map((zone) => zone.label.toLowerCase())).size === zones.length, "Use distinct zone names.");
 export const settingsSchema = z.object({
