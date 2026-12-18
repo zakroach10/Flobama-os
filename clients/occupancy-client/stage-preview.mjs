@@ -2,7 +2,7 @@ import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 const run=promisify(execFile);
 export async function discoverStageSources(path,signal){
-  const {stdout}=await run(path,["stage-sources"],{signal,timeout:6000,maxBuffer:65536});
+  const {stdout}=await run(path,["stage-sources"],{signal,timeout:8000,maxBuffer:65536});
   return JSON.parse(stdout);
 }
 export function startStagePreview({nativePath,source,onFrame,onExit}) {

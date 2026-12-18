@@ -41,7 +41,7 @@ jobs:
       - name: Upload off-air Mac candidate
         uses: actions/upload-artifact@v4
         with:
-          name: FloBama-OS-0.6.5-Rehearsal-Mac
+          name: FloBama-OS-0.6.6-Rehearsal-Mac
           path: public/downloads/FloBama-OS-Mac.zip
           if-no-files-found: error
           retention-days: 14

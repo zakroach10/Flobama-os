@@ -45,3 +45,28 @@ it("doesn't preview or cut until the operator explicitly confirms rehearsal and 
     expect(button("stageTake1").disabled).toBe(true);
   }finally{w.close();}
 });
+
+it("lists local NDI sources without an Ecamm or off-air check for passive discovery",async()=>{
+  const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true,url:"http://127.0.0.1:4173/local/"});
+  const w=dom.window;
+  const $=<T extends HTMLElement>(id:string)=>w.document.getElementById(id) as T;
+  const calls:unknown[]=[];
+  w.fetch=vi.fn(async (_path,init)=>{
+    calls.push(JSON.parse(init.body));return Response.json({ok:true,sources:["West PTZ","East PTZ"],message:"Found 2 local NDI feeds."});
+  }) as typeof w.fetch;
+  try{
+    w.eval(js);
+    $<HTMLButtonElement>("stageDiscover").click();await wait();
+    expect(calls).toEqual([{action:"stageDiscover"}]);
+    const west=$<HTMLSelectElement>("stageChoice0"),east=$<HTMLSelectElement>("stageChoice1");
+    expect([...west.options].map(o=>o.value)).toEqual(["","West PTZ","East PTZ"]);
+    west.value="West PTZ";west.dispatchEvent(new w.Event("change"));
+    east.value="West PTZ";east.dispatchEvent(new w.Event("change"));
+    expect($<HTMLInputElement>("stageSource1").value).toBe("");
+    east.value="East PTZ";east.dispatchEvent(new w.Event("change"));
+    expect($<HTMLInputElement>("stageSource0").value).toBe("West PTZ");
+    expect($<HTMLInputElement>("stageSource1").value).toBe("East PTZ");
+    $<HTMLButtonElement>("stageStart").click();await wait();
+    expect(calls).toHaveLength(1);
+  }finally{w.close();}
+});

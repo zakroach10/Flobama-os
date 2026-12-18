@@ -22,13 +22,18 @@ struct Runtime {
 };
 struct Finder {
   NDIlib_find_instance_t ptr;
-  Finder() : ptr(NDIlib_find_create_v2(nullptr)) { if (!ptr) throw std::runtime_error("NDI discovery failed"); }
+  Finder() {
+    NDIlib_find_create_t config{};
+    config.show_local_sources = true;
+    ptr = NDIlib_find_create_v2(&config);
+    if (!ptr) throw std::runtime_error("NDI discovery failed");
+  }
   ~Finder() { NDIlib_find_destroy(ptr); }
 };
 struct Source { std::string name, address; };
 static Source discover(const std::string& target) {
   Finder finder;
-  auto deadline = Clock::now() + std::chrono::seconds(3);
+  auto deadline = Clock::now() + std::chrono::seconds(5);
   while (Clock::now() < deadline) {
     NDIlib_find_wait_for_sources(finder.ptr, 250);
     uint32_t n = 0;
@@ -44,7 +49,7 @@ static Source discover(const std::string& target) {
 // Passive discovery for Stage Director. Return exact unambiguous names only.
 static void listStageSources() {
   Finder finder;
-  const auto until=Clock::now()+std::chrono::milliseconds(1800);
+  const auto until=Clock::now()+std::chrono::seconds(4);
   while(Clock::now()<until) NDIlib_find_wait_for_sources(finder.ptr,150);
   uint32_t n=0;
   const auto found=NDIlib_find_get_current_sources(finder.ptr,&n);

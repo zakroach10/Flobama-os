@@ -43,6 +43,7 @@ const stageActor=()=>{
   return process.platform==="darwin"&&!updating&&actor?.role==="admin"
     &&actor.modules.includes("cameras")&&actor.modules.includes("production") ? actor.userId : null;
 };
+let stageDiscoveryBusy=false;
 const rehearsalEcamm=stageEcamm({
   runnerPort:()=>config.runnerPort,
   loadClient:()=>import(pathToFileURL(resolve(configDir,"runner-bundles",installedVersion,"lib/ecamm/client.mjs")).href),
@@ -124,14 +125,19 @@ const ui=await startLocalUi({
       const user=stageActor();
       if(!user)return {ok:false,message:"Stage rehearsal requires Cameras and Production admin access on the Mac."};
       if(input.action==="stageDiscover"){
+        // Listing source names creates no receiver and cannot move cameras or change Ecamm.
+        if(!helperAvailable)return {ok:false,message:"NDI helper not installed. In Settings, choose Set up / repair NDI."};
+        if(stageDiscoveryBusy)return {ok:false,message:"Already looking for local NDI feeds."};
+        stageDiscoveryBusy=true;
         try{
-          if(!helperAvailable||!ecammRehearsalReady(await rehearsalEcamm.read())||user!==stageActor())
-            return {ok:false,message:"Connect the booth Local Runner and verify Ecamm Preview Mode before discovery."};
           const result=await discoverStageSources(config.nativePath,shutdown.signal);
           if(user!==stageActor())return {ok:false,message:"Staff authorization changed."};
           const sources=Array.isArray(result.sources)?result.sources.filter(n=>typeof n==="string").slice(0,200):[];
-          return {ok:true,sources,message:sources.length?"Choose the two stage camera feeds.":"No NDI cameras found on this Mac."};
-        }catch{return {ok:false,message:"NDI discovery failed. You can enter exact NDI source names manually."};}
+          return {ok:true,sources,message:sources.length
+            ? "Found "+sources.length+" local NDI "+(sources.length===1?"feed.":"feeds.")+" Choose your two stage cameras below."
+            : "No NDI feeds found. Check macOS Privacy & Security → Local Network and confirm the cameras appear in NDI Video Monitor on this Mac."};
+        }catch{return {ok:false,message:"The NDI helper could not run. Use Settings → Set up / repair NDI, then try again."};}
+        finally{stageDiscoveryBusy=false;}
       }
       if(input.action==="stageStart"){
         if(!helperAvailable)return {ok:false,message:"The local NDI helper is not installed on this Mac."};

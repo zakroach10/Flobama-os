@@ -270,20 +270,20 @@ body.wall-dashboard{overflow:hidden}
 <section id="stagePanel" hidden>
   <section class="panel">
     <h2>Two-camera rehearsal</h2>
-    <p>Open Ecamm Preview Mode and stop recording or streaming. Choose two stage cameras using their exact NDI names. Neither camera moves in this rehearsal build.</p>
+    <p>Find and select the two stage feeds first. To start video previews and make a manual Take, put Ecamm in Preview Mode while neither recording nor streaming. Neither camera moves in this rehearsal build.</p>
     <label><input id="stageOffAir" type="checkbox"> The booth is off-air and safe for rehearsal.</label>
     <div class="actions"><button class="button" id="stageDiscover">Find NDI feeds</button><button class="button primary" id="stageStart">Start previews</button><button class="button" id="stageStop">Stop</button><button class="button" id="stageReadScenes">Load Ecamm scenes</button></div>
     <p class="hint" id="stageCurrent"></p>
-    <p id="stageStatus" role="status"></p><datalist id="stageSources"></datalist>
+    <p id="stageStatus" role="status"></p>
   </section>
   <div class="stage-grid">
     <article class="panel">
-      <h2>A · Wide safety</h2><label>NDI source<input id="stageSource0" list="stageSources" maxlength="200" placeholder="Exact NDI camera name"></label>
+      <h2>A · Wide safety</h2><label>Local NDI feed<select id="stageChoice0"><option value="">Find NDI feeds or enter a name below</option></select></label><label>Exact NDI name<input id="stageSource0" maxlength="200" placeholder="Choose above or enter the exact name"></label>
       <div class="stage-image"><img id="stageFeed0" alt="Wide stage preview. Tap a performer to preview a lock." hidden><span id="stagePoint0" class="stage-point" hidden></span></div>
       <p id="stageLabel0" class="hint"></p><label>Ecamm rehearsal scene<select id="stageScene0"><option value="">Load Ecamm scenes</option></select></label><button class="button" id="stageTake0" disabled>Take A in Ecamm preview</button>
     </article>
     <article class="panel">
-      <h2>B · Performer angle</h2><label>NDI source<input id="stageSource1" list="stageSources" maxlength="200" placeholder="Exact NDI camera name"></label>
+      <h2>B · Performer angle</h2><label>Local NDI feed<select id="stageChoice1"><option value="">Find NDI feeds or enter a name below</option></select></label><label>Exact NDI name<input id="stageSource1" maxlength="200" placeholder="Choose above or enter the exact name"></label>
       <div class="stage-image"><img id="stageFeed1" alt="Performer angle. Tap a performer to preview a lock." hidden><span id="stagePoint1" class="stage-point" hidden></span></div>
       <p id="stageLabel1" class="hint"></p><label>Ecamm rehearsal scene<select id="stageScene1"><option value="">Load Ecamm scenes</option></select></label><button class="button" id="stageTake1" disabled>Take B in Ecamm preview</button>
     </article>

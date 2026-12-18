@@ -68,3 +68,21 @@ test("cache telemetry summarizes actual runner downloads without exposing asset 
   assert.equal(describeRunnerCache({...input,cacheBytes:-1}),null);
   assert.equal(describeRunnerCache({}),null);
 });
+
+test("Stage source discovery uses the local helper without querying Ecamm", async()=>{
+  const {runInNewContext}=await import("node:vm");
+  const src=await readFile(new URL("./index.mjs",import.meta.url),"utf8");
+  const cut=src.split('if(input.action==="stageDiscover"){')[1].split('if(input.action==="stageStart"){')[0];
+  const input={action:"stageDiscover"};
+  let calls=0;
+  const ctx={input,user:"fixture",stageActor:()=>"fixture",helperAvailable:true,stageDiscoveryBusy:false,
+    config:{nativePath:"fixture"},shutdown:new AbortController(),
+    discoverStageSources:async()=>{calls++;return {sources:["West PTZ","East PTZ"]};},
+    rehearsalEcamm:{read:()=>{throw new Error("Discovery must not read Ecamm");}}};
+  const result=await runInNewContext("(async()=>{"+cut+")()",ctx);
+  assert.equal(result.ok,true);assert.deepEqual([...result.sources],["West PTZ","East PTZ"]);
+  assert.equal(calls,1);
+  ctx.helperAvailable=false;
+  const missing=await runInNewContext("(async()=>{"+cut+")()",ctx);
+  assert.match(missing.message,/Set up \/ repair NDI/);assert.equal(calls,1);
+});

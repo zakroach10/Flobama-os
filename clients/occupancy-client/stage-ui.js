@@ -16,6 +16,7 @@
         ||Boolean(feeds[i]?.lock&&feeds[i].lock.status!=="locked");
     }
     $("stageStart").disabled=pending||running;
+    for(const i of ids){$("stageSource"+i).disabled=running||pending;$("stageChoice"+i).disabled=running||pending;}
     $("stageStop").disabled=!running&&!pending;
   };
   function display(i, f){
@@ -56,11 +57,17 @@
   }
   window.stageUI={stop};
   $("stageDiscover").onclick=async()=>{
-    if(!$("stageOffAir").checked){say("Confirm the booth is off-air first.");return;}
     $("stageDiscover").disabled=true;
+    say("Finding local NDI feeds…");
     try{
       const r=await post("stageDiscover");
-      if(r.ok)$("stageSources").replaceChildren(...r.sources.map(s=>new Option(s,s)));
+      if(r.ok&&Array.isArray(r.sources)){
+        for(const i of ids){
+          const chooser=$("stageChoice"+i), prior=$("stageSource"+i).value;
+          chooser.replaceChildren(new Option("Choose a discovered feed",""),...r.sources.map(s=>new Option(s,s)));
+          if(r.sources.includes(prior))chooser.value=prior;
+        }
+      }
       say(r.message);
     }finally{$("stageDiscover").disabled=false;}
   };
@@ -84,6 +91,16 @@
     say("Map each camera to its matching scene.");update();
   };
   for(const i of ids){
+    $("stageChoice"+i).onchange=()=>{
+      const chosen=$("stageChoice"+i).value;
+      if(chosen){
+        const other=$("stageSource"+(1-i)).value;
+        if(other===chosen){$("stageChoice"+i).value="";say("Choose a different feed for each camera.");return;}
+        $("stageSource"+i).value=chosen;
+        $("stageMapping").checked=false;update();
+      }
+    };
+    $("stageSource"+i).oninput=()=>{$("stageChoice"+i).value=$("stageSource"+i).value;$("stageMapping").checked=false;update();};
     $("stageScene"+i).onchange=()=>{$("stageMapping").checked=false;update();};
     $("stageFeed"+i).onclick=async(e)=>{
       const box=e.currentTarget.getBoundingClientRect();
