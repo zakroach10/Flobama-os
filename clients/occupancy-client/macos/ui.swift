@@ -1,21 +1,59 @@
 import AppKit
 import WebKit
 
-final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate {
+final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     let address: URL
     var window: NSWindow?
     init(address: URL) { self.address = address }
+    @objc func openLogs() {
+        let folder = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/FloBamaOccupancy/logs", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            guard NSWorkspace.shared.open(folder) else { throw NSError(domain: "FloBamaOccupancy", code: 1) }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Could not open the diagnostics folder"
+            alert.informativeText = folder.path
+            alert.runModal()
+        }
+    }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == address.host,
+              message.frameInfo.request.url?.port == address.port else { return }
+        if message.name == "openLogs" { openLogs() }
+        if message.name == "copyDiagnostics", let value = message.body as? String, value.count <= 2000 {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(value, forType: .string)
+        }
+    }
+    private func showLoadError() {
+        let alert = NSAlert()
+        alert.messageText = "The local Occupancy dashboard could not connect"
+        alert.informativeText = "Quit and reopen the app to restart the local service. You can open the actual log folder here."
+        alert.addButton(withTitle: "Open Logs")
+        alert.addButton(withTitle: "OK")
+        if alert.runModal() == .alertFirstButtonReturn { openLogs() }
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showLoadError() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showLoadError() }
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.regular)
         let menu = NSMenu()
         let appItem = NSMenuItem()
         menu.addItem(appItem)
         let appMenu = NSMenu()
+        let logsItem = NSMenuItem(title: "Open Logs", action: #selector(openLogs), keyEquivalent: "l")
+        logsItem.target = self
+        appMenu.addItem(logsItem)
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(NSMenuItem(title: "Quit FloBama Occupancy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         appItem.submenu = appMenu
         NSApplication.shared.mainMenu = menu
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(self, name: "openLogs")
+        config.userContentController.add(self, name: "copyDiagnostics")
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 790),

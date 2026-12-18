@@ -1,4 +1,4 @@
-# FloBama Occupancy 0.3.0 — macOS desktop client
+# FloBama Occupancy 0.3.1 — macOS desktop client
 
 ## Install and open
 1. In FloBama OS → Cameras → Live Occupancy, generate or rotate the dedicated occupancy client token. Leave scanning disabled while setting up.
@@ -17,6 +17,12 @@ The service starts at login but is disarmed on every restart and requires a rece
 - A room scan switches the monitor to the configured PTZ camera while it pans through its calibrated presets. The live count updates for the current view; the **Current room scan subtotal** retains counts for completed distinct zones. Three fresh live detections from each settled zone are used for the actual median where available. If live frames are unavailable, the dedicated guarded capture is used and the live view briefly pauses to avoid duplicate inference. A canceled scan never publishes a final total.
 - Do not sum every live video frame: people may be visible in several shots. The full-room estimate still needs manually validated non-overlapping zones and existing safe preset IDs. For one stationary wide shot, simply use Live AI without configuring zones.
 - The live frames and overlays are private to the local Mac process; they never go to Supabase, FloBama OS or an external AI service.
+
+## Connection troubleshooting
+- Click **Connection & Logs** in the desktop window to see the exact server error, copy a token-free diagnostic summary or open the real logs folder in Finder. The app menu also has **Open Logs**. Startup failure alerts include an **Open Logs** button.
+- In Finder, press Command–Shift–G and paste `~/Library/Application Support/FloBamaOccupancy/logs`. The launcher creates setup.log, error.log and client.log before installing. These logs are local, not uploaded. Never share your config.json or client token.
+- HTTP 401 means credentials are missing or invalid: generate a new dedicated Occupancy token and reconnect. HTTP 503 identifies the specific server/database/settings problem when available. If the local dashboard cannot start, reopen the app; the launcher verifies the loopback server and attempts a single disarmed restart if needed.
+- Unarmed startup and authentication can wait up to 12 seconds for a cold server. PTZ permits and live AI authorization retain the tighter timeout and fail-closed safety.
 
 ## Safety and data
 - Each hardware action requires a local arm, freshly open desktop window, server permission, fresh idle Ecamm status, no active camera leases or recent commands, unchanged settings and active run claim. The native process waits for a fresh permit before recalling a preset. Unknown or disconnected states block movement. A movement already sent to hardware may take time to stop; cancellation does not issue conflicting return/stop commands.

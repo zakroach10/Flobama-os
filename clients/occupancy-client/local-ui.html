@@ -6,7 +6,7 @@
 
 .live-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}.live-controls .fields{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.live-controls label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}.live-controls select{background:#141a1f;border:1px solid var(--line);color:var(--text);padding:9px;border-radius:7px;max-width:230px}.live-badge{font-size:12px;color:var(--muted);font-weight:700}.live-badge.on{color:var(--green)}.view-tabs{display:flex;gap:6px;margin-bottom:12px}.view-tabs button{border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);padding:8px 10px;font:inherit;cursor:pointer}.view-tabs .active{border-color:var(--orange);color:var(--text);font-weight:700}.live-stage{background:#080b0d;min-height:210px;border-radius:8px;overflow:hidden;text-align:center;position:relative;display:grid;place-items:center}.live-stage canvas{width:100%;height:auto;display:block}.live-placeholder{padding:60px 24px;color:var(--muted);line-height:1.6}.live-stage .live-label{position:absolute;top:12px;left:12px;background:#12191bd9;color:var(--green);font-size:13px;font-weight:700;padding:7px 10px;border:1px solid #526c5b;border-radius:6px;pointer-events:none}.view-title{display:flex;align-items:center;justify-content:space-between;gap:10px}.running{color:var(--orange)}.live-number{color:var(--green)}.total-meta{font-size:12px;color:var(--muted);margin-top:5px}.sr-note{font-size:12px;color:var(--muted);line-height:1.55}
 </style></head><body><main>
-<header><div class="brand"><div class="logo">F</div><div><h1>FloBama Occupancy</h1><p class="sub">Local NDI camera analysis</p></div></div><div class="actions"><button class="button" id="reconnect">Reconnect</button><button class="button" id="arm">Enable Local Scans</button><button class="button danger" id="disarm">Disable Scans</button><button class="button primary" id="scan">Scan Now</button></div></header>
+<header><div class="brand"><div class="logo">F</div><div><h1>FloBama Occupancy</h1><p class="sub">Local NDI camera analysis</p></div></div><div class="actions"><button class="button" id="diagnostics">Connection &amp; Logs</button><button class="button" id="reconnect">Reconnect</button><button class="button" id="arm">Enable Local Scans</button><button class="button danger" id="disarm">Disable Scans</button><button class="button primary" id="scan">Scan Now</button></div></header>
 <div class="notice" id="notice"></div>
 <section class="armform" id="armform"><h2>Arm the local camera scanner</h2><p>Only enable this after testing the presets and confirming that any third-party or physical PTZ controllers are isolated. FloBama OS must also have scans enabled, and Ecamm must be idle.</p>
 <label><input type="checkbox" id="confirmed"> I verified that external PTZ controllers are isolated and the scan setup is safe.</label>
@@ -15,6 +15,7 @@
 <label>FloBama OS address <input id="apiBase" type="url" value="https://flobama-os.vercel.app" autocomplete="off"></label>
 <label>Client token <input id="clientToken" type="password" autocomplete="off"></label>
 <div class="actions"><button class="button primary" id="saveConnection">Connect</button><button class="button" id="cancelConnect">Cancel</button></div></section>
+<section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p></section>
 <div class="stats">
 <section class="stat"><small>Live visible people</small><div class="numeral live-number" id="liveCount">—</div><p class="hint" id="liveMeta">Start Live AI</p></section>
 <section class="stat"><small>Current room scan subtotal</small><div class="numeral running" id="runningTotal">—</div><p class="hint" id="runningMeta">Completed zones only</p></section>
@@ -39,13 +40,31 @@
 const $=id=>document.getElementById(id);
 let current=null,selected=null,rendered=null,inFlight=false,liveId=0,liveGeneration=0,cameraSignature="",liveSelected=null,liveMode=true;
 function text(id,value){$(id).textContent=value}
+function diagnostics(){
+ const c=current?.connection;
+ return ["FloBama Occupancy v0.3.1","Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown")].join("\n");
+}
+$("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","")};
+$("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");
+$("openLogs").onclick=()=>{
+ if(window.webkit?.messageHandlers?.openLogs){window.webkit.messageHandlers.openLogs.postMessage("open");return;}
+ text("diagnosticMessage","In Finder press Command+Shift+G and enter ~/Library/Application Support/FloBamaOccupancy/logs");
+};
+$("copyDiagnostics").onclick=async()=>{
+ const value=diagnostics();
+ try{
+  if(window.webkit?.messageHandlers?.copyDiagnostics){window.webkit.messageHandlers.copyDiagnostics.postMessage(value);}
+  else await navigator.clipboard.writeText(value);
+  text("diagnosticMessage","Connection summary copied.");
+ }catch{text("diagnosticMessage","Select the connection summary and copy it manually.");}
+};
 async function control(action,extra={}){
   $("message").textContent="";inFlight=true;refreshButtons();
   try{const res=await fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});const data=await res.json();text("message",data.message||data.error||"");}
   catch{text("message","Could not reach the local client.");}
   finally{inFlight=false;await poll()}
 }
-$("reconnect").onclick=()=>{$("reconnectform").classList.add("open");$("clientToken").value=""};
+$("reconnect").onclick=()=>{$("reconnectform").classList.add("open");$("clientToken").value="";if(current?.connection?.address?.startsWith("https://"))$("apiBase").value=current.connection.address};
 $("cancelConnect").onclick=()=>{$("reconnectform").classList.remove("open");$("clientToken").value=""};
 $("saveConnection").onclick=()=>{const token=$("clientToken").value.trim();$("clientToken").value="";$("reconnectform").classList.remove("open");control("reconnect",{apiBase:$("apiBase").value.trim(),token})};
 $("arm").onclick=()=>{$("armform").classList.add("open");$("confirmed").checked=false};
@@ -151,7 +170,7 @@ function render(s){
  text("runningTotal",s.runningTotal??"—");text("runningMeta",s.scanning?s.frames.length+" zone(s) retained so far":"Completed zones only");
  text("total",s.total??"—");text("completed",s.completedAt?new Date(s.completedAt).toLocaleString():"No completed scans");
  text("local",s.armed?"Armed":"Disabled");text("expiry",s.armedUntil?"Until "+new Date(s.armedUntil).toLocaleTimeString():"Arm only when safe");
- text("status",s.connected?s.status:"Client disconnected");text("reason",s.reason||"");
+ text("status",s.connection?.connecting?"Connecting…":s.connected?s.status:"FloBama OS disconnected");text("reason",s.reason||"");if($("diagnosticsform").classList.contains("open"))text("diagnosticSummary",diagnostics());
  $("notice").classList.toggle("visible",!s.ready&&!s.scanning);text("notice",s.reason||"Scan authorization is not ready.");
  text("partial",s.scanning?"Scan in progress; zone counts are not a final total.":s.previewState||"");
  if(!s.frames.length){selected=null;rendered=null;renderFrame(null)}
@@ -164,6 +183,6 @@ function render(s){
  for(const f of s.frames){const b=document.createElement("button");b.className="zone"+(f.id===selected?" active":"");const name=document.createElement("span");name.textContent=f.label;const n=document.createElement("strong");n.textContent=f.count;b.append(name,n);b.onclick=()=>{showLive(false);selected=f.id;renderFrame(f);zones.querySelectorAll("button").forEach(x=>x.classList.remove("active"));b.classList.add("active")};zones.appendChild(b)}
  refreshButtons()
 }
-async function poll(){try{const r=await fetch("state",{cache:"no-store"});if(!r.ok)throw Error();render(await r.json())}catch{current=null;clearLive("Local client disconnected.");text("status","Local client disconnected");refreshButtons()}}
+async function poll(){try{const r=await fetch("state",{cache:"no-store"});if(!r.ok)throw Error();render(await r.json())}catch{current=null;clearLive("Local client disconnected.");text("status","Local client disconnected");text("reason","Quit and reopen FloBama Occupancy to restart the local service. Open Connection & Logs for diagnostics.");if($("diagnosticsform").classList.contains("open"))text("diagnosticSummary",diagnostics());refreshButtons()}}
 poll();setInterval(poll,900);pollLive();
 </script></body></html>

@@ -11,6 +11,9 @@ NODE="${OCCUPANCY_NODE_BIN:-$(command -v node || true)}"
 "$NODE" -e 'if(Number(process.versions.node.split(".")[0])<20)process.exit(1)'
 mkdir -p "$APP/client/native" "$APP/client/macos" "$APP/logs" "$HOME/Library/LaunchAgents"
 chmod 700 "$APP"
+umask 077
+touch "$APP/logs/setup.log" "$APP/logs/error.log" "$APP/logs/client.log"
+chmod 600 "$APP/logs/setup.log" "$APP/logs/error.log" "$APP/logs/client.log"
 # Check dependencies before touching the running service.
 xcode-select -p >/dev/null 2>&1 || { echo "Install Apple Command Line Tools first (xcode-select --install)."; exit 1; }
 bash "$SRC/native/build.sh" --check
@@ -24,7 +27,7 @@ if [[ ! -f "$APP/config.json" || "${1:-}" == "--configure" ]]; then
   read -r -s -p "Independent Occupancy token: " TOKEN; echo
   printf '%s\n%s\n' "$BASE" "$TOKEN" | "$NODE" -e '
     const fs=require("node:fs");
-    const [apiBase,token]=fs.readFileSync(0,"utf8").split("\n");
+    const [apiBase,token]=fs.readFileSync(0,"utf8").split("\n").map(v=>v.trim());
     let url;try{url=new URL(apiBase)}catch{throw Error("Invalid HTTPS address")}
     if(url.protocol!=="https:"||url.username||url.password||!(/^[A-Za-z0-9_-]{43}$/.test(token)))throw Error("Invalid URL or token");
     fs.writeFileSync(process.argv[1],JSON.stringify({apiBase:url.origin,token},null,2),{mode:0o600});' "$staging/config.json"
@@ -67,6 +70,6 @@ fs.writeFileSync(plist,`<?xml version="1.0" encoding="UTF-8"?>
 JS
 plutil -lint "$PLIST"
 printf '%s\n' "$NODE" > "$APP/node-path"
-cp "$SRC/VERSION" "$APP/VERSION"
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
+cp "$SRC/VERSION" "$APP/VERSION"
 echo "Installed FloBama Occupancy desktop client (DISARMED)."

@@ -39,14 +39,50 @@ export async function localInterlock(config, now = Date.now()) {
   } catch { return { localReady:false,localReason:"Native helper, local arming file, or Ecamm Local Runner unavailable." }; }
 }
 
-export function createApi(config) {
+// Only fixed diagnostic strings are exposed to the UI/logs; never include tokens,
+// raw responses, or request headers. Slow disarmed polls are not hardware permits.
+const API_ERRORS={
+  "Occupancy client token required.":"Client token missing or malformed. Copy a fresh Occupancy token from FloBama OS.",
+  "Invalid occupancy client credential.":"Client token expired or invalid. Generate a new Occupancy token and reconnect.",
+  "Occupancy migration or database unavailable.":"Occupancy migration or database unavailable. Contact the FloBama OS administrator.",
+  "Occupancy settings unavailable.":"Occupancy settings are missing or unavailable for this venue.",
+  "Service unavailable.":"FloBama OS server configuration is unavailable.",
+  "Invalid occupancy client payload.":"Client and server versions are incompatible. Download the latest client.",
+  "Could not update status.":"FloBama OS could not write the client heartbeat.",
+};
+export function connectionError(error){
+  return error instanceof OccupancyConnectionError?error.message:"Local client operation failed. Open Logs for details.";
+}
+class OccupancyConnectionError extends Error {}
+export function createApi(config,{fetcher=fetch}={}) {
   return async (payload) => {
-    const res = await fetch(new URL("/api/agent/v1/occupancy",config.apiBase), {
-      method:"POST",redirect:"error",headers:{"content-type":"application/json",authorization:`Bearer ${config.token}`},
-      body:JSON.stringify(payload),signal:AbortSignal.timeout(2500),
-    });
-    if (!res.ok) throw new Error(`Occupancy service returned ${res.status}`);
-    return res.json();
+    const relaxed=payload.operation==="poll"&&payload.localReady===false||payload.operation==="monitor"&&!payload.ecammUuid;
+    const timeout=relaxed?12000:2500;
+    let res;
+    try{
+      res=await fetcher(new URL("/api/agent/v1/occupancy",config.apiBase),{
+        method:"POST",redirect:"manual",headers:{"content-type":"application/json",authorization:`Bearer ${config.token}`},
+        body:JSON.stringify(payload),signal:AbortSignal.timeout(timeout),
+      });
+    }catch(error){
+      const code=error?.cause?.code;
+      let message="Could not reach FloBama OS. Check internet access and the HTTPS address.";
+      if(error?.name==="TimeoutError"||code==="UND_ERR_CONNECT_TIMEOUT")message="FloBama OS connection timed out. Check internet access; retrying.";
+      else if(["ENOTFOUND","EAI_AGAIN"].includes(code))message="FloBama OS address could not be resolved. Check the URL and DNS.";
+      else if(typeof code==="string"&&/CERT|TLS|SSL/.test(code))message="HTTPS certificate verification failed. Check the Mac clock and network.";
+      throw new OccupancyConnectionError(message);
+    }
+    if(res.status>=300&&res.status<400)throw new OccupancyConnectionError("FloBama OS redirected the request. Use the direct HTTPS site address.");
+    if(!res.ok){
+      const detail=await res.json().catch(()=>null);
+      const fixed=Object.hasOwn(API_ERRORS,detail?.error)?API_ERRORS[detail.error]:null;
+      const fallback=res.status===401||res.status===403?"Check or regenerate the dedicated Occupancy client token.":res.status===404?"Check the FloBama OS website address and app version.":res.status===429?"Server busy; retry shortly.":"Check FloBama OS availability and settings.";
+      throw new OccupancyConnectionError(`HTTP ${res.status}: ${fixed||fallback}`);
+    }
+    let data;
+    try{data=await res.json();}catch{throw new OccupancyConnectionError("FloBama OS returned an unreadable response. Check the website address.");}
+    if(!data||typeof data!=="object"||Array.isArray(data))throw new OccupancyConnectionError("FloBama OS returned an unexpected response.");
+    return data;
   };
 }
 
