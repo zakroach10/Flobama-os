@@ -7,9 +7,10 @@ import { localInterlock, localEcammStatus, createApi, connectionError, nativeCom
 import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
 import { createUpdater } from "./updater.mjs";
-import { readWallQueue,readWallImage } from "./wall-queue.mjs";
+import { readWallQueue,readWallImage,openWallMonitorVideo } from "./wall-queue.mjs";
 import { directWallPlayerPort } from "./direct-wall.mjs";
 import { readRunnerSetup,saveRunnerSetup,runnerPortInUse } from "./runner-setup.mjs";
+import { createManagedRunner } from "./managed-runner.mjs";
 import { createDesktopAuthorization, DESKTOP_ORIGIN } from "./desktop-session.mjs";
 import { occupancyEnabled, readRunnerStatus } from "./venue-desktop.mjs";
 
@@ -28,9 +29,11 @@ const cameraAccess=()=>desktop.active()?.occupancy===true&&new URL(config.apiBas
 let enabled=occupancyEnabled(raw);
 let helperAvailable=await access(config.nativePath).then(()=>true,()=>false);
 let runner=null,runnerBusy=false,runnerSetupBusy=false,wallQueue=null,wallBusy=false;
+let wallPort=null;
 const canViewWall=()=>desktop.active()?.modules.includes("wall")===true;
-const refreshWall=async()=>{if(wallBusy)return;if(!canViewWall()){wallQueue=null;return;}wallBusy=true;try{const result=await readWallQueue(config.runnerPort);wallQueue=canViewWall()?result:null;}finally{wallBusy=false;}};
-const refreshRunner=async()=>{if(runnerBusy)return;runnerBusy=true;try{runner=await readRunnerStatus(config.runnerPort);}finally{runnerBusy=false;}};
+const refreshWall=async()=>{if(wallBusy)return;if(!canViewWall()){wallQueue=null;return;}wallBusy=true;try{const setup=await readRunnerSetup().catch(()=>null);
+  const port=Number(setup?.paired?setup.bindPort:config.runnerPort), result=await readWallQueue(port);wallPort=port;wallQueue=canViewWall()?result:null;}finally{wallBusy=false;}};
+const refreshRunner=async()=>{if(runnerBusy)return;runnerBusy=true;try{const setup=await readRunnerSetup().catch(()=>null);runner=await readRunnerStatus(Number(setup?.paired?setup.bindPort:config.runnerPort));}finally{runnerBusy=false;}};
 const saveSettings=async patch=>{const saved={...raw,...patch};await writeFile(configFile+".tmp",JSON.stringify(saved,null,2),{mode:0o600});await rename(configFile+".tmp",configFile);Object.assign(raw,saved);};
 let requestApi=createApi(config);
 const shutdown=new AbortController();
@@ -40,6 +43,7 @@ let status=enabled?"Connecting…":"Disabled",reason=enabled?"Local scans are di
 let lastConnectionError="", lastErrorAt=0, reconnecting=false, connectionGeneration=0, updating=false;
 const installedVersion=(await readFile(resolve(here,"VERSION"),"utf8")).trim();
 const updater=createUpdater({configDir,current:installedVersion});
+const managedRunner=createManagedRunner({entry:resolve(configDir,"runner-bundles",installedVersion,"index.mjs"),logFile:resolve(configDir,"logs","runner.log")});
 const recordConnectionError=(error)=>{
   const message=connectionError(error);
   if(message!==lastConnectionError||Date.now()-lastErrorAt>60000){
@@ -94,7 +98,9 @@ const monitoringTimers=[
   setInterval(()=>void monitor.checkCloudNow(),650),
 ];
 const state=()=>{const actor=desktop.active(),camera=cameraAccess();return {
-  wall:canViewWall()&&wallQueue&&Date.now()-wallQueue.at<8000?{...wallQueue,items:wallQueue.items.map(({previewAsset,...item})=>({...item,hasPreview:Boolean(previewAsset)}))}:null,
+  wall:canViewWall()&&wallQueue&&Date.now()-wallQueue.at<8000?{...wallQueue,
+    monitor:wallQueue.monitor?{id:wallQueue.monitor.id,loop:wallQueue.monitor.loop,offset:wallQueue.monitor.offset}:null,
+    items:wallQueue.items.map(({previewAsset,monitorAsset,...item})=>({...item,hasPreview:Boolean(previewAsset)}))}:null,
   desktop:actor?{name:actor.name,role:actor.role,modules:actor.modules,occupancy:actor.occupancy,configureOccupancy:actor.configureOccupancy,localSettings:actor.localSettings,configureRunner:actor.configureRunner,runnerStatus:actor.runnerStatus}:null,
   connected:camera&&connected&&Date.now()-lastPoll<10000,scanning:camera&&scanning,ready:camera&&ready&&Date.now()-uiSeenAt<=10000,
   occupancy:{enabled:camera&&enabled,paired:camera&&/^[A-Za-z0-9_-]{43}$/.test(config.token),helperAvailable:camera&&helperAvailable},runner:actor?.runnerStatus?runner:null,
@@ -106,10 +112,20 @@ const state=()=>{const actor=desktop.active(),camera=cameraAccess();return {
 }};
 const ui=await startLocalUi({
   configDir,state,desktopChallenge:()=>desktop.challenge,canViewFrames:cameraAccess,
+  wallVideo:async (id,range,signal)=>{
+    const actor=desktop.active(),monitor=wallQueue?.monitor;
+    if(!canViewWall()||!monitor||monitor.id!==id||Date.now()-wallQueue.at>8000)return null;
+    const result=await openWallMonitorVideo(wallPort,monitor.asset,range,signal);
+    if(actor?.userId!==desktop.active()?.userId||!canViewWall()||wallQueue?.monitor?.id!==id){
+      await result?.body.cancel().catch(()=>{});return null;
+    }
+    return result;
+  },
+  canViewWall,
   wallImage:async (index,key)=>{
     if(!canViewWall()||!wallQueue||Date.now()-wallQueue.at>8000)return null;
     const item=wallQueue.items[index];const asset=item?.previewAsset;if(!asset||item.previewKey!==key)return null;
-    const result=await readWallImage(config.runnerPort,asset);return canViewWall()?result:null;
+    const result=await readWallImage(wallPort,asset);return canViewWall()?result:null;
   },onSeen:()=>{uiSeenAt=Date.now()},
   frameById:id=>frames.find(f=>f.id===id)?.preview,
   liveFrame:after=>monitor.frame(after),
@@ -163,16 +179,23 @@ const ui=await startLocalUi({
       if(!actor.configureRunner||process.platform!=="darwin")return {ok:false,message:"Mac administrator Screens access is required."};
       try{
         if(input.action==="runnerSetupRead")return {ok:true,runnerSetup:await readRunnerSetup()};
-        // Refuse to launch or alter a runner while active. No automatic restart.
+        if(input.action==="runnerOpen"){
+          if(runnerSetupBusy)return {ok:false,message:"Wait for setup to finish."};
+          runnerSetupBusy=true;
+          try{
+            return await managedRunner.start({defaultPort:config.runnerPort,
+              authorized:()=>!updating&&desktop.active()?.userId===actor.userId&&desktop.active()?.configureRunner===true});
+          }finally{runnerSetupBusy=false;}
+        }
+        // Refuse to alter an existing runner while active. No automatic restart.
+        if(managedRunner.isStarting())return {ok:false,message:"Local Runner is active. Change its setup only when it is safe and stopped."};
         if((await Promise.all([...new Set([4173,config.runnerPort,Number((await readRunnerSetup()).bindPort)])].map(runnerPortInUse))).some(Boolean))return {ok:false,message:"A Local Runner port is in use. Stop the existing runner or resolve the port conflict outside show time before changing setup."};
-        if(input.action==="runnerOpen"&&runnerSetupBusy)return {ok:false,message:"Wait for setup to finish."};
-        if(input.action==="runnerOpen")return {ok:true,openRunner:true,message:"Opening the installed Local Runner."};
         if(scanning||reconnecting||runnerSetupBusy)return {ok:false,message:"Finish the active operation before configuring the runner."};
         runnerSetupBusy=true;
         const authorized=()=>desktop.active()?.userId===actor.userId&&desktop.active()?.configureRunner===true;
         try{
           const runnerSetup=await saveRunnerSetup(input,{authorized});
-          return {ok:true,runnerSetup,message:"Runner configuration saved. Open Local Runner when it is safe to do so."};
+          return {ok:true,runnerSetup,message:"Runner configuration saved. Start Local Runner when it is safe to do so."};
         }finally{runnerSetupBusy=false;}
       }catch(error){return {ok:false,message:String(error.message).slice(0,220)};}
     }

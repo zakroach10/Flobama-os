@@ -21,7 +21,7 @@ export async function runnerPortInUse(port){
 }
 export async function readRunnerSetup(path=runnerConfigPath){
   const v=await readConfig(path);
-  return {paired:Boolean(v.token&&v.deviceId),label:String(v.label).slice(0,100),obsHost:String(v.obsHost).slice(0,120),obsPort:String(v.obsPort),passwordSaved:Boolean(v.obsPassword),bindPort:v.bindPort};
+  return {paired:Boolean(v.token&&v.deviceId),label:String(v.label).slice(0,100),obsHost:String(v.obsHost).slice(0,120),obsPort:String(v.obsPort),passwordSaved:Boolean(v.obsPassword),bindHost:v.bindHost,bindPort:v.bindPort};
 }
 export async function saveRunnerSetup(input,{path=runnerConfigPath,fetcher=fetch,authorized=()=>true}={}){
   const label=typeof input.label==="string"?input.label.trim():"";

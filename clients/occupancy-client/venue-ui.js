@@ -80,7 +80,7 @@
  }
  function open(key){
   if(!canUse(key)||!titles[key])return;
-  stopSyphon();epoch++;module=key;wallTabKey="live";libraryBin="artists";studioViews={};scheduleRequested=false;draggedItem=null;data=null;selected=null;libraryQuery="";playlistId="";editorItems=[];timerSnapshot=null;
+  clearRunnerMonitor();stopSyphon();epoch++;module=key;wallTabKey="live";libraryBin="artists";studioViews={};scheduleRequested=false;draggedItem=null;data=null;selected=null;libraryQuery="";playlistId="";editorItems=[];timerSnapshot=null;
   document.body?.classList.toggle("wall-dashboard",key==="wall");
   panel.hidden=false;byId("venueTitle").textContent=titles[key];byId("venueRefresh").hidden=!reads.has(key);body.replaceChildren();
   note("Connecting to FloBama OS…");
@@ -92,7 +92,7 @@
    if(busy){const wait=()=>{if(module!==key||epoch!==opened)return;if(busy)setTimeout(wait,200);else reload()};const opened=epoch;setTimeout(wait,200)}else reload();
   }else{note("Create a visual locally, preview, then send it to the wall.");render()}
  }
- function close(){stopSyphon();document.body?.classList.remove("wall-dashboard");module=null;epoch++;data=null;selected=null;timerSnapshot=null;body.replaceChildren();panel.hidden=true;note("")}
+ function close(){clearRunnerMonitor();stopSyphon();document.body?.classList.remove("wall-dashboard");module=null;epoch++;data=null;selected=null;timerSnapshot=null;body.replaceChildren();panel.hidden=true;note("")}
  function check(actor){
   if(module&&!actor?.modules?.includes(module)){close();showPage("dashboard")}
  }
@@ -120,6 +120,43 @@
  }
  const syphonBridge=(operation,id)=>window.webkit?.messageHandlers?.syphonPreview?.postMessage({operation,...(id?{id}:{})});
  let syphonChoice="",syphonActive=false,syphonReading=false,syphonEpoch=0,syphonFrameAt=0,syphonJPEG="",syphonSource="";
+ let runnerMonitorKey="",runnerMonitorNode=null,runnerMonitorReady=false;
+ function clearRunnerMonitor(){
+  const node=runnerMonitorNode;
+  runnerMonitorKey="";runnerMonitorNode=null;runnerMonitorReady=false;
+  if(node?.tagName==="VIDEO"){node.pause();node.removeAttribute("src");node.load()}
+  node?.remove();
+ }
+ function updateRunnerMonitor(useSyphon=false){
+  const pane=byId("studioRunnerMonitor"),queue=current?.wall;
+  if(!pane||!canUse("wall")||module!=="wall"||wallTabKey!=="live"||useSyphon||!queue||Date.now()-queue.at>=8000){
+   clearRunnerMonitor();if(pane)pane.hidden=true;return false;
+  }
+  const item=queue.current!=null?queue.items[queue.current]:null;
+  const video=queue.monitor&&/^[a-f0-9]{24}$/.test(queue.monitor.id)?queue.monitor:null;
+  const graphic=item?.kind==="image"&&item.hasPreview&&/^[a-f0-9]{16}$/.test(item.previewKey)&&Number.isInteger(item.index)&&item.index>=0&&item.index<120?item:null;
+  const key=video?"v:"+video.id:graphic?"i:"+graphic.index+":"+graphic.previewKey:"";
+  if(!key){clearRunnerMonitor();pane.hidden=true;return false}
+  if(key!==runnerMonitorKey){
+   clearRunnerMonitor();runnerMonitorKey=key;
+   const node=element(video?"video":"img","studio-runner-media");
+   runnerMonitorNode=node;
+   const ready=()=>{if(runnerMonitorNode===node){runnerMonitorReady=true;displaySyphon()}};
+   node.onerror=()=>{if(runnerMonitorNode===node){runnerMonitorReady=false;displaySyphon()}};
+   if(video){
+    node.setAttribute("aria-label","Muted preview from Local Runner");node.muted=true;node.defaultMuted=true;node.playsInline=true;node.autoplay=true;node.loop=video.loop===true;
+    node.preload="auto";node.disablePictureInPicture=true;node.onloadeddata=ready;
+    node.onloadedmetadata=()=>{if(video.offset>0&&Number.isFinite(node.duration)&&video.offset<node.duration)node.currentTime=video.offset};
+    node.onended=()=>{if(!node.loop&&runnerMonitorNode===node){runnerMonitorReady=false;displaySyphon()}};
+    node.src="wall-monitor/"+video.id;
+   }else{
+    node.alt="Current Local Runner graphic";node.onload=ready;node.src="wall-preview/"+graphic.index+"/"+graphic.previewKey;
+   }
+  }
+  if(runnerMonitorNode?.parentElement!==pane)pane.replaceChildren(runnerMonitorNode);
+  pane.hidden=!runnerMonitorReady;
+  return runnerMonitorReady;
+ }
  function displaySyphon(){
   const panel=byId("studioSyphonFrame"),hint=byId("studioProgramLabel");
   if(!panel||!hint)return;
@@ -127,9 +164,10 @@
   panel.hidden=!fresh;
   if(fresh&&panel.getAttribute("src")!==syphonJPEG)panel.src=syphonJPEG;
   else if(!fresh)panel.removeAttribute("src");
+  const runner=updateRunnerMonitor(Boolean(fresh));
   const stage=byId("studioStage");
-  if(stage)stage.classList.toggle("studio-program-connected",Boolean(fresh));
-  hint.textContent=fresh?"Syphon · "+syphonSource:"No live feed · scheduled or configured cue";
+  if(stage)stage.classList.toggle("studio-program-connected",Boolean(fresh)||runner);
+  hint.textContent=fresh?"Syphon · "+syphonSource:runner?"Local Runner preview · muted":current?.wall?"No playable local visual · configured cue":"Local Runner unavailable · configured cue";
  }
  function stopSyphon(){
   if(!syphonActive&&!syphonChoice)return;
@@ -178,7 +216,7 @@
   return div("studio-syphon-tools",div("actions",search,options,connect,stop),hint);
  }
  function wallTab(key,bin){
-  if(key!=="live")stopSyphon();
+  if(key!=="live"){clearRunnerMonitor();stopSyphon();}
   if(bin){libraryBin=bin;libraryQuery=""}
   wallTabKey=key;
   render();
@@ -193,7 +231,8 @@
  function productionStage(){
   const fallback=div("studio-stage-fallback");fallback.id="studioStageFallback";
   const frame=element("img","studio-syphon-frame");frame.id="studioSyphonFrame";frame.alt="Selected local Syphon program feed";frame.hidden=true;
-  const stage=div("studio-stage",fallback,frame);stage.id="studioStage";
+  const runner=div("studio-runner-monitor");runner.id="studioRunnerMonitor";runner.hidden=true;
+  const stage=div("studio-stage",fallback,runner,frame);stage.id="studioStage";
   const programLabel=element("span","studio-chip","No live feed");programLabel.id="studioProgramLabel";
   const next=div("studio-next");next.id="studioNext";
   const clock=element("strong","studio-time","—");clock.id="studioTime";
@@ -217,7 +256,7 @@
  function stageImage(local,scene){
   if(local?.hasPreview)return wallCard(local,"RUNNER SCHEDULE",deliveryLabel(local));
   if(scene)return thumb(scene.preview_url,scene.media_kind==="video"?"VIDEO CUE":scene.kind==="obs"?"OBS SCENE":"VISUAL CUE");
-  return div("studio-stage-empty",element("strong","","No preview available"),small("FloBama OS does not receive a live OBS program image from this Runner."));
+  return div("studio-stage-empty",element("strong","","No preview available"),small("Local Runner previews cached visuals on this Mac, not the physical display or OBS scenes."));
  }
  function updateProductionStage(){
   const stage=byId("studioStageFallback");if(!stage)return;
@@ -714,7 +753,7 @@
   }
  }
  setInterval(()=>{if(module==="wall"&&wallTabKey==="live"&&syphonActive){displaySyphon();void pollSyphon()}},400);
- setInterval(()=>{if(module==="timer")drawTimerState();if(module==="wall"&&wallTabKey==="live"&&canUse("wall")){updateProductionStage();updateAdList()}},250);
+ setInterval(()=>{if(module==="timer")drawTimerState();if(module==="wall"&&wallTabKey==="live"&&canUse("wall")){updateProductionStage();updateAdList()}displaySyphon()},250);
  setInterval(()=>{if(["wall","stationWall","server","timer"].includes(module)&&!busy&&canUse(module))void pollVenue()},8000);
  window.venueUI={open,close,check,titles};
 })();

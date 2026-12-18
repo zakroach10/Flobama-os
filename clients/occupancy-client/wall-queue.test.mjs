@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeQueue,readWallImage,readWallQueue } from "./wall-queue.mjs";
+import { describeQueue,readWallImage,readWallQueue,openWallMonitorVideo } from "./wall-queue.mjs";
 test("the runner rotation estimates current/next slots from the actual schedule",()=>{
   const queue=describeQueue({mode:"playlist",startedAt:new Date(1000).toISOString(),items:[
     {mediaKind:"image",url:"/media/graphic",durationSeconds:10},{mediaKind:"video",url:"/media/clip",durationSeconds:20}
@@ -26,4 +26,37 @@ test("wall previews accept only bounded local images and never follow redirects"
 test("queue distinguishes local files from live streams and scenes",()=>{
  const q=describeQueue({mode:"playlist",items:[{kind:"media",mediaKind:"video",url:"/media/clip"},{kind:"media",mediaKind:"youtube",url:"https://example.test/video"},{kind:"obs"},{kind:"media",url:null}]});
  assert.deepEqual(q.items.map(i=>i.delivery),["local","stream","scene","pending"]);
+});
+
+test("Runner monitor uses only the currently scheduled cached media and keys each run",()=>{
+  const manifest={mode:"playlist",revision:"a",startedAt:new Date(1000).toISOString(),items:[
+    {mediaKind:"video",url:"/media/opener",durationSeconds:10},
+    {mediaKind:"youtube",url:"https://example.test/free",durationSeconds:5}
+  ]};
+  const a=describeQueue(manifest,3000);
+  assert.equal(a.monitor.asset,"opener");
+  assert.equal(a.monitor.offset,2);
+  assert.equal(a.monitor.loop,false);
+  assert.equal(describeQueue(manifest,12000).monitor,null);
+  assert.notEqual(describeQueue({...manifest,revision:"b"},3000).monitor.id,a.monitor.id);
+  assert.equal(describeQueue({mode:"scene",items:[manifest.items[0]]}).monitor.loop,true);
+  assert.equal(describeQueue({mode:"scene",items:[{mediaKind:"video",url:"/recordings/0123456789abcdef/media"}]}).monitor,null);
+});
+
+test("Runner video proxy does not follow redirects, arbitrary paths, or non-video payloads",async()=>{
+  const range="bytes=5-9",c=new AbortController();
+  const clip=await openWallMonitorVideo(4173,"opener",range,c.signal,async(url,opts)=>{
+    assert.equal(url,"http://127.0.0.1:4173/media/opener");
+    assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");assert.equal(opts.headers.range,range);
+    return new Response("12345",{status:206,headers:{"Content-Type":"video/mp4","Content-Range":"bytes 5-9/20","Content-Length":"5"}});
+  });
+  assert.equal(clip.status,206);assert.equal(clip.headers["content-range"],"bytes 5-9/20");
+  assert.equal(await new Response(clip.body).text(),"12345");
+  let called=false;
+  for(const [asset,requestRange] of [["..",range],["a/b",range],["ok","bytes=0-2,5-9"]]){
+    assert.equal(await openWallMonitorVideo(4173,asset,requestRange,c.signal,async()=>{called=true}),null);
+  }
+  assert.equal(called,false);
+  assert.equal(await openWallMonitorVideo(4173,"opener",range,c.signal,async()=>new Response("<html>",{headers:{"Content-Type":"text/html"}})),null);
+  assert.equal(await openWallMonitorVideo(4173,"opener",range,c.signal,async()=>Response.redirect("https://example.test/")),null);
 });

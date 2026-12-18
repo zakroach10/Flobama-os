@@ -30,3 +30,27 @@ test("local app isolates control and frame routes from external websites",async(
     assert.equal(JSON.parse(await readFile(join(dir,"ui.json"),"utf8")).url,ui.url);
   }finally{await ui.close();await rm(dir,{recursive:true,force:true});}
 });
+
+test("only authorized local dashboard requests can read Runner video; range and GET-only semantics are preserved",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"flobama-monitor-"));
+  const id="4".repeat(24);let allowed=false,requests=0;
+  const ui=await startLocalUi({configDir:dir,state:()=>({}),onSeen(){},frameById:()=>null,
+    canViewWall:()=>allowed,
+    wallVideo:async (key,range)=>{
+      requests++;assert.equal(key,id);assert.equal(range,"bytes=0-1");
+      return {status:206,headers:{"Content-Type":"video/mp4","Content-Range":"bytes 0-1/8"},body:new Response("ab").body};
+    }
+  });
+  try{
+    const target=ui.url+"wall-monitor/"+id,headers={Range:"bytes=0-1"};
+    assert.equal((await fetch(target,{headers})).status,403);
+    assert.equal(requests,0);allowed=true;
+    assert.equal((await fetch(new URL(ui.url).origin+"/wall-monitor/"+id,{headers})).status,404);
+    assert.equal((await fetch(target,{method:"POST",headers})).status,404);
+    assert.equal((await fetch(target+"?url=/control",{headers})).status,404);
+    assert.equal(requests,0);
+    const r=await fetch(target,{headers});
+    assert.equal(r.status,206);assert.equal(r.headers.get("content-range"),"bytes 0-1/8");
+    assert.equal(await r.text(),"ab");assert.equal(requests,1);
+  }finally{await ui.close();await rm(dir,{recursive:true,force:true});}
+});

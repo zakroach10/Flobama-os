@@ -91,7 +91,7 @@ body.wall-dashboard{overflow:hidden}
 .studio-stage-fallback{position:absolute;inset:0;display:grid;place-items:center}
 .studio-stage-fallback>.venue-thumb,.studio-stage-fallback>.wall-card{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;border-radius:0}
 .studio-stage-fallback>.wall-card .wall-meta{display:none}
-.studio-stage .studio-syphon-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#101012}
+.studio-stage .studio-runner-monitor,.studio-stage .studio-runner-media,.studio-stage .studio-syphon-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#101012;pointer-events:none}
 .studio-program-connected .studio-stage-fallback{visibility:hidden}
 .studio-syphon-tools{flex:none;margin:2px 0 4px}
 .studio-syphon-tools .actions{gap:4px;align-items:center}
@@ -106,7 +106,7 @@ body.wall-dashboard{overflow:hidden}
 <p class="nav-label">Production</p>
 <button class="nav" data-module="production">Production</button><button class="nav" data-module="cameras">Cameras</button><button class="nav" data-page="occupancy">Occupancy</button>
 <p class="nav-label">System</p><button class="nav" data-page="settings">Settings</button><button class="nav" data-module="admin">Venue Administration</button>
-</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.5.4</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
+</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.5.5</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
 <div id="globalMessage" role="status"></div>
 <section class="armform" id="updateform"><h2>App updates</h2><p id="updateStatus">Check the production release for a newer version.</p><div class="actions"><button class="button primary" id="checkUpdate">Check for Updates</button><button class="button primary" id="installUpdate" hidden>Install &amp; Restart</button><button class="button" id="closeUpdate">Close</button></div><p class="hint">Updates are downloaded from FloBama OS, verified, and installed only after your approval. Scans remain disabled after restarting.</p></section>
 <section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p><label>Ecamm Local Runner port <input id="runnerPort" type="number" min="1" max="65535" value="4173"></label><button class="button" id="saveRunner">Save Runner Port</button></section>
@@ -158,7 +158,7 @@ body.wall-dashboard{overflow:hidden}
 </div>
 <section class="panel" id="runnerSetupPanel" style="margin-top:16px" hidden>
 <h2>LED Wall · Local Runner setup</h2>
-<p class="hint" id="runnerSetupStatus">Load existing Mac settings or create a pairing code.</p>
+<p class="hint" id="runnerSetupStatus">Load existing Mac settings or create a pairing code. Start the built-in Runner only when it is safe to resume wall playback; do not also open the standalone Runner.</p>
 <div class="actions" style="margin:14px 0"><button class="button" data-module="wall">Screens / create pairing code</button><button class="button" id="loadRunnerSetup">Load settings</button></div>
 <div id="runnerSetupFields" class="runner-fields">
 <label>Runner name<input id="runnerLabel" maxlength="100" value="FloBama Local Runner"></label>
@@ -167,8 +167,8 @@ body.wall-dashboard{overflow:hidden}
 <label>OBS password <input id="runnerObsPass" type="password" maxlength="512" placeholder="Leave blank to keep saved password" autocomplete="off"></label>
 <label>New 8-character device pairing code<input id="runnerPairCode" maxlength="12" placeholder="Only for first setup or re-pair" autocomplete="off"></label>
 </div>
-<p class="hint">The wall stays at the existing local port. Setup never restarts a running show. Stop Local Runner outside show time before saving changes; then open the separately installed Runner.</p>
-<div class="actions" style="margin-top:14px"><button class="button primary" id="saveRunnerSetup">Save setup</button><button class="button" id="openRunner">Open Local Runner</button></div>
+<p class="hint">The wall stays at the existing local port. Setup never restarts a running show. Stop Local Runner outside show time before saving changes; then start it here.</p>
+<div class="actions" style="margin-top:14px"><button class="button primary" id="saveRunnerSetup">Save setup</button><button class="button" id="openRunner">Start Local Runner</button></div>
 <p class="hint">OBS Browser Source: <code id="runnerWallUrl">http://127.0.0.1:4173/wall</code></p>
 </section>
 <section id="directWallPanel" class="panel" style="margin-top:16px" hidden>
@@ -300,7 +300,7 @@ $("directWallClose").onclick=async()=>{
  finally{directWallBusy=false;await refreshDirectWall(true)}
 };
 setInterval(()=>{if(activePage==="settings"&&current?.desktop?.configureRunner&&directWallActive&&!directWallBusy)void refreshDirectWall()},3000);
-$("openRunner").onclick=()=>{if(confirm("Open the Local Runner? Only do this when it is stopped and the LED wall is safe to change."))control("runnerOpen")};
+$("openRunner").onclick=()=>{if(confirm("Start the built-in Local Runner? It uses the existing pairing and may resume wall playback or queued commands. Continue only when the wall is safe to change."))control("runnerOpen")};
 function fillRunnerSetup(value){
  $("runnerLabel").value=value.label;$("runnerObsHost").value=value.obsHost;$("runnerObsPort").value=value.obsPort;
  text("runnerSetupStatus",(value.paired?"Paired":"Not paired")+" · "+(value.passwordSaved?"OBS password saved":"No OBS password saved"));
@@ -405,7 +405,7 @@ function renderUpdate(u){
 }
 function diagnostics(){
  const c=current?.connection;
- return ["FloBama OS v"+(current?.update?.current||"0.5.4"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
+ return ["FloBama OS v"+(current?.update?.current||"0.5.5"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");
@@ -426,7 +426,7 @@ async function control(action,extra={}){
   text("globalMessage","");$("message").textContent="";inFlight=true;refreshButtons();
   try{const res=await fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});const data=await res.json();text("message",data.message||data.error||"");if(activePage!=="occupancy"||action.startsWith("update")||action==="runnerPort")text("globalMessage",data.message||data.error||"");
   if(data.ok&&data.runnerSetup)fillRunnerSetup(data.runnerSetup);
-  if(data.ok&&data.openRunner){window.webkit?.messageHandlers?.openRunner?.postMessage("open");}
+  if(action==="runnerOpen")text("runnerSetupStatus",data.message||data.error||"Could not start Local Runner.");
   if(data.ok&&data.restart){
     if(window.webkit?.messageHandlers?.restartForUpdate)window.webkit.messageHandlers.restartForUpdate.postMessage("restart");
     else text("globalMessage","Restart the Mac app to continue.");

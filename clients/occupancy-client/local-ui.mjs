@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFile, writeFile, rename, rm } from "node:fs/promises";
@@ -7,13 +9,13 @@ import { fileURLToPath } from "node:url";
 const venueScript = await readFile(fileURLToPath(new URL("./venue-ui.js",import.meta.url)),"utf8");
 const page = await readFile(fileURLToPath(new URL("./local-ui.html",import.meta.url)),"utf8");
 
-export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=()=>({active:false,frame:null}),configDir,desktopChallenge,canViewFrames=()=>true,wallImage=async()=>null}) {
+export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=()=>({active:false,frame:null}),configDir,desktopChallenge,canViewFrames=()=>true,wallImage=async()=>null,wallVideo=async()=>null,canViewWall=()=>false}) {
   const secret=randomBytes(32).toString("hex");
   const root="/"+secret+"/";
   const server=createServer(async (req,res)=>{
     const finish=(code,body,type="application/json")=>{
       res.writeHead(code,{"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
-        "Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https:; media-src blob: https:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
+        "Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' blob: https:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
       res.end(body);
     };
     try{
@@ -29,6 +31,19 @@ export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=(
         if(!canViewFrames())return finish(403,JSON.stringify({active:false,reason:"Sign in with camera permissions."}));
         const after=Number(path.split("after=")[1]??0);
         return finish(200,JSON.stringify(liveFrame(after)));
+      }
+      if(req.method==="GET"&&/^wall-monitor\/[a-f0-9]{24}$/.test(path)){
+        if(!canViewWall())return finish(403,"Screens access required","text/plain");
+        const controller=new AbortController();
+        res.once("close",()=>controller.abort());
+        const authCheck=setInterval(()=>{if(!canViewWall())controller.abort()},750);
+        try{
+          const result=await wallVideo(path.slice(13),req.headers.range,controller.signal);
+          if(!result||controller.signal.aborted){await result?.body.cancel().catch(()=>{});return finish(404,"Preview unavailable","text/plain")}
+          res.writeHead(result.status,{...result.headers,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
+          await pipeline(Readable.fromWeb(result.body),res,{signal:controller.signal}).catch(()=>res.destroy());
+        }finally{clearInterval(authCheck)}
+        return;
       }
       if(req.method==="GET"&&/^wall-preview\/[0-9]{1,3}\/[a-f0-9]{16}$/.test(path)){
         const [,index,key]=path.split("/");const result=await wallImage(Number(index),key);if(!result)return finish(404,"Unavailable","text/plain");

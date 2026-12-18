@@ -38,10 +38,22 @@ if [[ "${1:-}" == "--configure" ]]; then
 elif [[ ! -f "$APP/config.json" ]]; then
   printf '%s\n' '{"apiBase":"https://flobama-os.vercel.app","token":"","occupancyEnabled":false}' > "$staging/config.json"
 fi
-# Upgrade/fresh installation always stops and disarms before replacing files.
+# Preserve existing Runner processes and their assets across dashboard upgrades.
+# Versioned folders are immutable once placed, including during an NDI repair.
+runner_version="$(cat "$SRC/VERSION")"
+[[ "$runner_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid FloBama OS version"; exit 1; }
+runner_home="$APP/runner-bundles/$runner_version"
+if [[ ! -f "$runner_home/index.mjs" && -d "$SRC/runner-bundle" ]]; then
+  [[ -f "$SRC/runner-bundle/index.mjs" && -f "$SRC/runner-bundle/node_modules/obs-websocket-js/package.json" &&
+    -f "$SRC/runner-bundle/node_modules/bonjour-service/package.json" ]] || { echo "Local Runner bundle missing"; exit 1; }
+  mkdir -p "$APP/runner-bundles"
+  cp -R "$SRC/runner-bundle" "$staging/runner-bundle"
+  mv "$staging/runner-bundle" "$runner_home"
+fi
+# Upgrade/fresh installation stops only the desktop control service and disarms cameras.
 rm -f "$APP/armed.json" "$APP/ui.json"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/direct-wall.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$SRC/venue-ui.js" "$APP/client/"
+cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/managed-runner.mjs" "$SRC/direct-wall.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$SRC/venue-ui.js" "$APP/client/"
 cp "$SRC/macos/arm.mjs" "$APP/client/macos/"
 if [[ -x "$staging/occupancy-native" ]]; then
   cp "$staging/occupancy-native" "$APP/client/native/occupancy-native"

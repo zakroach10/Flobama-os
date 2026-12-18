@@ -313,17 +313,6 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         switch message.name {
         case "openLogs": openLogs()
         case "signOut": signOut()
-        case "openRunner":
-            guard authenticated, allowedModules.contains("wall") else { return }
-            local("control",["action":"runnerOpen"]) { result in
-                guard result?["ok"] as? Bool == true else { return }
-                let candidates=[URL(fileURLWithPath:"/Applications/FloBama Local Runner.app"),FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/FloBama Local Runner.app")]
-                if let installed=candidates.first(where:{ FileManager.default.fileExists(atPath:$0.path) }) {
-                    NSWorkspace.shared.open(installed)
-                } else {
-                    let alert=NSAlert();alert.messageText="Local Runner is not installed";alert.informativeText="Install the existing FloBama Local Runner on the booth Mac before pairing this device.";alert.runModal()
-                }
-            }
         case "restartForUpdate": NSApplication.shared.terminate(nil)
         case "copyDiagnostics":
             if let value=message.body as? String,value.count<=2000 { NSPasteboard.general.clearContents();NSPasteboard.general.setString(value,forType:.string) }
@@ -421,7 +410,8 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         let sign=NSMenuItem(title:"Sign out",action:#selector(signOut),keyEquivalent:"");sign.target=self;appMenu.addItem(sign)
         appMenu.addItem(NSMenuItem.separator());appMenu.addItem(NSMenuItem(title:"Quit FloBama OS",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q"));appItem.submenu=appMenu;NSApplication.shared.mainMenu=menu
         let config=WKWebViewConfiguration();config.websiteDataStore = .nonPersistent()
-        for name in ["openLogs","signOut","openRunner","copyDiagnostics","restartForUpdate"] { config.userContentController.add(self,name:name) }
+        config.mediaTypesRequiringUserActionForPlayback = .audio
+        for name in ["openLogs","signOut","copyDiagnostics","restartForUpdate"] { config.userContentController.add(self,name:name) }
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"venueApi")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"syphonPreview")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"directWall")

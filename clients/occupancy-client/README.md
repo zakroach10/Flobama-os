@@ -1,4 +1,4 @@
-# FloBama OS 0.5.4 — Mac desktop
+# FloBama OS 0.5.5 — Mac desktop
 
 ## Install and open
 1. Download **FloBama-OS-Mac.zip** from FloBama OS Settings, unzip, and open **FloBama OS.app**. Existing Occupancy 0.3.2 installations can use the in-app updater; their legacy filenames and settings are retained for compatibility.
@@ -41,3 +41,22 @@ The service starts at login but requires a recently open desktop for scans. Logs
 - The native helper captures three frames for each wide-shot zone using Apple Vision person detections and displays the actual median-count image. Preview images and dot positions are kept in local process memory only, served over a private loopback session and discarded on restart. Only aggregated zone counts are sent to FloBama OS. No facial recognition, image uploads or personally identifying record is created.
 - Occlusion, low light, distance and movement between shots affect accuracy. Crop boundaries must avoid double counting. Estimates include visible staff and customers; never use them as official fire-code counts.
 - Native AppKit, Keychain, NDI and bundled panel components must be built and tested on macOS. Test camera preset numbers, zone boundaries, the safe return, actual counts, client reconnect, closing the window, manual takeover, Ecamm recording, Wi-Fi loss and the server's master disable before enabling automatic scanning.
+
+
+### Local Runner preview
+
+On the Mac running Local Runner, **LED Wall → Live → Live production** shows
+the Runner's active cached image or a muted cached video. No OBS or Syphon
+setup is required for those assets. The preview follows the Runner's plan;
+it does not capture HDMI output or confirm the physical wall is displaying it.
+OBS-only scenes, YouTube, performance recordings and overlays are not reproduced.
+An explicitly selected, fresh Syphon feed still takes priority. The preview
+does not send Runner or OBS commands and stops when you leave the pane.
+
+
+
+## Built-in Local Runner on the wall Mac
+
+Go to **Settings → Local Runner setup → Start Local Runner** and confirm only when it is safe for wall playback to resume. The packaged desktop app (not the CLI folder) includes the existing Runner engine and its dependencies, reusing this Mac’s pairing, cache and OBS settings. Pair first in Settings if needed. The Runner binds only to the configured loopback port and is not started automatically at install, sign-in or dashboard launch.
+
+If another Runner is active, FloBama OS uses it without restarting it. Do not also launch the old standalone Runner while the built-in Runner owns the port: the old launcher may stop a process it finds on that port. Closing the dashboard does not stop playback. To deliberately stop an integrated process outside show hours, locate its versioned `runner-bundles` entry in Activity Monitor; its output is in `runner.log` under Connection & Logs. No OBS scene setup, streaming configuration or cache is migrated.
