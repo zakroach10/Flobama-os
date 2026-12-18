@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { localInterlock, localEcammStatus, createApi, connectionError, nativeCommand, performScan } from "./lib.mjs";
 import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
+import { createUpdater } from "./updater.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
 const configFile=resolve(process.argv[2] || `${homedir()}/Library/Application Support/FloBamaOccupancy/config.json`);
@@ -23,7 +24,9 @@ const shutdown=new AbortController();
 let activeController=null,manualQueued=false,uiSeenAt=0,serial=0,armedUntil=null;
 let frames=[],total=null,completedAt=null,scanning=false,connected=false,ready=false;
 let status="Connecting…",reason="Local scans are disabled.",previewState="";
-let lastConnectionError="", lastErrorAt=0, reconnecting=false, connectionGeneration=0;
+let lastConnectionError="", lastErrorAt=0, reconnecting=false, connectionGeneration=0, updating=false;
+const installedVersion=(await readFile(resolve(here,"VERSION"),"utf8")).trim();
+const updater=createUpdater({configDir,current:installedVersion});
 const recordConnectionError=(error)=>{
   const message=connectionError(error);
   if(message!==lastConnectionError||Date.now()-lastErrorAt>60000){
@@ -37,6 +40,7 @@ await mkdir(configDir,{recursive:true,mode:0o700});
 // Every restart is disarmed. Never silently inherit earlier permission to move a camera.
 await rm(config.interlockPath,{force:true});
 const local=async()=>{
+  if(updating)return {localReady:false,localReason:"Installing update; camera movement disabled."};
   if(Date.now()-uiSeenAt>10000)return {localReady:false,localReason:"Open the local Occupancy app to authorize scanning."};
   return localInterlock(config);
 };
@@ -58,7 +62,7 @@ const api=async payload=>{
 };
 const monitor=createLiveMonitor({
   nativePath:config.nativePath,remoteRequest:payload=>requestApi(payload),
-  checkLocal:()=>localEcammStatus(config),isWindowOpen:()=>Date.now()-uiSeenAt<=10000&&!shutdown.signal.aborted,
+  checkLocal:()=>localEcammStatus(config),isWindowOpen:()=>Date.now()-uiSeenAt<=10000&&!shutdown.signal.aborted&&!updating,
 });
 const monitoringTimers=[
   setInterval(()=>monitor.reconcile(),250),
@@ -67,6 +71,7 @@ const monitoringTimers=[
 ];
 const state=()=>({
   connected:connected&&Date.now()-lastPoll<10000,scanning,ready:ready&&Date.now()-uiSeenAt<=10000,
+  update:updater.state(),runnerPort:config.runnerPort,updating,
   connection:{address:url.protocol==='https:'?new URL(config.apiBase).origin:"Local test",error:lastConnectionError,lastSuccess:lastPoll?new Date(lastPoll).toISOString():null,connecting:reconnecting},
   armed:Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil,total,completedAt,status,reason,previewState,monitor:monitor.state(),
   runningTotal:scanning?frames.reduce((sum,frame)=>sum+frame.count,0):null,
@@ -79,7 +84,29 @@ const ui=await startLocalUi({
   async onControl(input){
     if(!input||typeof input!=="object")return {ok:false,message:"Invalid operation."};
     if(input.action==="disarm")return disarm();
-    if(input.action==="liveStart"){monitor.setRequested(true);return {ok:true,message:"Starting passive live AI after Ecamm is verified idle."};}
+    if(input.action==="updateCheck"){
+      try{await updater.check();return {ok:true,message:updater.state().message};}
+      catch(error){return {ok:false,message:error.message};}
+    }
+    if(input.action==="updateInstall"){
+      if(updating||scanning||reconnecting||process.platform!=="darwin")return {ok:false,message:"Stop any active scan before updating on the Mac."};
+      updating=true;connectionGeneration++;
+      await disarm("Installing update; scans disabled.");
+      monitor.reset();
+      try{await updater.stage(input.version);return {ok:true,message:updater.state().message,restart:true};}
+      catch(error){updating=false;return {ok:false,message:error.message};}
+    }
+    if(updating)return {ok:false,message:"Update in progress. Camera movement and live AI are disabled."};
+    if(input.action==="runnerPort"){
+      if(scanning||reconnecting||!Number.isInteger(input.port)||input.port<1||input.port>65535)return {ok:false,message:"Choose a valid Local Runner port after stopping the scan."};
+      await disarm("Local Runner settings changed. Scans remain disabled.");
+      monitor.reset();
+      const saved={...raw,apiBase:config.apiBase,token:config.token,nativePath:config.nativePath,interlockPath:config.interlockPath,runnerPort:input.port};
+      await writeFile(configFile+".tmp",JSON.stringify(saved,null,2),{mode:0o600});
+      await rename(configFile+".tmp",configFile);Object.assign(raw,saved);config.runnerPort=input.port;
+      return {ok:true,message:"Local Runner port saved. Start Live AI again; scans require verified idle Ecamm."};
+    }
+    if(input.action==="liveStart"){monitor.setRequested(true);return {ok:true,message:"Starting read-only live AI. PTZ movement requires verified idle Ecamm."};}
     if(input.action==="liveStop"){monitor.setRequested(false);return {ok:true,message:"Live AI stopped."};}
     if(input.action==="liveSelect")return monitor.select(input.key)?{ok:true,message:"Live camera selected."}:{ok:false,message:"Choose a registered camera after the current scan finishes."};
     if(input.action==="liveRate")return monitor.setRate(input.fps)?{ok:true,message:"Analysis rate updated."}:{ok:false,message:"Choose 2, 5, or 8 updates per second."};
@@ -112,9 +139,9 @@ const ui=await startLocalUi({
         const nextApi=createApi(next);
         await nextApi({operation:"poll",localReady:false,localReason:"Desktop token reconnection."});
         const temporary=configFile+".tmp";
-        await writeFile(temporary,JSON.stringify({...raw,apiBase:next.apiBase,token:next.token,nativePath:next.nativePath,interlockPath:next.interlockPath},null,2),{mode:0o600});
+        await writeFile(temporary,JSON.stringify({...raw,apiBase:next.apiBase,token:next.token,runnerPort:next.runnerPort,nativePath:next.nativePath,interlockPath:next.interlockPath},null,2),{mode:0o600});
         await rename(temporary,configFile);
-        Object.assign(config,next);requestApi=nextApi;
+        Object.assign(config,next);Object.assign(raw,{apiBase:next.apiBase,token:next.token});requestApi=nextApi;
         connected=true;lastPoll=Date.now();lastConnectionError="";
         reason="Local scans disabled.";status="Paused";
         console.info(new Date().toISOString()+" [connection] Reconnected to FloBama OS.");
@@ -141,15 +168,15 @@ try{
   while(!shutdown.signal.aborted){
     const generation=connectionGeneration;
     try{
-      if(reconnecting){await delay(300);continue;}
+      if(reconnecting||updating){await delay(300);continue;}
       if(armedUntil&&(Date.parse(armedUntil)<=Date.now()||Date.now()-uiSeenAt>10000))
         await disarm("Local arming expired or the app window was closed.");
       const safety=await local();
       const manual=manualQueued;
       manualQueued=false;
-      if(generation!==connectionGeneration||reconnecting)continue;
+      if(generation!==connectionGeneration||reconnecting||updating)continue;
       const response=await api({operation:"poll",...safety,...(manual?{manual:true}:{})});
-      if(generation!==connectionGeneration||reconnecting)continue;
+      if(generation!==connectionGeneration||reconnecting||updating)continue;
       connected=true;lastPoll=Date.now();
       ready=safety.localReady&&!response.reason;
       reason=response.reason||safety.localReason||"";
@@ -191,7 +218,7 @@ try{
         }
       }
     }catch(error){
-      if(generation!==connectionGeneration||reconnecting)continue;
+      if(generation!==connectionGeneration||reconnecting||updating)continue;
       connected=false;ready=false;status="Connection unavailable";
       if(scanning&&!activeController){scanning=false;monitor.setScan(null);}
       reason=recordConnectionError(error);

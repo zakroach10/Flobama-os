@@ -1,4 +1,4 @@
-# FloBama Occupancy 0.3.1 — macOS desktop client
+# FloBama Occupancy 0.3.2 — macOS desktop client
 
 ## Install and open
 1. In FloBama OS → Cameras → Live Occupancy, generate or rotate the dedicated occupancy client token. Leave scanning disabled while setting up.
@@ -13,10 +13,14 @@ The service starts at login but is disarmed on every restart and requires a rece
 
 ## Live AI monitor (no zones needed)
 - In the desktop app choose any registered physical NDI camera and click **Start Live AI**. The passive receiver displays genuine NDI video frames with green person-detection dots and the current camera-view count. Choose 2, 5 (default), or 8 target updates per second based on Mac performance. The actual rate depends on the camera, network and Vision processing. The dots are recalculated from each frame; the app does not assign persistent identity or perform facial recognition.
-- Live AI does not move the camera and does not require enabling PTZ scans. It still requires verified local and cloud idle Ecamm status. Recording, streaming, missing status, a disconnected app window, or a denied server preview permit stops the live receiver and clears its count. Click **Stop Live AI** to turn off the passive monitor separately.
+- Live AI does not move the camera and does not require enabling PTZ scans. Missing Ecamm or Local Runner status no longer blocks stationary, read-only preview. Known recording/streaming locally or in fresh cloud telemetry, a disconnected app window, missing NDI helper, or denied camera access pauses live AI. PTZ scans (including scan preview) still require verified idle Ecamm. Click **Stop Live AI** to turn off the passive monitor separately.
 - A room scan switches the monitor to the configured PTZ camera while it pans through its calibrated presets. The live count updates for the current view; the **Current room scan subtotal** retains counts for completed distinct zones. Three fresh live detections from each settled zone are used for the actual median where available. If live frames are unavailable, the dedicated guarded capture is used and the live view briefly pauses to avoid duplicate inference. A canceled scan never publishes a final total.
 - Do not sum every live video frame: people may be visible in several shots. The full-room estimate still needs manually validated non-overlapping zones and existing safe preset IDs. For one stationary wide shot, simply use Live AI without configuring zones.
 - The live frames and overlays are private to the local Mac process; they never go to Supabase, FloBama OS or an external AI service.
+
+## In-app updates
+- Once version 0.3.2 is installed, click **Updates → Check for Updates → Install & Restart** on newer releases. The client uses the fixed production HTTPS site, verifies the release SHA-256 and version, stages the complete app privately, disarms and restarts through the installer. No credentials are sent to the update endpoint. Updates require explicit approval, are not automatic or notarized, and never downgrade a newer installed release.
+- If installation requires the NDI SDK or Apple Command Line Tools, follow the installer prompts. Do not enable scanning until venue safeguards are verified. A release that fails to stage leaves the current installation in place.
 
 ## Connection troubleshooting
 - Click **Connection & Logs** in the desktop window to see the exact server error, copy a token-free diagnostic summary or open the real logs folder in Finder. The app menu also has **Open Logs**. Startup failure alerts include an **Open Logs** button.

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const OCCUPANCY_MIGRATION = "20261218030628_occupancy.sql";
+export const OCCUPANCY_MIGRATION = "20261217000079_occupancy.sql";
 export const RUN_TTL_MS = 90_000;
 export const REQUEST_TTL_MS = 20_000;
 export const ECAMM_FRESH_MS = 8_000;
@@ -44,4 +44,18 @@ export function ecammIsIdle(row: {
   return fresh(row.reported_at) && fresh(row.last_success_at) && !row.last_error &&
     live?.connected === true && live.broadcast?.active === false && live.broadcast.kind === "idle" &&
     idleLabels.test(label) && !/resume/i.test(row.pause_button_label ?? "");
+}
+
+// Only positive, fresh evidence of production activity blocks a passive preview.
+// It is deliberately NOT a permission to move PTZ; ecammIsIdle is stricter.
+export function ecammIsActive(row: {
+  reported_at: string; last_success_at: string|null; endpoint_status: unknown;
+  button_label: string|null; pause_button_label: string|null;
+}, now=Date.now()) {
+  const fresh=(value:string|null)=>value!==null&&now-Date.parse(value)>=-1000&&now-Date.parse(value)<=ECAMM_FRESH_MS;
+  if(!fresh(row.reported_at)||!fresh(row.last_success_at))return false;
+  const live=(row.endpoint_status as {live?:{connected?:boolean;broadcast?:{active?:boolean}}}|null)?.live;
+  return live?.connected===true&&(live.broadcast?.active===true||
+    /\b(?:stop|end|pause|resume) (?:record(?:ing)?|stream(?:ing)?|broadcast(?:ing)?|live)\b/i.test(row.button_label??"")||
+    /\bresume\b/i.test(row.pause_button_label??""));
 }

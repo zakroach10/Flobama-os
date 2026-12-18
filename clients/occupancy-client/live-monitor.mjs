@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { validPreview } from "./lib.mjs";
+import { validPreview, connectionError } from "./lib.mjs";
 
 const LOCAL_TTL=1800, CLOUD_TTL=4500, FRAME_TTL=2500;
 const MAX_LINE=1500000;
@@ -45,9 +45,11 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
   let reason="Choose a camera and start Live AI.",fallbackHold=false;
   const key=()=>scan?.sourceKey??selected;
   const demand=()=>requested||Boolean(scan&&scanPreview);
-  const freshLocal=()=>local?.localReady&&now()-local.at<LOCAL_TTL;
-  const allowed=()=>isWindowOpen()&&demand()&&!fallbackHold&&freshLocal()&&cloud?.allowed&&now()-cloud.at<CLOUD_TTL&&
-    cloud.ecammUuid===local.ecammUuid&&cloud.sourceKey===key()&&(!scan||cloud.source===scan.source);
+  const localFresh=()=>local&&now()-local.at<LOCAL_TTL;
+  const freshLocal=()=>localFresh()&&local.localReady;
+  const localAllows=()=>localFresh()&&local.helperReady===true&&!local.ecammActive&&(!scan||freshLocal());
+  const allowed=()=>isWindowOpen()&&demand()&&!fallbackHold&&localAllows()&&cloud?.allowed&&now()-cloud.at<CLOUD_TTL&&
+    cloud.sourceKey===key()&&(!scan||cloud.ecammUuid===local.ecammUuid&&cloud.source===scan.source&&cloud.passive===false);
   function halt(message) {
     const previous=worker;worker=null;latest=null;
     if(previous)previous.stop();
@@ -57,7 +59,7 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
   function setRequested(value) {
     requested=Boolean(value);
     if(!requested){scanPreview=false;invalidate("Live AI stopped.");}
-    else{if(scan)scanPreview=true;invalidate("Checking Ecamm and camera availability…");}
+    else{if(scan)scanPreview=true;invalidate("Checking NDI camera availability…");}
   }
   function select(sourceKey) {
     if(scan||!cameras.some(c=>c.key===sourceKey))return false;
@@ -70,10 +72,10 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
     return true;
   }
   function setScan(run) {
-    const before=key();
+    const before=key(),wasScanning=Boolean(scan);
     scan=run?.sourceKey&&run?.source?{sourceKey:run.sourceKey,source:run.source}:null;
     scanPreview=Boolean(scan);
-    if(before!==key()||scan&&cloud?.source!==scan.source)invalidate("Switching live monitor to scan camera…");
+    if(before!==key()||Boolean(scan)!==wasScanning||scan&&cloud?.source!==scan.source)invalidate("Switching live monitor to scan camera…");
     else if(!demand())halt("Live AI stopped.");
   }
   function reset() {
@@ -87,8 +89,8 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
     }
     if(!demand()){halt("Live AI stopped.");return;}
     if(fallbackHold){halt("Using dedicated zone capture; live preview will resume shortly.");return;}
-    if(!freshLocal()){halt(local?.localReason||"Live AI paused: local Ecamm status must be idle.");return;}
-    if(!allowed()){halt(cloud?.reason||"Waiting for verified idle production status and an available camera.");return;}
+    if(!localAllows()){halt(local?.localReason||"Checking local NDI helper…");return;}
+    if(!allowed()){halt(cloud?.reason||"Waiting for camera access from FloBama OS.");return;}
     if(worker){
       if((latest&&now()-latest.receivedAt>FRAME_TTL)||(!latest&&now()-startedAt>10000)){
         retryAt=now()+2500;halt("NDI signal interrupted; reconnecting…");
@@ -105,7 +107,7 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
         const receivedAt=now();
         // Delayed frames must not be presented as live or used in a room scan.
         if(data.capturedAtMs>receivedAt+1000||receivedAt-data.capturedAtMs>FRAME_TTL)return;
-        latest={id:++serial,receivedAt,...data};reason="Live · passive preview";
+        latest={id:++serial,receivedAt,...data};reason=freshLocal()?"Live · read-only preview":"Live · read-only. PTZ scans require verified idle Ecamm.";
       },onExit(message){
         if(worker!==handle)return;
         worker=null;latest=null;retryAt=now()+2500;reason=message.slice(0,180);
@@ -126,22 +128,22 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
   async function checkCloudNow(){
     if(cloudBusy||!isWindowOpen()||now()-lastCloudAttempt<(demand()?1800:5000))return;
     cloudBusy=true;lastCloudAttempt=now();
-    const g=generation,desired=key(),uuid=freshLocal()?local.ecammUuid:undefined;
+    const g=generation,desired=key(),uuid=freshLocal()?local.ecammUuid:undefined,passive=!scan;
     try{
-      const result=await remoteRequest({operation:"monitor",...(desired?{sourceKey:desired}:{}),...(uuid?{ecammUuid:uuid}:{})});
+      const result=await remoteRequest({operation:"monitor",passive,...(desired?{sourceKey:desired}:{}),...(uuid?{ecammUuid:uuid}:{})});
       if(g!==generation)return;
       cameras=Array.isArray(result.cameras)?result.cameras.filter(c=>typeof c.key==="string"&&typeof c.title==="string"):[];
-      if(!scan&&selected&&!cameras.some(c=>c.key===selected)){
+      if(!scan&&selected&&cameras.length&&!cameras.some(c=>c.key===selected)){
         selected=null;requested=false;invalidate("Selected camera is no longer registered. Choose a camera again.");return;
       }
       if(!scan&&!selected&&cameras.some(c=>c.key===result.sourceKey))selected=result.sourceKey;
-      cloud={...result,allowed:result.allowed===true&&typeof result.source==="string"&&Boolean(uuid),at:now(),ecammUuid:uuid};
-    }catch{if(g===generation)cloud={allowed:false,at:now(),reason:"FloBama OS preview authorization unavailable."};}
+      cloud={...result,allowed:result.allowed===true&&typeof result.source==="string"&&(passive||Boolean(uuid)),at:now(),ecammUuid:uuid,passive};
+    }catch(error){if(g===generation)cloud={allowed:false,at:now(),reason:connectionError(error)};}
     finally{cloudBusy=false;reconcile();}
   }
   const freshFrame=()=>allowed()&&latest&&now()-latest.receivedAt<=FRAME_TTL?latest:null;
   const state=()=>({cameras,selectedKey:key(),scanCamera:Boolean(scan),requested:demand(),fps,active:Boolean(worker&&allowed()),reason,
-    count:freshFrame()?.count??null,time:freshFrame()?.capturedAtMs??null});
+    count:freshFrame()?.count??null,time:freshFrame()?.capturedAtMs??null,localReason:local?.localReason??"Checking local safety",helperReady:local?.helperReady??null,ecammReady:!!freshLocal(),ecammActive:!!local?.ecammActive});
   const frame=after=>{
     const value=freshFrame();
     if(!value)return {active:Boolean(worker&&allowed()),frame:null,reason};
