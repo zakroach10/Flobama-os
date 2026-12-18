@@ -3,6 +3,36 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      occupancy_settings: {
+        Row: {
+          venue_id: string; enabled: boolean; automatic: boolean; interval_minutes: number;
+          camera_source_key: string | null; ecamm_device_id: string | null; presets: Json;
+          return_preset: number | null; calibrated: boolean; request_at: string | null;
+          active_run: string | null; run_started_at: string | null; last_started_at: string | null;
+          last_seen_at: string | null; client_status: string; updated_at: string;
+        };
+        Insert: {
+          venue_id: string; enabled?: boolean; automatic?: boolean; interval_minutes?: number;
+          camera_source_key?: string | null; ecamm_device_id?: string | null; presets?: Json;
+          return_preset?: number | null; calibrated?: boolean; request_at?: string | null;
+          active_run?: string | null; run_started_at?: string | null; last_started_at?: string | null;
+          last_seen_at?: string | null; client_status?: string; updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["occupancy_settings"]["Insert"]>;
+        Relationships: [];
+      };
+      occupancy_client_credentials: {
+        Row: { venue_id: string; token_hash: string; created_at: string };
+        Insert: { venue_id: string; token_hash: string; created_at?: string };
+        Update: { token_hash?: string; created_at?: string };
+        Relationships: [];
+      };
+      occupancy_scans: {
+        Row: { id: string; venue_id: string; captured_at: string; total: number; zones: Json };
+        Insert: { id: string; venue_id: string; captured_at?: string; total: number; zones: Json };
+        Update: { total?: number; zones?: Json };
+        Relationships: [];
+      };
       venues: {
         Row: {
           id: string;
