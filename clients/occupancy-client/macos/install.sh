@@ -16,12 +16,15 @@ touch "$APP/logs/setup.log" "$APP/logs/error.log" "$APP/logs/client.log"
 chmod 600 "$APP/logs/setup.log" "$APP/logs/error.log" "$APP/logs/client.log"
 # Check dependencies before touching the running service.
 xcode-select -p >/dev/null 2>&1 || { echo "Install Apple Command Line Tools first (xcode-select --install)."; exit 1; }
-bash "$SRC/native/build.sh" --check
 staging="$(mktemp -d "$APP/build.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
-OCCUPANCY_NATIVE_OUTPUT="$staging/occupancy-native" bash "$SRC/native/build.sh"
+if bash "$SRC/native/build.sh" --check; then
+  OCCUPANCY_NATIVE_OUTPUT="$staging/occupancy-native" bash "$SRC/native/build.sh" || { rm -f "$staging/occupancy-native"; echo "NDI helper build failed; desktop-only mode."; }
+else
+  echo "NDI SDK not installed; occupancy can be set up later."
+fi
 xcrun swiftc -framework AppKit -framework WebKit "$SRC/macos/ui.swift" -o "$staging/desktop-ui"
-if [[ ! -f "$APP/config.json" || "${1:-}" == "--configure" ]]; then
+if [[ "${1:-}" == "--configure" ]]; then
   umask 077
   read -r -p "FloBama OS HTTPS address: " BASE
   read -r -s -p "Independent Occupancy token: " TOKEN; echo
@@ -30,15 +33,21 @@ if [[ ! -f "$APP/config.json" || "${1:-}" == "--configure" ]]; then
     const [apiBase,token]=fs.readFileSync(0,"utf8").split("\n").map(v=>v.trim());
     let url;try{url=new URL(apiBase)}catch{throw Error("Invalid HTTPS address")}
     if(url.protocol!=="https:"||url.username||url.password||!(/^[A-Za-z0-9_-]{43}$/.test(token)))throw Error("Invalid URL or token");
-    fs.writeFileSync(process.argv[1],JSON.stringify({apiBase:url.origin,token},null,2),{mode:0o600});' "$staging/config.json"
+    fs.writeFileSync(process.argv[1],JSON.stringify({apiBase:url.origin,token,occupancyEnabled:true},null,2),{mode:0o600});' "$staging/config.json"
   unset TOKEN
+elif [[ ! -f "$APP/config.json" ]]; then
+  printf '%s\n' '{"apiBase":"https://flobama-os.vercel.app","token":"","occupancyEnabled":false}' > "$staging/config.json"
 fi
 # Upgrade/fresh installation always stops and disarms before replacing files.
 rm -f "$APP/armed.json" "$APP/ui.json"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$APP/client/"
+cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$APP/client/"
 cp "$SRC/macos/arm.mjs" "$APP/client/macos/"
-cp "$staging/occupancy-native" "$APP/client/native/occupancy-native"
+if [[ -x "$staging/occupancy-native" ]]; then
+  cp "$staging/occupancy-native" "$APP/client/native/occupancy-native"
+else
+  rm -f "$APP/client/native/occupancy-native"
+fi
 WINDOW="$APP/FloBama Occupancy Window.app/Contents"
 mkdir -p "$WINDOW/MacOS"
 cp "$staging/desktop-ui" "$WINDOW/MacOS/desktop-ui"
@@ -72,4 +81,4 @@ plutil -lint "$PLIST"
 printf '%s\n' "$NODE" > "$APP/node-path"
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 cp "$SRC/VERSION" "$APP/VERSION"
-echo "Installed FloBama Occupancy desktop client (DISARMED)."
+echo "Installed FloBama OS desktop client (DISARMED)."

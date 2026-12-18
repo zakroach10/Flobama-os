@@ -19,14 +19,14 @@ export PATH="$APP/node/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/s
 alert(){
   /usr/bin/osascript - "$1" <<'AS' >/dev/null
 on run argv
-  display dialog (item 1 of argv) with title "FloBama Occupancy" buttons {"OK"} default button "OK"
+  display dialog (item 1 of argv) with title "FloBama OS" buttons {"OK"} default button "OK"
 end run
 AS
 }
 confirm(){
   /usr/bin/osascript - "$1" <<'AS' >/dev/null
 on run argv
-  display dialog (item 1 of argv) with title "FloBama Occupancy" buttons {"Cancel", "Continue"} default button "Continue"
+  display dialog (item 1 of argv) with title "FloBama OS" buttons {"Cancel", "Continue"} default button "Continue"
 end run
 AS
 }
@@ -34,9 +34,9 @@ ask(){
   /usr/bin/osascript - "$1" "$2" "$3" <<'AS'
 on run argv
  if (item 3 of argv) is "hidden" then
-   set result to display dialog (item 1 of argv) default answer (item 2 of argv) with title "FloBama Occupancy" with hidden answer buttons {"Cancel", "Continue"} default button "Continue"
+   set result to display dialog (item 1 of argv) default answer (item 2 of argv) with title "FloBama OS" with hidden answer buttons {"Cancel", "Continue"} default button "Continue"
  else
-   set result to display dialog (item 1 of argv) default answer (item 2 of argv) with title "FloBama Occupancy" buttons {"Cancel", "Continue"} default button "Continue"
+   set result to display dialog (item 1 of argv) default answer (item 2 of argv) with title "FloBama OS" buttons {"Cancel", "Continue"} default button "Continue"
  end if
  return text returned of result
 end run
@@ -45,7 +45,7 @@ AS
 notify(){
   /usr/bin/osascript - "$1" <<'AS' >/dev/null 2>&1 || true
 on run argv
-  display notification (item 1 of argv) with title "FloBama Occupancy"
+  display notification (item 1 of argv) with title "FloBama OS"
 end run
 AS
 }
@@ -54,7 +54,7 @@ fail(){
   printf '[%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" >>"$LOG"
   choice="$(/usr/bin/osascript - "$1" <<'AS'
 on run argv
-  button returned of (display dialog (item 1 of argv) & return & return & "Choose Open Logs to reveal the actual diagnostics folder in Finder. Logs stay on this Mac." with title "FloBama Occupancy" buttons {"OK", "Open Logs"} default button "Open Logs")
+  button returned of (display dialog (item 1 of argv) & return & return & "Choose Open Logs to reveal the actual diagnostics folder in Finder. Logs stay on this Mac." with title "FloBama OS" buttons {"OK", "Open Logs"} default button "Open Logs")
 end run
 AS
 )" || choice=OK
@@ -78,7 +78,7 @@ LOCK="$APP/launcher.lock"
 if ! mkdir "$LOCK" 2>/dev/null; then
   old="$(cat "$LOCK/pid" 2>/dev/null || true)"
   if [[ "$old" =~ ^[0-9]+$ ]] && kill -0 "$old" 2>/dev/null; then
-    alert "FloBama Occupancy is already open. Use its existing window." || true
+    alert "FloBama OS is already open. Use its existing window." || true
     exit 0
   fi
   rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true
@@ -100,7 +100,7 @@ ensure_node(){
     x86_64) arch=darwin-x64;hash=c31d8e8e0312aa534472f9bbc08745cc00df11ec32038a29a52c34a486478741 ;;
     *) fail "Unsupported Mac processor." ;;
   esac
-  confirm "FloBama Occupancy needs Node.js. Download the verified Node.js runtime now?" || exit 0
+  confirm "FloBama OS needs Node.js. Download the verified Node.js runtime now?" || exit 0
   notify "Downloading Node.js…"
   tmp="$(mktemp -d "$APP/node-download.XXXXXX")"
   file="node-$version-$arch.tar.gz"
@@ -118,20 +118,22 @@ ensure_node(){
 version="$(cat "$SRC/VERSION")"
 installed="$(cat "$APP/VERSION" 2>/dev/null || true)"
 WINDOW="$APP/FloBama Occupancy Window.app/Contents/MacOS/desktop-ui"
-if [[ "$version" != "$installed" || ! -x "$WINDOW" || ! -f "$PLIST" || ! -f "$APP/config.json" ]]; then
+repair=false
+if [[ -f "$APP/repair-ndi" ]]; then repair=true; rm -f "$APP/repair-ndi"; fi
+if [[ "$repair" == true || "$version" != "$installed" || ! -x "$WINDOW" || ! -f "$PLIST" || ! -f "$APP/config.json" ]]; then
   if [[ "${FLOBAMA_APPROVED_UPDATE:-}" != "$version" ]]; then
-    confirm "Install or update FloBama Occupancy $version? The client will start disarmed. No camera will move during installation." || exit 0
+    confirm "Install or update FloBama OS $version? The client will start disarmed. No camera will move during installation." || exit 0
   fi
   unset FLOBAMA_APPROVED_UPDATE
   if ! xcode-select -p >/dev/null 2>&1 || ! xcrun --find clang++ >/dev/null 2>&1 || ! xcrun --find swiftc >/dev/null 2>&1; then
-    alert "Apple Command Line Tools are required for this first-time setup. Click OK to launch Apple's installer, then reopen FloBama Occupancy once installation has finished." || exit 0
+    alert "Apple Command Line Tools are required for this first-time setup. Click OK to launch Apple's installer, then reopen FloBama OS once installation has finished." || exit 0
     xcode-select --install >>"$LOG" 2>&1 || true
     exit 0
   fi
   if [[ -f "$APP/ndi-sdk-dir" ]]; then export NDI_SDK_DIR="$(cat "$APP/ndi-sdk-dir")"; fi
-  if ! bash "$SRC/native/build.sh" --check >>"$LOG" 2>&1; then
+  if [[ "$repair" == true ]] && ! bash "$SRC/native/build.sh" --check >>"$LOG" 2>&1; then
     choice="$(/usr/bin/osascript <<'AS'
-button returned of (display dialog "The NDI SDK for Apple is required. Download it from NDI, or choose its folder if it is already installed in a custom location." with title "FloBama Occupancy" buttons {"Cancel", "Locate SDK", "Download SDK"} default button "Download SDK")
+button returned of (display dialog "Occupancy needs the optional NDI SDK for Apple. Download it from NDI, or choose its folder if it is already installed in a custom location." with title "FloBama OS" buttons {"Cancel", "Locate SDK", "Download SDK"} default button "Download SDK")
 AS
 )" || exit 0
     if [[ "$choice" == "Download SDK" ]]; then open "https://ndi.video/for-developers/ndi-sdk/"; exit 0; fi
@@ -144,25 +146,18 @@ AS
     else exit 0; fi
   fi
   ensure_node
-  notify "Building the local camera helper and desktop window…"
-  if ! "$NODE" -e 'try{const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const u=new URL(c.apiBase);if(u.protocol!=="https:"||u.username||u.password||!(/^[A-Za-z0-9_-]{43}$/.test(c.token)))process.exit(1)}catch{process.exit(1)}' "$APP/config.json"; then
-    BASE="$(ask "FloBama OS address" "https://flobama-os.vercel.app" normal)" || exit 0
-    TOKEN="$(ask "Paste the client token from FloBama OS → Cameras → Live Occupancy → Generate / rotate client token." "" hidden)" || exit 0
-    printf '%s\n%s\n' "$BASE" "$TOKEN" | OCCUPANCY_NODE_BIN="$NODE" bash "$SRC/macos/install.sh" --configure >>"$LOG" 2>&1 || fail "Installation failed. Open setup.log for the exact error."
-    unset TOKEN
-  else
-    OCCUPANCY_NODE_BIN="$NODE" bash "$SRC/macos/install.sh" >>"$LOG" 2>&1 || fail "Upgrade failed. Open the setup log for the exact error."
-  fi
+  notify "Building FloBama OS desktop…"
+  OCCUPANCY_NODE_BIN="$NODE" bash "$SRC/macos/install.sh" >>"$LOG" 2>&1 || fail "Installation failed. Open setup.log for the exact error."
 fi
 NODE="$(cat "$APP/node-path" 2>/dev/null || true)"
 if [[ ! -x "$NODE" ]] || ! "$NODE" -e 'process.exit(Number(process.versions.node.split(".")[0])>=20?0:1)' >/dev/null 2>&1; then
   # Force the next launch to reinstall using the detected/verified runtime.
   rm -f "$APP/VERSION"
-  fail "The installed Node runtime is missing or incompatible. Reopen FloBama Occupancy to repair it."
+  fail "The installed Node runtime is missing or incompatible. Reopen FloBama OS to repair it."
 fi
-if ! "$NODE" -e 'try{const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const u=new URL(c.apiBase);if(u.protocol!=="https:"||u.username||u.password||!(/^[A-Za-z0-9_-]{43}$/.test(c.token)))process.exit(1)}catch{process.exit(1)}' "$APP/config.json"; then
+if ! "$NODE" -e 'try{const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const u=new URL(c.apiBase);if(u.protocol!=="https:"||u.username||u.password||!(c.token==null||c.token===""||/^[A-Za-z0-9_-]{43}$/.test(c.token)))process.exit(1)}catch{process.exit(1)}' "$APP/config.json"; then
   rm -f "$APP/VERSION"
-  fail "The saved connection settings are invalid. Reopen the app to enter your FloBama OS address and a fresh Occupancy token."
+  fail "The saved connection settings are invalid. Check config.json in the diagnostics parent folder."
 fi
 if ! launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
   rm -f "$APP/ui.json"
@@ -195,6 +190,12 @@ if [[ "$SRC" == "$APP/updates/$version/FloBama Occupancy.app/Contents/Resources/
   mv "$APP/active-release.tmp" "$APP/active-release"
 fi
 "$WINDOW" "$url" >>"$LOG" 2>&1 || fail "The desktop window could not open."
+if [[ -f "$APP/repair-ndi" ]]; then
+  launchctl kickstart -k "gui/$(id -u)/$LABEL" >>"$LOG" 2>&1 || true
+  cleanup
+  trap - EXIT
+  exec "$0"
+fi
 # The user explicitly staged a verified update in the app, then closed its UI.
 # Disarm and release the launch lock before chaining into the new launcher.
 pending="$(cat "$APP/pending-update" 2>/dev/null || true)"

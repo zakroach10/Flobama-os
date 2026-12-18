@@ -1,0 +1,59 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readRunnerStatus,occupancyEnabled,CLOUD_MODULES} from "./venue-desktop.mjs";
+import {readFile} from "node:fs/promises";
+test("fresh desktop doesn't require Occupancy credentials, existing pairing migrates",()=>{
+  assert.equal(occupancyEnabled({token:""}),false);
+  assert.equal(occupancyEnabled({token:"x".repeat(43)}),true);
+  assert.equal(occupancyEnabled({token:"x".repeat(43),occupancyEnabled:false}),false);
+  assert.equal(occupancyEnabled({token:"bad",occupancyEnabled:true}),false);
+});
+test("runner status is read-only loopback and exposes only approved data",async()=>{
+  const state=await readRunnerStatus(4173,async(url,options)=>{
+    assert.equal(url,"http://127.0.0.1:4173/status");
+    assert.equal(options.redirect,"error");
+    return Response.json({connected:true,obsConnected:true,programScene:"Main",ecamm:{connected:true,host:"secret"},token:"secret"});
+  });
+  assert.deepEqual(state,{reachable:true,connected:true,obsConnected:true,programScene:"Main",ecammConnected:true});
+});
+test("runner status fails closed on wrong port, response, or missing service",async()=>{
+  const fail=await readRunnerStatus(0,()=>{throw Error("must not fetch")});
+  assert.equal(fail.reachable,false);
+  assert.equal((await readRunnerStatus(4173,async()=>Response.json({ok:true}))).reachable,false);
+  assert.equal((await readRunnerStatus(4173,async()=>{throw Error("offline")})).reachable,false);
+});
+test("native bridge and desktop module allowlist agree",async()=>{
+  const swift=await readFile(new URL("./macos/ui.swift",import.meta.url),"utf8");
+  const html=await readFile(new URL("./local-ui.html",import.meta.url),"utf8");
+  for(const [key,path] of Object.entries(CLOUD_MODULES)){
+    assert.ok(swift.includes('"'+key+'": "'+path+'"'),key);
+  }
+  for(const match of html.matchAll(/data-module="([^"]+)"/g))assert.ok(Object.hasOwn(CLOUD_MODULES,match[1]),match[1]);
+});
+test("an unpaired desktop opens without network credentials and rejects hardware operations",async()=>{
+  const {mkdtemp,writeFile,rm}=await import("node:fs/promises");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const {spawn}=await import("node:child_process");
+  const {setTimeout:delay}=await import("node:timers/promises");
+  const dir=await mkdtemp(join(tmpdir(),"flobama-desktop-"));
+  const cfg=join(dir,"config.json");
+  await writeFile(cfg,JSON.stringify({apiBase:"https://flobama-os.vercel.app",token:"",occupancyEnabled:false,runnerPort:1}));
+  const child=spawn(process.execPath,[new URL("./index.mjs",import.meta.url).pathname,cfg],{stdio:"ignore"});
+  const done=new Promise(resolve=>child.once("exit",resolve));
+  try{
+    let url;
+    for(let i=0;i<50&&!url;i++){try{url=JSON.parse(await readFile(join(dir,"ui.json"),"utf8")).url;}catch{await delay(100);}}
+    assert.ok(url);
+    const state=await (await fetch(url+"state")).json();
+    assert.equal(state.occupancy.enabled,false);
+    assert.equal(state.armed,false);
+    assert.equal(state.connected,false);
+    const control=async body=>(await fetch(url+"control",{method:"POST",headers:{origin:new URL(url).origin,"content-type":"application/json"},body:JSON.stringify(body)})).json();
+    assert.equal((await control({action:"arm",confirmation:"ISOLATED",hours:1})).ok,false);
+    assert.equal((await control({action:"liveStart"})).ok,false);
+    assert.equal((await control({action:"occupancyToggle",enabled:true})).ok,false);
+    assert.equal((await control({action:"openModule",module:"upload"})).module,"upload");
+    assert.equal((await control({action:"openModule",module:"../../secret"})).ok,false);
+  }finally{child.kill("SIGTERM");await done;await rm(dir,{recursive:true,force:true});}
+});

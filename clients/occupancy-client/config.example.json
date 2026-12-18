@@ -1,6 +1,7 @@
 {
   "apiBase": "https://your-flobama-os-host",
   "token": "",
+  "occupancyEnabled": false,
   "runnerPort": 4173,
   "nativePath": "/absolute/path/to/occupancy-client/native/occupancy-native",
   "interlockPath": "/absolute/path/to/Library/Application Support/FloBamaOccupancy/armed.json"

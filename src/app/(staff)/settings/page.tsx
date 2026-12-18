@@ -149,6 +149,17 @@ export default async function SettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Settings</h1>
         <p className="text-muted-foreground">Account, roles, and venue defaults for this staff workspace.</p>
       </div>
+      <section className="space-y-3 rounded-xl border p-5">
+        <h2 className="text-lg font-semibold">FloBama OS for Mac</h2>
+        <p className="text-sm text-muted-foreground">
+          Control the LED wall, Server Station and production from the desktop. Optional Occupancy uses local NDI analysis.
+          Keep the existing Local Runner running; venue permissions still apply.
+        </p>
+        <a className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          href="/downloads/FloBama-OS-Mac.zip?release=0.4.0" download="FloBama-OS-Mac.zip">
+          Download FloBama OS 0.4.0 for Mac
+        </a>
+      </section>
       {occupancy ? <OccupancySettingsCard enabled={occupancy.data?.enabled ?? false} available={!occupancy.error} /> : null}
       {runnerAlerts ? (
         <RunnerAlertsCard
