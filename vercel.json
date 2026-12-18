@@ -1,4 +1,5 @@
 {
+  "buildCommand": "node scripts/build-occupancy-app.mjs && npm run build",
   "crons": [
     {
       "path": "/api/cron/led-wall",

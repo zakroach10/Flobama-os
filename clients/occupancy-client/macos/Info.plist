@@ -11,6 +11,6 @@
 <key>CFBundleExecutable</key><string>occupancy-launcher</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSLocalNetworkUsageDescription</key><string>FloBama Occupancy needs access to local NDI cameras and Ecamm. Images are analyzed only on this Mac.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Stage Director needs access to local NDI cameras and Ecamm. Preview images stay on this Mac.</string>
 <key>NSBonjourServices</key><array><string>_ndi._tcp</string><string>_ndivideo._tcp</string><string>_ndi._udp</string></array>
 </dict></plist>

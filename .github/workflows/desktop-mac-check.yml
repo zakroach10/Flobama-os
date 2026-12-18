@@ -27,6 +27,7 @@ jobs:
       - name: Build and inspect the Stage Director candidate
         run: |
           node scripts/build-occupancy-app.mjs
+          node scripts/check-stage-desktop-release.mjs
           unzip -tq public/downloads/FloBama-OS-Mac.zip
           unzip -q public/downloads/FloBama-OS-Mac.zip -d "$RUNNER_TEMP/flobama-stage"
           client="$RUNNER_TEMP/flobama-stage/FloBama OS.app/Contents/Resources/client"

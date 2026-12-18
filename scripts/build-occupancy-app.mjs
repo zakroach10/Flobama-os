@@ -1,4 +1,5 @@
-import { cp, mkdir, chmod, rm, readFile, writeFile, mkdtemp } from "node:fs/promises";
+import { cp, mkdir, chmod, rm, readFile, writeFile, mkdtemp, rename, readdir, utimes } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,11 +11,26 @@ const version=(await readFile(path.join(source,"VERSION"),"utf8")).trim();
 const pkg=JSON.parse(await readFile(path.join(source,"package.json"),"utf8"));
 if(pkg.version!==version)throw Error("FloBama OS version mismatch");
 const output=path.join(root,"public","downloads","FloBama-OS-Mac.zip");
+const update=path.join(path.dirname(output),"FloBama-Occupancy-Client.zip");
+const fixedTime = new Date("2000-01-01T00:00:00Z");
+async function normalizeTimes(p) {
+  for (const entry of await readdir(p,{withFileTypes:true})) {
+    if(entry.isSymbolicLink())throw Error("Unexpected symlink in desktop package");
+    const file=path.join(p,entry.name);
+    if(entry.isDirectory())await normalizeTimes(file);
+    else await utimes(file,fixedTime,fixedTime);
+  }
+  await utimes(p,fixedTime,fixedTime);
+}
+async function archive(dest,names) {
+  await rm(dest,{force:true});
+  if(spawnSync("zip",["-Xqr",dest,...names],{cwd:staging,stdio:"inherit",env:{...process.env,TZ:"UTC"}}).status!==0)
+    throw Error("FloBama desktop archive failed");
+}
 const staging=await mkdtemp(path.join(tmpdir(),"flobama-desktop-"));
 try{
   const contents=path.join(staging,"FloBama OS.app","Contents");
   const resources=path.join(contents,"Resources","client");
-  const cli=path.join(staging,"FloBama-OS-Mac");
   const runnerBundle=path.join(staging,"runner-bundle");
   await mkdir(runnerBundle,{recursive:true});
   // Build-time install from the existing Runner lockfile; no npm on the venue Mac.
@@ -25,7 +41,7 @@ try{
   // Explicit allowlist: no config, secrets, captured images, SDK, caches or build products.
   const files=["VERSION","README.md","package.json","config.example.json","index.mjs","desktop-session.mjs","runner-setup.mjs","managed-runner.mjs","direct-wall.mjs","wall-queue.mjs","venue-desktop.mjs","stage-preview.mjs","stage-director.mjs","stage-ecamm.mjs","stage-ui.js","updater.mjs","local-ui.mjs","local-ui.html","venue-ui.js",
     "macos/install.sh","macos/launcher.sh","macos/uninstall.sh","macos/ui.swift","macos/DirectWallPlayer.swift","macos/build-ui.sh","macos/build-syphon-framework.sh","macos/SyphonPreview.h","macos/SyphonPreview.m","macos/WindowInfo.plist","macos/AppIcon.icns","native/build.sh","native/stage.mm"];
-  for(const target of [resources,cli]){
+  for(const target of [resources]){
     for(const name of files){
       const dest=path.join(target,name);await mkdir(path.dirname(dest),{recursive:true});await cp(path.join(source,name),dest);
       if(name.endsWith(".sh"))await chmod(dest,0o755);
@@ -43,8 +59,14 @@ try{
   await writeFile(fallback,'#!/bin/bash\nset -e\ncd "$(dirname "$0")"\nexec "FloBama OS.app/Contents/MacOS/occupancy-launcher"\n');
   await chmod(fallback,0o755);
   await mkdir(path.dirname(output),{recursive:true});
-  await rm(output,{force:true});
-  const result=spawnSync("zip",["-qr",output,"FloBama OS.app","FloBama-OS-Mac","Read Me.md","Open FloBama OS.command"],{cwd:staging,stdio:"inherit"});
-  if(result.status!==0)throw Error("zip failed");
-  console.log(output);
+  await normalizeTimes(staging);
+  await archive(output,["FloBama OS.app","Read Me.md","Open FloBama OS.command"]);
+  // Existing Mac installs expect this bundle name and endpoint. It contains
+  // the identical new app, not the retired scan engine or standalone CLI.
+  await rename(path.join(staging,"FloBama OS.app"),path.join(staging,"FloBama Occupancy.app"));
+  await archive(update,["FloBama Occupancy.app","Read Me.md"]);
+  const bytes=await readFile(update);
+  await writeFile(path.join(path.dirname(output),"occupancy-release.json"),
+    JSON.stringify({version,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")},null,2)+"\n");
+  console.log(output,update);
 }finally{await rm(staging,{recursive:true,force:true});}
