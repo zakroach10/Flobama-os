@@ -148,7 +148,45 @@ export function validScreenMasks(masks) {
 }
 export const maskedPoint=(point,masks=[])=>masks.some(m=>point.x>=m.left&&point.x<=m.right&&point.y>=m.top&&point.y<=m.bottom);
 
-export async function performScan(run, { api, interlock, native, wait = delay, guardIntervalMs=400, signal, onProgress=()=>{} }) {
+export function usableFraming(values) {
+  if(!Array.isArray(values)||values.length!==96||!values.every(x=>Number.isInteger(x)&&x>=0&&x<=255))return false;
+  const ordered=[...values].sort((a,b)=>a-b);
+  return ordered[81]>=32&&ordered[81]-ordered[14]>=16;
+}
+
+export function framingMatches(reference,candidate) {
+  if(!usableFraming(reference)||!usableFraming(candidate))return false;
+  const normalize=values=>{
+    const ordered=[...values].sort((a,b)=>a-b),spread=ordered[81]-ordered[14];
+    return values.map(v=>Math.max(-1,Math.min(2,(v-ordered[14])/spread)));
+  };
+  const a=normalize(reference),b=normalize(candidate);
+  const deltas=a.map((v,i)=>Math.abs(v-b[i])).sort((x,y)=>x-y);
+  // Moving patrons and screens may change a minority of tiles. Require
+  // agreement on most of the geometry rather than exact pixel equality.
+  return deltas[47]<=.24&&deltas[71]<=.48&&
+    deltas.slice(0,77).reduce((sum,v)=>sum+v,0)/77<=.25;
+}
+
+export function checkedFraming(samples,reference,median) {
+  return Array.isArray(samples)&&samples.length===3&&framingMatches(reference,median)&&
+    samples.every(f=>framingMatches(reference,f));
+}
+
+export function savedSweepReferences(record,run) {
+  if(!record||record.sourceKey!==run?.sourceKey||record.target!==run?.source||
+    !Array.isArray(run.zones)||!Array.isArray(record.views)||record.returnPreset!==run.returnPreset||
+    record.views.length!==run.zones.length)return null;
+  const map=new Map();
+  for(const [i,zone] of run.zones.entries()){
+    const view=record.views[i];
+    if(view?.preset!==zone?.preset||view?.label!==zone?.label||!usableFraming(view.framing))return null;
+    map.set(view.preset,view.framing);
+  }
+  return map.has(run.returnPreset)?map:null;
+}
+
+export async function performScan(run, { api, interlock, native, wait = delay, guardIntervalMs=400, signal, onProgress=()=>{}, references }) {
   const flags = () => ({runId:run.id,revision:run.revision});
   const check = async () => {
     signal?.throwIfAborted();
@@ -191,6 +229,19 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
       new Set(run.zones.map(zone=>zone?.preset)).size!==run.zones.length||
       !run.zones.every(zone=>zone&&typeof zone.label==="string"&&zone.label.trim()&&Number.isInteger(zone.preset)&&zone.preset>=0&&zone.preset<=99&&Number.isFinite(zone.left)&&Number.isFinite(zone.right)&&zone.left>=0&&zone.right<=1&&zone.left<zone.right&&validScreenMasks(zone.screenMasks)))
       throw new Error("Invalid room-sweep plan");
+    if(references!==undefined&&(!references||!run.zones.every(z=>references.has(z.preset))||!references.has(run.returnPreset)))
+      throw Error("Re-verify every view and save the sweep in Camera Setup on this Mac.");
+    async function verifiedCapture(args,sig,preset,label){
+      for(let attempt=0;attempt<(references?2:1);attempt++){
+        sig.throwIfAborted();
+        const result=await native(args,sig);
+        if(!references||checkedFraming(result.sampleFramings,references.get(preset),result.framing))return result;
+        // A large move or refocus may take longer than the initial dwell.
+        // Wait for another capture, without issuing another PTZ command.
+        if(attempt===0)await wait(1000,undefined,{signal:sig});
+      }
+      throw Error(label+" did not match the verified view. Sweep not saved; review Camera Setup.");
+    }
     for (const zone of run.zones) {
       onProgress({type:"moving",label:zone.label});
       await guarded(async sig => {
@@ -199,7 +250,7 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
       });
       await guarded(sig => wait(3000,undefined,{signal:sig}));
       onProgress({type:"analyzing",label:zone.label,zone});
-      const result = await guarded(sig=>native(["count",run.source,String(zone.left),String(zone.right),...(zone.screenMasks??[]).flatMap(m=>[m.left,m.top,m.right,m.bottom].map(String))],sig));
+      const result = await guarded(sig=>verifiedCapture(["count",run.source,String(zone.left),String(zone.right),...(zone.screenMasks??[]).flatMap(m=>[m.left,m.top,m.right,m.bottom].map(String))],sig,zone.preset,zone.label));
       if (!Number.isInteger(result.count)||result.count<0||result.count>600) throw new Error("Invalid person count");
       counts.push({label:zone.label,count:result.count});
       // Preview data is delivered to the local UI only. It never enters the API payload.
@@ -211,6 +262,7 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
       if(result.ok!==true) throw new Error("Return preset rejected");
     });
     await guarded(sig=>wait(3000,undefined,{signal:sig}));
+    if(references)await guarded(sig=>verifiedCapture(["count",run.source,"0","1"],sig,run.returnPreset,"Return position"));
     signal?.throwIfAborted();
     const finished=await api({operation:"finish",...flags(),counts});
     if(finished.saved!==true) throw new Error("Server did not accept completed scan");

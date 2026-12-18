@@ -113,6 +113,8 @@ struct Detection { double x, y; bool counted; };
 struct FrameResult {
   int count = 0, width = 0, height = 0;
   std::string jpeg;
+  std::vector<int> framing;
+  std::vector<std::vector<int>> sampleFramings;
   std::vector<Detection> detections;
 };
 
@@ -145,6 +147,19 @@ static FrameResult analyze(const NDIlib_video_frame_v2_t& frame, double left, do
       !frame.p_data || frame.line_stride_in_bytes < frame.xres*4 ||
       (frame.FourCC != NDIlib_FourCC_video_type_BGRX && frame.FourCC != NDIlib_FourCC_video_type_BGRA))
     throw std::runtime_error("Unexpected or low-resolution NDI frame");
+  // Local-only scene signature. Keep a coarse luma grid rather than
+  // retaining identity-bearing reference footage. Use the same grid for
+  // calibration and runtime sampling before any person/TV masks are applied.
+  FrameResult result;
+  for (int row=0;row<8;row++) for (int col=0;col<12;col++) {
+    int sum=0;
+    for (int sy=0;sy<5;sy++) for (int sx=0;sx<5;sx++){
+      int y=(row*10+sy*2+1)*frame.yres/80, x=(col*10+sx*2+1)*frame.xres/120;
+      const auto* pixel=frame.p_data+y*frame.line_stride_in_bytes+x*4;
+      sum+=(29*pixel[0]+150*pixel[1]+77*pixel[2])>>8;
+    }
+    result.framing.push_back((sum+12)/25);
+  }
   CVPixelBufferRef buffer = nullptr;
   if (CVPixelBufferCreate(kCFAllocatorDefault,frame.xres,frame.yres,kCVPixelFormatType_32BGRA,nullptr,&buffer) != kCVReturnSuccess || !buffer)
     throw std::runtime_error("Pixel buffer allocation failed");
@@ -162,7 +177,6 @@ static FrameResult analyze(const NDIlib_video_frame_v2_t& frame, double left, do
   NSError* error = nil;
   BOOL success = [handler performRequests:@[request] error:&error];
   if (!success || error) { CVPixelBufferRelease(buffer); throw std::runtime_error("Apple Vision person detection failed"); }
-  FrameResult result;
   for (VNHumanObservation* person in request.results) {
     const double x=CGRectGetMidX(person.boundingBox);
     const double y=1.0-CGRectGetMidY(person.boundingBox); // Vision origin is bottom-left.
@@ -195,10 +209,23 @@ static FrameResult countPeople(Receiver& recv,double left,double right,const std
   }
   if (frames.size()!=3) throw std::runtime_error("Could not obtain three genuine NDI frames");
   std::stable_sort(frames.begin(),frames.end(),[](const FrameResult& a,const FrameResult& b){return a.count<b.count;});
-  return frames[1]; // The displayed dots and count are from the same median frame.
+  auto median=frames[1];
+  for (const auto& sample:frames) median.sampleFramings.push_back(sample.framing);
+  return median; // The displayed dots and count are from the same median frame.
 }
 static void printResult(const FrameResult& result, long long capturedAtMs=0) {
   NSMutableDictionary* reply = [@{@"count":@(result.count)} mutableCopy];
+  const auto encodeFraming=[](const std::vector<int>& values) {
+    NSMutableArray* encoded=[NSMutableArray arrayWithCapacity:values.size()];
+    for (int value:values) [encoded addObject:@(value)];
+    return encoded;
+  };
+  reply[@"framing"]=encodeFraming(result.framing);
+  if(!result.sampleFramings.empty()){
+    NSMutableArray* samples=[NSMutableArray array];
+    for(const auto& f:result.sampleFramings) [samples addObject:encodeFraming(f)];
+    reply[@"sampleFramings"]=samples;
+  }
   if (capturedAtMs>0) reply[@"capturedAtMs"]=@(capturedAtMs);
   if (!result.jpeg.empty()) {
     NSMutableArray* detections = [NSMutableArray array];

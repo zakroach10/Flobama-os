@@ -5,7 +5,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { localInterlock, localEcammStatus, OPERATOR_SCAN_MODE, createApi, connectionError, nativeCommand, performScan, sweepSubtotal, nextManagedTeachingSlot, cleanTaughtZones } from "./lib.mjs";
+import { localInterlock, localEcammStatus, OPERATOR_SCAN_MODE, createApi, connectionError, nativeCommand, performScan, sweepSubtotal, nextManagedTeachingSlot, cleanTaughtZones, usableFraming, savedSweepReferences } from "./lib.mjs";
 import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
 import { createUpdater } from "./updater.mjs";
@@ -41,7 +41,7 @@ let requestApi=createApi(config);
 const shutdown=new AbortController();
 let calibrationUntil=0,calibrationEpoch=0,calibrationBusy=false,lastCalibrationSource=null;
 let teachingPool=null, teachingProtected=null, lastCalibrationTarget=null, joystickSession=null, setupBusy=false;
-let verifiedViews=new Set(), lastRecall=null;
+let verifiedViews=new Map(), lastRecall=null;
 const banks=()=>Array.isArray(raw.teachingBanks)?raw.teachingBanks:[];
 const updateBank=bank=>[...banks().filter(b=>b?.camera!==bank.camera||b?.target!==bank.target),bank];
 const taughtZones=()=>lastCalibrationSource&&raw.teachingDraft?.camera===lastCalibrationSource&&raw.teachingDraft?.target===lastCalibrationTarget
@@ -190,16 +190,26 @@ const ui=await startLocalUi({
           !input.zones.some(z=>z.preset===input.returnPreset)))
         return {ok:false,message:"Preview and confirm each view in Camera Setup. Pick one of those verified views as the return position."};
       const proof=desktop.proof();
+      const reference=operation==="setupSave"?{sourceKey:input.sourceKey,target:lastCalibrationTarget,returnPreset:input.returnPreset,
+        views:input.zones.map(z=>({preset:z.preset,label:typeof z.label==="string"?z.label.trim():"",framing:verifiedViews.get(z.preset)}))}:null;
       setupBusy=true;
       try{
         if(operation==="setupPause")await disarm("Local scans paused for setup.");
         const fields=operation==="setupSave"?{sourceKey:input.sourceKey,zones:input.zones,returnPreset:input.returnPreset,
           automatic:input.automatic,interval:input.interval,verified:input.verified}:{};
+        if(operation==="setupEnable"){
+          const saved=(await api({operation:"setupRead",proof})).setup;
+          if(!saved||saved.revision!==input.revision||!savedSweepReferences(raw.sweepReference,{
+              sourceKey:saved.sourceKey,source:raw.sweepReference?.target,zones:saved.zones,returnPreset:saved.returnPreset}))
+            return {ok:false,message:"Verify and save this sweep on this Mac before enabling it."};
+        }
         const result=await api({operation,proof,revision:input.revision,...fields});
         if(!result.ok)return result;
-        if(operation==="setupSave"&&raw.teachingDraft?.camera===input.sourceKey){
-          const retained=cleanTaughtZones(raw.teachingDraft.zones).filter(z=>!input.zones.some(x=>x.preset===z.preset));
-          await saveSettings({teachingDraft:retained.length?{...raw.teachingDraft,zones:retained}:null}).catch(()=>{});
+        if(operation==="setupSave"){
+          const draft=raw.teachingDraft?.camera===input.sourceKey?raw.teachingDraft:null;
+          const retained=cleanTaughtZones(draft?.zones).filter(z=>!input.zones.some(x=>x.preset===z.preset));
+          await saveSettings({sweepReference:reference,
+            ...(draft?{teachingDraft:retained.length?{...draft,zones:retained}:null}:{} )});
         }
         if(operation==="setupRead")return {...result,setup:{...result.setup,captured:raw.teachingDraft?.camera===result.setup?.sourceKey?cleanTaughtZones(raw.teachingDraft.zones):[]}};
         const latest=await api({operation:"setupRead",proof:desktop.proof()}).catch(()=>null);
@@ -257,7 +267,9 @@ const ui=await startLocalUi({
               !frame?.preview||frame.capturedAtMs<lastRecall.at+3000||now-frame.capturedAtMs>2500||
               calibrationUntil<=now)
             throw Error("Recall the view again and wait for a fresh picture before confirming.");
-          verifiedViews.add(input.preset);
+          if(!usableFraming(frame.framing))
+            throw Error("This picture is too dark or lacks detail. Adjust the camera and verify the view again.");
+          verifiedViews.set(input.preset,frame.framing);
           return {ok:true,message:"View confirmed for this sweep."};
         }
         if(input.action==="reserveTeachingSlots"){
@@ -460,6 +472,7 @@ try{
         if(shutdown.signal.aborted)stop();
         const nativeFallback=nativeCommand(config);
         const result=await performScan(response.run,{api,interlock:local,signal:activeController.signal,
+          references:savedSweepReferences(raw.sweepReference,response.run),
           // Use the continuous Vision receiver for fresh zone captures whenever it
           // is showing this scan camera, avoiding duplicate analysis pipelines.
           native:async(args,signal,beforeMove)=>{
@@ -488,6 +501,7 @@ try{
           total=result.counts.reduce((sum,c)=>sum+c.count,0);completedAt=new Date().toISOString();status="Scan complete";
           previewState="Completed scan · confirmed by FloBama OS.";
         }else{
+          await disarm(result.reason);
           sweepState="interrupted";status="Scan canceled";reason=result.reason;previewState="Interrupted scan · displayed frames are partial and were not saved as a total.";
         }
       }

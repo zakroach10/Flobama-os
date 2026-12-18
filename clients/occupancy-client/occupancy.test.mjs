@@ -158,3 +158,48 @@ test("room sweep passes screen masks to the three-frame count before saving",asy
   assert.equal((await performScan({...plan,zones:[{...zones[0],screenMasks:[{...mask,bottom:0}]},zones[1]]},blocked.env)).ok,false);
   assert.deepEqual(blocked.moves,[]);
 });
+
+const ref=Array.from({length:96},(_,i)=>(i*73+i*i*23)%170+42);
+const lit=ref.map((v,i)=>Math.round(v*.82+23+(i%5)));
+const wrong=[...ref].reverse();
+const black=Array(96).fill(5);
+
+test("framing rejects a black feed and a different scene, tolerating brightness and sparse changes",async()=>{
+  const {framingMatches,usableFraming,savedSweepReferences}=await import("./lib.mjs");
+  assert.equal(usableFraming(black),false);
+  assert.equal(framingMatches(ref,lit),true);
+  assert.equal(framingMatches(ref,wrong),false);
+  assert.equal(framingMatches(ref,black),false);
+  const run={...plan,sourceKey:"floor",returnPreset:1};
+  const record={sourceKey:"floor",target:plan.source,returnPreset:1,views:plan.zones.map(z=>({...z,framing:ref}))};
+  assert.equal(savedSweepReferences(record,run).size,2);
+  assert.equal(savedSweepReferences(record,{...run,source:"new camera"}),null);
+  assert.equal(savedSweepReferences(record,{...run,zones:[...run.zones].reverse()}),null);
+});
+
+test("dark and wrongly framed counts never publish; slow settling gets one fresh capture",async()=>{
+  const f=fixture(),references=new Map([[1,ref],[2,ref],[9,ref]]);
+  let calls=0;
+  const native=async args=>{
+    if(args[0]!=="count")return f.env.native(args);
+    const framing=++calls===1?black:lit;
+    return {count:0,framing,sampleFramings:[framing,framing,framing]};
+  };
+  const result=await performScan(plan,{...f.env,native,references});
+  assert.equal(result.ok,true);assert.equal(calls,4);
+  assert.equal(f.finishes[0].counts.length,2);
+  const g=fixture();
+  const fail=await performScan(plan,{...g.env,references,native:async args=>args[0]==="count"?{count:0,framing:wrong,sampleFramings:[wrong,wrong,wrong]}:g.env.native(args)});
+  assert.match(fail.reason,/Floor did not match/);
+  assert.deepEqual(g.moves.map(a=>a[2]),["1"]);
+  assert.equal(g.finishes[0].counts,undefined);
+});
+
+test("a mismatched return position blocks publishing an otherwise complete count",async()=>{
+  const f=fixture(),references=new Map([[1,ref],[2,ref],[9,wrong]]);
+  const result=await performScan(plan,{...f.env,references,native:async args=>args[0]==="count"?{count:0,framing:lit,sampleFramings:[lit,lit,lit]}:f.env.native(args)});
+  assert.match(result.reason,/Return position did not match/);
+  assert.equal(f.finishes[0].counts,undefined);
+  const g=fixture();assert.equal((await performScan(plan,{...g.env,references:null})).ok,false);
+  assert.deepEqual(g.moves,[]);
+});

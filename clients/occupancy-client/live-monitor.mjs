@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { validPreview, connectionError, OPERATOR_SCAN_MODE, maskedPoint } from "./lib.mjs";
+import { validPreview, connectionError, OPERATOR_SCAN_MODE, maskedPoint, usableFraming } from "./lib.mjs";
 
 const LOCAL_TTL=1800, CLOUD_TTL=4500, FRAME_TTL=2500;
 const MAX_LINE=1500000;
@@ -22,7 +22,7 @@ export function startNativeLive({nativePath,source,fps,onFrame,onExit}) {
         const data=JSON.parse(raw);
         if(!Number.isInteger(data.count)||data.count<0||data.count>2000||!Number.isFinite(data.capturedAtMs))continue;
         const preview=validPreview(data.preview,data.count);
-        if(preview&&preview.detections.every(dot=>dot.counted))onFrame({count:data.count,preview,capturedAtMs:data.capturedAtMs});
+        if(preview&&preview.detections.every(dot=>dot.counted))onFrame({count:data.count,preview,capturedAtMs:data.capturedAtMs,framing:usableFraming(data.framing)?data.framing:null});
       }catch{/* Incomplete or malformed frames are never displayed. */}
     }
     if(line.length>MAX_LINE)child.kill("SIGKILL");
@@ -36,7 +36,7 @@ export function startNativeLive({nativePath,source,fps,onFrame,onExit}) {
 export function cropLiveFrame(frame,left,right,masks=[]){
   if(!frame?.preview||!(left>=0&&left<right&&right<=1))return null;
   const detections=frame.preview.detections.map(dot=>({...dot,counted:dot.x>=left&&(dot.x<right||(right===1&&dot.x<=1))&&!maskedPoint(dot,masks)}));
-  return {count:detections.filter(dot=>dot.counted).length,preview:{...frame.preview,detections}};
+  return {count:detections.filter(dot=>dot.counted).length,preview:{...frame.preview,detections},...(frame.framing?{framing:frame.framing}:{})};
 }
 
 export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowOpen,now=Date.now,startNative=startNativeLive}) {
@@ -177,7 +177,8 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
       if(samples.length<3)await delay(60,undefined,{signal});
     }
     if(samples.length!==3)throw Error("Three fresh live detections were not available for this zone.");
-    return samples.sort((a,b)=>a.count-b.count)[1];
+    const median=samples.sort((a,b)=>a.count-b.count)[1];
+    return {...median,sampleFramings:samples.map(f=>f.framing)};
   }
   async function withFallbackCount(task){
     // Only one Vision inference pipeline at a time if live frames are unavailable.
