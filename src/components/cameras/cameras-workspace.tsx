@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -157,7 +156,6 @@ export function CamerasWorkspace({
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Cameras</h1>
-        {canOperate && <Link href="/cameras/occupancy" className="inline-flex rounded-md border px-3 py-2 text-sm font-medium">Live occupancy</Link>}
         <p className="max-w-2xl text-sm text-muted-foreground">
           Remote preview and PTZ for FloBama cameras through the venue Mac. The connector discovers NDI
           sources on that Mac and merges them with cameras you create here. Ecamm program output stays

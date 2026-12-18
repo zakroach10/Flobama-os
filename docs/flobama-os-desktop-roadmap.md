@@ -111,3 +111,23 @@
 - Settings can open the paired Runner's existing player on a deliberately
   selected extended display without OBS or Syphon. No auto-start or
   display migration. See [setup and limitations](flobama-direct-led-output.md).
+
+## Stage Camera Director (proposed)
+
+Retire live occupancy and preserve its historical data. Do not re-enable the room
+sweep or reuse its presets as stage shot definitions. Leave manual camera control,
+Ecamm production, the LED wall and the runner intact.
+
+On the booth Mac, use the existing NDI and Ecamm adapters to preview both stage
+cameras concurrently. Start with one wide safety shot and one medium/tight angle.
+An operator can select a performer from preview and follow them with local,
+session-only tracking, with no face recognition, identity storage or cloud footage.
+Limit movement to the stage; prepare and verify a shot off-air before any cut.
+Do not pan the on-air camera automatically in the initial release. If the subject
+is lost, hold briefly and use the wide shot instead of switching targets.
+
+First validate framing, shot readiness and manual Take in Ecamm Preview Mode
+off-show. Use verified scene-to-source mapping and explicit operator arming.
+Test dropped feeds, manual Ecamm cuts, two cameras at once and immediate
+operator override before adding opt-in automatic cuts. Do not control recording,
+streaming, audio, OBS or LED output.

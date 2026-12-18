@@ -9,9 +9,10 @@ describe("desktop staff session",()=>{
     expect(a.modules).toContain("server");expect(a.modules).not.toContain("upload");
     expect(a.modules).not.toContain("cameras");expect(a.occupancy).toBe(false);expect(a.configureRunner).toBe(false);
   });
-  it("requires camera operation permission and explicit menus",()=>{
+  it("retires occupancy without removing camera or runner access",()=>{
     expect(desktopPermissions("viewer",["cameras"]).occupancy).toBe(false);
-    expect(desktopPermissions("manager",["cameras"]).occupancy).toBe(true);
+    expect(desktopPermissions("manager",["cameras"])).toMatchObject({modules:["cameras"],occupancy:false,configureOccupancy:false});
+    expect(desktopPermissions("admin",["cameras"]).configureOccupancy).toBe(false);
     expect(desktopPermissions("admin",["settings"]).occupancy).toBe(false);
     expect(desktopPermissions("admin",["screens"]).configureRunner).toBe(true);
   });

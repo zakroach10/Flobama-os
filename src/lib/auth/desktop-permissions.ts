@@ -1,4 +1,4 @@
-import { canAccessServerStation, canConfigureCameraConnector, canManageVenueSettings, canOperateCameras } from "@/lib/auth/permissions";
+import { canAccessServerStation, canManageVenueSettings } from "@/lib/auth/permissions";
 import { hasMenu, type StaffMenuId } from "@/lib/auth/menus";
 import type { StaffRole } from "@/lib/constants";
 import { menuKeyForServerStationPath, type ServerStationMenusEnabled } from "@/lib/server-station/features";
@@ -34,8 +34,9 @@ export function desktopPermissions(role: StaffRole, menus: readonly StaffMenuId[
   });
   return {
     modules: enabled,
-    occupancy: hasMenu(menus, "cameras") && canOperateCameras(role),
-    configureOccupancy: canConfigureCameraConnector(role) && hasMenu(menus, "cameras"),
+    // Keep the fields for compatibility with installed Mac clients.
+    occupancy: false,
+    configureOccupancy: false,
     localSettings: canManageVenueSettings(role) && hasMenu(menus, "settings"),
     configureRunner: canManageVenueSettings(role) && hasMenu(menus, "screens"),
     runnerStatus: hasMenu(menus, "screens") || hasMenu(menus, "production") || hasMenu(menus, "cameras"),
