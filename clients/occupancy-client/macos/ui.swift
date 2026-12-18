@@ -1,6 +1,7 @@
 import AppKit
 import WebKit
 import Security
+import Network
 
 // Never persist access tokens or credentials in the HTML runtime or a
 // configuration file. Only the native window can use the Keychain session.
@@ -44,6 +45,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     let address: URL
     let cloudOrigin = URL(string: "https://flobama-os.vercel.app")!
     private let redirects = NoRedirects()
+    private var stageNetworkBrowser: NWBrowser?
     lazy var network: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
@@ -276,6 +278,45 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         }
     }
 
+    // Start a real Bonjour browse from the visible window, not a short-lived
+    // launch-agent child. Do not claim that we can force an OS permission prompt.
+    private func checkStageLocalNetwork(reply: @escaping (Any?, String?) -> Void) {
+        guard stageNetworkBrowser == nil else {
+            reply(["state":"busy"],nil);return
+        }
+        let started=generation
+        let browser=NWBrowser(for:.bonjour(type:"_ndi._tcp",domain:nil),using:.tcp)
+        stageNetworkBrowser=browser
+        var sawPolicyDenied=false
+        func finish(_ status:String) {
+            guard self.stageNetworkBrowser === browser else { return }
+            self.stageNetworkBrowser=nil
+            browser.stateUpdateHandler=nil
+            browser.cancel()
+            reply(["state":self.generation==started && self.authenticated ? status : "restricted"],nil)
+        }
+        browser.stateUpdateHandler={ state in
+            switch state {
+            case .ready:
+                finish("ready")
+            case .waiting(let error), .failed(let error):
+                if case .dns(let code) = error, code == -65570 {
+                    // The prompt may still be pending. Keep this process and browse alive.
+                    sawPolicyDenied=true
+                } else if case .failed = state {
+                    finish("unknown")
+                }
+            case .cancelled:
+                finish("unknown")
+            default: break
+            }
+        }
+        browser.start(queue:.main)
+        DispatchQueue.main.asyncAfter(deadline:.now()+24) {
+            finish(sawPolicyDenied ? "not-allowed" : "unknown")
+        }
+    }
+
     // Reply-style bridge: only structured data and a fixed application API,
     // no remote webview, arbitrary URLs, cookies, or exposed access tokens.
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
@@ -316,6 +357,16 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
                       Date().timeIntervalSince(self.lastGrantAt)<110 else { replyHandler([:],nil);return }
                 replyHandler(result,nil)
             }
+            return
+        }
+        if message.name == "stageLocalNetwork" {
+            guard validLocal(message), authenticated, NSApp.isActive, window?.isVisible==true,
+                  allowedModules.contains("cameras"), allowedModules.contains("production"),
+                  Date().timeIntervalSince(lastGrantAt)<110,
+                  (message.body as? String) == "check" else {
+                replyHandler(["state":"restricted"],nil);return
+            }
+            checkStageLocalNetwork(reply:replyHandler)
             return
         }
         if message.name == "syphonPreview" {
@@ -456,6 +507,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         let config=WKWebViewConfiguration();config.websiteDataStore = .nonPersistent()
         config.mediaTypesRequiringUserActionForPlayback = .audio
         for name in ["openLogs","signOut","copyDiagnostics","restartForUpdate"] { config.userContentController.add(self,name:name) }
+        config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"stageLocalNetwork")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"venueApi")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"syphonPreview")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"directWall")

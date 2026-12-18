@@ -70,3 +70,23 @@ it("lists local NDI sources without an Ecamm or off-air check for passive discov
     expect(calls).toHaveLength(1);
   }finally{w.close();}
 });
+
+it("checks network access in the foreground Mac window and does not discover after policy denial",async()=>{
+  const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true,url:"http://127.0.0.1:4173/local/"});
+  const w=dom.window;
+  const calls:string[]=[];
+  let state="not-allowed";
+  Object.assign(w,{webkit:{messageHandlers:{stageLocalNetwork:{postMessage:async(body:string)=>{calls.push(body);return {state};}}}}});
+  w.fetch=vi.fn(async (_path,init)=>{
+    calls.push(JSON.parse(init.body).action);return Response.json({ok:true,sources:["Stage Left"],message:"Found a feed."});
+  }) as typeof w.fetch;
+  try{
+    w.eval(js);
+    const button=w.document.getElementById("stageDiscover") as HTMLButtonElement;
+    button.click();await wait();
+    expect(calls).toEqual(["check"]);
+    expect(w.document.getElementById("stageStatus")?.textContent).toContain("hasn’t allowed");
+    state="ready";button.click();await wait();
+    expect(calls).toEqual(["check","check","stageDiscover"]);
+  }finally{w.close();}
+});

@@ -73,6 +73,7 @@ fs.writeFileSync(plist,`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key>${str("com.flobama.occupancy")}
+<key>AssociatedBundleIdentifiers</key><array>${str("com.flobama.occupancy.window")}</array>
 <key>ProgramArguments</key><array>${[node,app+"/client/index.mjs",app+"/config.json"].map(str).join("")}</array>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>
 <key>StandardOutPath</key>${str(app+"/logs/client.log")}

@@ -60,6 +60,20 @@
     $("stageDiscover").disabled=true;
     say("Finding local NDI feeds…");
     try{
+      const bridge=window.webkit?.messageHandlers?.stageLocalNetwork;
+      if(bridge){
+        say("Checking Local Network access. If macOS asks, choose Allow.");
+        const result=await bridge.postMessage("check").catch(()=>({state:"unknown"}));
+        if(result?.state==="not-allowed"){
+          say("macOS hasn’t allowed Local Network access. Turn on FloBama OS in System Settings → Privacy & Security → Local Network, then try again.");
+          return;
+        }
+        if(result?.state==="restricted"||result?.state==="busy"){
+          say("Bring the FloBama OS window to the front and try Find NDI feeds again.");
+          return;
+        }
+        say("Finding local NDI feeds…");
+      }
       const r=await post("stageDiscover");
       if(r.ok&&Array.isArray(r.sources)){
         for(const i of ids){
