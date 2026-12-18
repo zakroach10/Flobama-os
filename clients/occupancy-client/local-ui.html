@@ -7,33 +7,36 @@
 .live-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}.live-controls .fields{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.live-controls label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}.live-controls select{background:#141a1f;border:1px solid var(--line);color:var(--text);padding:9px;border-radius:7px;max-width:230px}.live-badge{font-size:12px;color:var(--muted);font-weight:700}.live-badge.on{color:var(--green)}.view-tabs{display:flex;gap:6px;margin-bottom:12px}.view-tabs button{border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);padding:8px 10px;font:inherit;cursor:pointer}.view-tabs .active{border-color:var(--orange);color:var(--text);font-weight:700}.live-stage{background:#080b0d;min-height:210px;border-radius:8px;overflow:hidden;text-align:center;position:relative;display:grid;place-items:center}.live-stage canvas{width:100%;height:auto;display:block}.live-placeholder{padding:60px 24px;color:var(--muted);line-height:1.6}.live-stage .live-label{position:absolute;top:12px;left:12px;background:#12191bd9;color:var(--green);font-size:13px;font-weight:700;padding:7px 10px;border:1px solid #526c5b;border-radius:6px;pointer-events:none}.view-title{display:flex;align-items:center;justify-content:space-between;gap:10px}.running{color:var(--orange)}.live-number{color:var(--green)}.total-meta{font-size:12px;color:var(--muted);margin-top:5px}.sr-note{font-size:12px;color:var(--muted);line-height:1.55}
 
 .shell{min-height:100vh;display:grid;grid-template-columns:205px minmax(0,1fr)}.sidebar{background:#171d21;border-right:1px solid var(--line);padding:24px 14px}.sidebar .brand{padding:0 7px;margin-bottom:28px}.sidebar h1{font-size:18px;white-space:nowrap}.nav-label{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;margin:20px 10px 6px;text-transform:uppercase}.nav{width:100%;display:block;text-align:left;margin-bottom:4px;background:transparent;color:var(--muted);padding:11px 12px;border:1px solid transparent;border-radius:7px;font:600 13px -apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer}.nav:hover,.nav.active{background:#252e35;color:var(--text);border-color:#303b43}.nav.active{border-left:3px solid var(--orange)}main{width:100%;min-width:0;margin:0;padding:24px}.page-title{font-size:26px;margin:0 0 6px;letter-spacing:-.025em}.overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0}.metric{font-size:22px;font-weight:700;margin:12px 0}.metric.online{color:var(--green)}.quick-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:20px}.quick{font:inherit;text-align:left;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:16px;cursor:pointer}.quick:hover{border-color:var(--orange)}.quick strong{display:block;font-size:15px;margin-bottom:8px}.quick span{color:var(--muted);font-size:12px;line-height:1.4}.section-title{font-size:16px;margin:24px 0 12px}.module-banner{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:18px}.module-banner h2{margin:0 0 5px;font-size:16px}.module-banner p{margin:0;color:var(--muted);line-height:1.5}.settings-row{padding:16px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:16px}.settings-row:last-child{border:0}.settings-row p{color:var(--muted);margin:6px 0;line-height:1.5}.settings-row h3{margin:0;font-size:14px}#globalMessage{color:#ffcf9d;min-height:18px;margin:0 0 8px}#occupancyContent .stats{margin-top:14px}@media(max-width:1000px){.shell{grid-template-columns:165px minmax(0,1fr)}.overview,.quick-grid{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}.layout{grid-template-columns:1fr}}@media(max-width:700px){.shell{display:block}.sidebar{padding:8px}.sidebar .brand{margin:5px}.nav-label{display:none}.nav{display:inline-block;width:auto}.overview,.quick-grid{grid-template-columns:1fr 1fr}}
+.runner-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.runner-fields label{color:var(--muted);font-size:12px;display:flex;flex-direction:column;gap:7px}.runner-fields input{padding:10px;background:#121619;border:1px solid var(--line);border-radius:7px;color:var(--text);width:100%;font:inherit}.runner-fields label:last-child{grid-column:1/-1} @media(max-width:700px){.runner-fields{grid-template-columns:1fr}} 
+.wall-transport{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:14px;flex-wrap:wrap}.wall-transport .actions{flex:1;justify-content:flex-end}.wall-progress{height:6px;background:#313a3e;border-radius:5px;width:160px;overflow:hidden}.wall-progress div{height:100%;width:0;background:var(--orange);transition:width .3s}.wall-focus{display:grid;grid-template-columns:1fr 1fr;gap:14px}.wall-queue{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.wall-card{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}.wall-card.current{border-color:var(--orange)}.wall-image{aspect-ratio:16/9;background:#0a0e11;display:grid;place-items:center;color:var(--muted);font-size:13px;overflow:hidden}.wall-image img{width:100%;height:100%;object-fit:contain}.wall-meta{padding:10px 12px}.wall-meta strong{display:block;margin:4px 0}.wall-meta small{color:var(--muted)}@media(max-width:800px){.wall-queue{grid-template-columns:1fr 1fr}}
+.cache-panel{margin-top:14px;display:grid;grid-template-columns:minmax(160px,1.3fr) repeat(3,minmax(100px,1fr));align-items:center;gap:16px}.cache-panel h2{margin:0 0 6px}.cache-panel .hint{margin:5px 0 0}.cache-stat{display:flex;flex-direction:column;gap:6px}.cache-stat strong{font-size:20px;font-variant-numeric:tabular-nums}.cache-meter{height:6px;border-radius:4px;background:#313a3e;overflow:hidden}.cache-meter div{height:100%;width:0;background:var(--green);transition:width .3s}.cache-meter.over div{background:#f47c3d}@media(max-width:800px){.cache-panel{grid-template-columns:1fr 1fr}.cache-panel>div:first-child{grid-column:1/-1}}
 </style></head><body><div class="shell"><aside class="sidebar">
 <div class="brand"><div class="logo">F</div><div><h1>FloBama OS</h1><p class="sub">Venue desktop</p></div></div>
 <button class="nav active" data-page="dashboard">Overview</button>
 <p class="nav-label">Venue controls</p>
-<button class="nav" data-module="wall">LED Wall</button><button class="nav" data-module="server">Server Station</button><button class="nav" data-module="upload">Media Uploads</button>
+<button class="nav" data-page="wall">LED Wall</button><button class="nav" data-module="server">Server Station</button><button class="nav" data-module="upload">Media Uploads</button>
 <p class="nav-label">Production</p>
 <button class="nav" data-module="production">Production</button><button class="nav" data-module="cameras">Cameras</button><button class="nav" data-page="occupancy">Occupancy</button>
 <p class="nav-label">System</p><button class="nav" data-page="settings">Settings</button><button class="nav" data-module="admin">Venue Administration</button>
-</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><button class="button" id="updates">Updates <span id="version">0.4.0</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
+</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.4.1</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
 <div id="globalMessage" role="status"></div>
 <section class="armform" id="updateform"><h2>App updates</h2><p id="updateStatus">Check the production release for a newer version.</p><div class="actions"><button class="button primary" id="checkUpdate">Check for Updates</button><button class="button primary" id="installUpdate" hidden>Install &amp; Restart</button><button class="button" id="closeUpdate">Close</button></div><p class="hint">Updates are downloaded from FloBama OS, verified, and installed only after your approval. Scans remain disabled after restarting.</p></section>
 <section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p><label>Ecamm Local Runner port <input id="runnerPort" type="number" min="1" max="65535" value="4173"></label><button class="button" id="saveRunner">Save Runner Port</button></section>
 <section id="dashboardPanel">
-<div class="overview">
+<div class="overview" id="runnerOverview">
 <div class="stat"><small>Local Runner</small><div class="metric" id="runnerHealth">Checking…</div><p class="hint" id="runnerDetail">Checking local service</p></div>
 <div class="stat"><small>OBS</small><div class="metric" id="obsHealth">Checking…</div><p class="hint" id="obsDetail">Program scene unavailable</p></div>
 <div class="stat"><small>Ecamm Live</small><div class="metric" id="ecammHealth">Checking…</div><p class="hint">Connection only · not recording status</p></div>
 </div>
 <h2 class="section-title">Venue control</h2>
 <div class="quick-grid">
-<button class="quick" data-module="wall"><strong>LED wall</strong><span>Scenes, schedule, playback and overrides</span></button>
+<button class="quick" data-page="wall"><strong>LED wall</strong><span>Scenes, schedule, playback and overrides</span></button>
 <button class="quick" data-module="server"><strong>Server Station</strong><span>Approved controls and staff tools</span></button>
 <button class="quick" data-module="upload"><strong>Media uploads</strong><span>Choose a local photo, then set it on the wall</span></button>
 <button class="quick" data-module="production"><strong>Production</strong><span>Existing show and recording controls</span></button>
 <button class="quick" data-module="cameras"><strong>Cameras</strong><span>Manage registered PTZ cameras</span></button>
 <button class="quick" data-page="occupancy"><strong>Occupancy</strong><span id="occupancyCard">Optional on-device people counting</span></button>
-</div><h2 class="section-title">Server Station shortcuts</h2><div class="quick-grid">
+</div><h2 class="section-title" id="shortcutTitle">Server Station shortcuts</h2><div class="quick-grid" id="shortcutGrid">
 <button class="quick" data-module="events"><strong>Events</strong><span>Upcoming show graphics</span></button>
 <button class="quick" data-module="timer"><strong>Timer</strong><span>Start a venue countdown</span></button>
 <button class="quick" data-module="message"><strong>Announcements</strong><span>Show a wall message</span></button>
@@ -45,11 +48,40 @@
 <button class="quick" data-module="active"><strong>Active wall</strong><span>Check the current override</span></button>
 </div><p class="hint">Venue controls open inside the app and use the existing FloBama OS login and staff permissions. Keep the separate Local Runner running for wall and production commands.</p>
 </section>
+<section id="wallPanel" hidden>
+<div class="module-banner panel"><div><h2 id="wallMode">Wall schedule</h2><p id="wallModeDetail">Waiting for the Local Runner.</p></div><button class="button primary" data-module="wall">Open wall controls</button></div>
+<div class="wall-focus" id="wallFocus"></div>
+<div class="wall-transport panel"><div><small class="eyebrow">Scheduled slot</small><div class="status" id="wallClock">—</div><div class="wall-progress"><div id="wallProgress"></div></div></div>
+<div class="actions"><button class="button primary" data-module="stationWall">Take approved visual</button><button class="button" data-module="wall">Manage rotation</button><button class="button" data-module="active">Active overrides</button><button class="button" data-module="timer">Timer</button><button class="button" data-module="upload">Upload media</button></div></div>
+<div class="panel cache-panel" id="wallCache" hidden>
+<div><h2>Local media cache</h2><p class="hint" id="cacheStatus">Waiting for Runner</p></div>
+<div class="cache-stat"><small class="eyebrow">Storage used</small><strong id="cacheUsage">—</strong><div class="cache-meter" id="cacheMeter"><div id="cacheFill"></div></div></div>
+<div class="cache-stat"><small class="eyebrow">Runner ready</small><strong id="cacheReady">—</strong><small class="hint">Includes network streams</small></div>
+<div class="cache-stat"><small class="eyebrow">Downloading</small><strong id="cachePending">—</strong><small class="hint" id="cacheDownload">—</small></div>
+</div>
+<h2 class="section-title">Rotation queue</h2><div id="wallQueue" class="wall-queue"></div>
+<p class="hint">The queue reflects the Runner schedule. It is not a captured OBS program feed: live timers, audience tools, hosted effects, overrides and local playback may change the actual display. Use the existing wall controls to change rotation safely.</p>
+</section>
 <section id="settingsPanel" hidden><div class="panel">
-<div class="settings-row"><div><h3>Occupancy module</h3><p id="settingsOccupancy">Checking module status…</p></div><button class="button" id="toggleSettings">Enable Occupancy</button></div>
-<div class="settings-row"><div><h3>NDI camera helper</h3><p id="settingsHelper">Required for AI camera analysis only.</p></div><button class="button" id="repairNDI">Set up / repair NDI</button></div>
+<div class="settings-row" id="occupancySettingsRow"><div><h3>Occupancy module</h3><p id="settingsOccupancy">Checking module status…</p></div><button class="button" id="toggleSettings">Enable Occupancy</button></div>
+<div class="settings-row" id="ndiSettingsRow"><div><h3>NDI camera helper</h3><p id="settingsHelper">Required for AI camera analysis only.</p></div><button class="button" id="repairNDI">Set up / repair NDI</button></div>
 <div class="settings-row"><div><h3>Venue controls</h3><p>Signed-in web session; permissions are managed by FloBama OS.</p></div><button class="button" data-module="admin">Venue settings</button></div>
-</div></section>
+</div>
+<section class="panel" id="runnerSetupPanel" style="margin-top:16px" hidden>
+<h2>LED Wall · Local Runner setup</h2>
+<p class="hint" id="runnerSetupStatus">Load existing Mac settings or create a pairing code.</p>
+<div class="actions" style="margin:14px 0"><button class="button" data-module="wall">Screens / create pairing code</button><button class="button" id="loadRunnerSetup">Load settings</button></div>
+<div id="runnerSetupFields" class="runner-fields">
+<label>Runner name<input id="runnerLabel" maxlength="100" value="FloBama Local Runner"></label>
+<label>OBS WebSocket host<input id="runnerObsHost" maxlength="120" value="127.0.0.1"></label>
+<label>OBS WebSocket port<input id="runnerObsPort" type="number" min="1" max="65535" value="4455"></label>
+<label>OBS password <input id="runnerObsPass" type="password" maxlength="512" placeholder="Leave blank to keep saved password" autocomplete="off"></label>
+<label>New 8-character device pairing code<input id="runnerPairCode" maxlength="12" placeholder="Only for first setup or re-pair" autocomplete="off"></label>
+</div>
+<p class="hint">The wall stays at the existing local port. Setup never restarts a running show. Stop Local Runner outside show time before saving changes; then open the separately installed Runner.</p>
+<div class="actions" style="margin-top:14px"><button class="button primary" id="saveRunnerSetup">Save setup</button><button class="button" id="openRunner">Open Local Runner</button></div>
+<p class="hint">OBS Browser Source: <code id="runnerWallUrl">http://127.0.0.1:4173/wall</code></p>
+</section></section>
 <section id="occupancyPanel" hidden>
 <div class="module-banner panel"><div><h2>Local occupancy analysis</h2><p id="occupancySummary">Checking module status…</p></div><button class="button" id="toggleOccupancy">Enable Occupancy</button></div>
 <div id="occupancyContent">
@@ -87,14 +119,33 @@ const $=id=>document.getElementById(id);
 let activePage="dashboard";
 let current=null,selected=null,rendered=null,inFlight=false,liveId=0,liveGeneration=0,cameraSignature="",liveSelected=null,liveMode=true;
 function showPage(page){
+ if(page==="wall"&&!current?.desktop?.modules?.includes("wall"))return;
+ if(page==="occupancy"&&!current?.desktop?.occupancy)return;
+ if(page==="settings"&&!current?.desktop?.localSettings&&!current?.desktop?.configureOccupancy&&!current?.desktop?.configureRunner)return;
  activePage=page;
- for(const name of ["dashboard","settings","occupancy"])$(name+"Panel").hidden=page!==name;
+ for(const name of ["dashboard","settings","occupancy","wall"])$(name+"Panel").hidden=page!==name;
  document.querySelectorAll(".nav[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
- text("pageTitle",{dashboard:"Venue overview",settings:"Desktop settings",occupancy:"Occupancy"}[page]);
- text("pageSubtitle",{dashboard:"FloBama Music Hall · Mac control station",settings:"Local modules and connection",occupancy:"Local NDI camera analysis"}[page]);
+ text("pageTitle",{dashboard:"Venue overview",wall:"LED Wall",settings:"Desktop settings",occupancy:"Occupancy"}[page]);
+ text("pageSubtitle",{dashboard:"FloBama Music Hall · Mac control station",wall:"Local Runner · scheduled wall rotation",settings:"Local modules and connection",occupancy:"Local NDI camera analysis"}[page]);
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 document.querySelectorAll("[data-module]").forEach(b=>b.onclick=()=>control("openModule",{module:b.dataset.module}));
+$("signOut").onclick=()=>{
+ if(confirm("Sign out of FloBama OS on this Mac? Camera scans will stop."))window.webkit?.messageHandlers?.signOut?.postMessage("signOut");
+};
+$("loadRunnerSetup").onclick=()=>control("runnerSetupRead");
+$("saveRunnerSetup").onclick=()=>{
+ const code=$("runnerPairCode").value.trim();
+ if(code&&!confirm("Pair this Mac with the new LED Local Runner code? This will replace the saved Runner credential."))return;
+ const password=$("runnerObsPass").value;$("runnerObsPass").value="";$("runnerPairCode").value="";
+ control("runnerSetupSave",{label:$("runnerLabel").value,obsHost:$("runnerObsHost").value,obsPort:Number($("runnerObsPort").value),obsPassword:password,code});
+};
+$("openRunner").onclick=()=>{if(confirm("Open the Local Runner? Only do this when it is stopped and the LED wall is safe to change."))control("runnerOpen")};
+function fillRunnerSetup(value){
+ $("runnerLabel").value=value.label;$("runnerObsHost").value=value.obsHost;$("runnerObsPort").value=value.obsPort;
+ text("runnerSetupStatus",(value.paired?"Paired":"Not paired")+" · "+(value.passwordSaved?"OBS password saved":"No OBS password saved"));
+ text("runnerWallUrl","http://127.0.0.1:"+value.bindPort+"/wall");
+}
 function toggleModule(){
  if(!current)return;
  if(!current.occupancy.paired){showPage("occupancy");$("reconnect").click();return;}
@@ -103,7 +154,26 @@ function toggleModule(){
 $("toggleSettings").onclick=toggleModule;$("toggleOccupancy").onclick=toggleModule;
 $("repairNDI").onclick=()=>{if(confirm("Restart the desktop to set up the optional NDI SDK? Local scans will be disabled."))control("repairNDI");};
 function renderDesktop(s){
- const r=s.runner,o=s.occupancy;
+ const r=s.runner,o=s.occupancy,a=s.desktop;
+ text("accountName",a?a.name+" · "+a.role:"Sign in required");
+ document.querySelectorAll("[data-module]").forEach(b=>b.hidden=!a?.modules?.includes(b.dataset.module));
+ document.querySelectorAll('[data-page="wall"]').forEach(b=>b.hidden=!a?.modules?.includes("wall"));
+ if(activePage==="wall"&&!a?.modules?.includes("wall"))showPage("dashboard");
+ document.querySelectorAll('[data-page="occupancy"]').forEach(b=>b.hidden=!a?.occupancy);
+ document.querySelectorAll('[data-page="settings"]').forEach(b=>b.hidden=!(a?.localSettings||a?.configureOccupancy||a?.configureRunner));
+ $("runnerOverview").hidden=!a?.runnerStatus;
+ $("shortcutTitle").hidden=$("shortcutGrid").hidden=!a?.modules?.includes("server");
+ $("runnerSetupPanel").hidden=!a?.configureRunner;
+ $("occupancySettingsRow").hidden=$("ndiSettingsRow").hidden=!a?.configureOccupancy;
+ $("reconnect").hidden=$("toggleOccupancy").hidden=!a?.configureOccupancy;
+ $("diagnostics").hidden=!a?.localSettings;
+ $("saveRunner").disabled=!a?.localSettings;
+ if(activePage==="occupancy"&&!a?.occupancy){clearLive("Camera access is not available.");showPage("dashboard")}
+ if(activePage==="settings"&&!(a?.localSettings||a?.configureOccupancy||a?.configureRunner))showPage("dashboard");
+ if(!a){$("runnerObsPass").value="";$("runnerPairCode").value="";$("clientToken").value="";$("diagnosticsform").classList.remove("open");}
+
+ renderWall(s.wall);
+ renderCache(a?.modules?.includes("wall")?r:null);
  text("runnerHealth",!r?"Checking…":!r.reachable?"Offline":r.connected?"Online":"Local only");
  text("runnerDetail",r?.reachable?(r.connected?"Connected to FloBama OS":"Cloud connection unavailable"):"Start the existing FloBama Local Runner");
  text("obsHealth",r?.obsConnected?"Connected":r?.reachable?"Disconnected":"Unavailable");
@@ -117,6 +187,47 @@ function renderDesktop(s){
  text("occupancySummary",label+" · "+(o.helperAvailable?"NDI helper installed":"Set up NDI in Desktop Settings"));
  for(const id of ["toggleSettings","toggleOccupancy"]){text(id,o.enabled?"Disable Occupancy":o.paired?"Enable Occupancy":"Pair Occupancy");$(id).disabled=inFlight||s.scanning||s.updating;}
  $("repairNDI").disabled=inFlight||s.scanning||s.updating;
+}
+function renderCache(r){
+ const c=r?.cache;
+ $("wallCache").hidden=!r?.reachable||!c;
+ if(!c)return;
+ const size=n=>n>=1e9?(n/1e9).toFixed(1)+" GB":(n/1e6).toFixed(1)+" MB";
+ text("cacheStatus",!r.connected?"Cloud offline · existing cached media remains on disk":c.pending||c.active?"Syncing scheduled assets":"No pending downloads reported");
+ text("cacheUsage",size(c.bytes)+" / "+size(c.limit));
+ text("cacheReady",String(c.ready));
+ text("cachePending",String(c.pending));
+ text("cacheDownload",c.active?c.progress!=null?c.progress+"% of active transfers":c.active+" active transfer"+(c.active===1?"":"s"):"No active transfers");
+ $("cacheFill").style.width=(c.limit>0?Math.min(100,100*c.bytes/c.limit):0)+"%";
+ $("cacheMeter").classList.toggle("over",c.bytes>c.limit);
+}
+const deliveryLabel=item=>({local:"Local file · ready",stream:"Internet stream",scene:"OBS scene",pending:"Waiting for local media"}[item.delivery]||"Unknown");
+let wallSignature="";
+function wallCard(item,label,stamp,active=false){
+ const card=document.createElement("article");card.className="wall-card"+(active?" current":"");
+ const image=document.createElement("div");image.className="wall-image";image.textContent=item.kind.toUpperCase();
+ if(item.hasPreview){const img=document.createElement("img");img.alt=item.title;img.src="wall-preview/"+item.index+"/"+item.previewKey;img.onerror=()=>{image.replaceChildren(document.createTextNode(item.kind.toUpperCase()))};image.replaceChildren(img);}
+ const meta=document.createElement("div");meta.className="wall-meta";const small=document.createElement("small");small.textContent=label;
+ const name=document.createElement("strong");name.textContent=item.title;
+ const info=document.createElement("small");info.textContent=stamp;
+ meta.append(small,name,info);card.append(image,meta);return card;
+}
+function renderWall(w){
+ const signature=w?JSON.stringify([w.mode,w.current,w.items]):"none";
+ const remaining=w?.remaining!=null?Math.max(0,w.remaining-Math.floor((Date.now()-w.at)/1000)):null;
+ text("wallClock",remaining===null?"—":Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0")+" remaining");
+ const duration=w?.current!=null?w.items[w.current]?.duration:null;
+ $("wallProgress").style.width=(remaining!==null&&duration?Math.max(0,Math.min(100,(1-remaining/duration)*100)):0)+"%";
+ const details=w?.remaining!=null?"Scheduled switch in "+Math.max(0,w.remaining-Math.floor((Date.now()-w.at)/1000))+" s":"Schedule view · not an OBS program capture";
+ text("wallMode",w?w.mode==="playlist"?"Ad / scene rotation":w.mode==="scene"?"Scene schedule":w.mode==="performance"?"Performance playback":w.mode:"Wall schedule");
+ text("wallModeDetail",w?details:"Waiting for Local Runner playback information.");
+ if(signature===wallSignature)return;wallSignature=signature;
+ const focus=$("wallFocus"),queue=$("wallQueue");focus.replaceChildren();queue.replaceChildren();
+ if(!w?.items.length){queue.textContent=w?"No scheduled rotation items in this mode.":"Start Local Runner to load the schedule.";return}
+ if(w.current!=null){const current=w.items[w.current];if(current)focus.append(wallCard(current,"SCHEDULED NOW",deliveryLabel(current),true));
+ const next=w.mode==="playlist"&&w.items.length>1?w.items[(w.current+1)%w.items.length]:null;
+ if(next)focus.append(wallCard(next,"SCHEDULED NEXT",next.duration+" sec · "+deliveryLabel(next)));}
+ w.items.forEach((item,i)=>queue.append(wallCard(item,i===w.current?"CURRENT SCHEDULE SLOT":"Slot "+(i+1),item.duration+" sec · "+deliveryLabel(item),i===w.current)));
 }
 function text(id,value){$(id).textContent=value}
 $("updates").onclick=()=>{$("updateform").classList.add("open");renderUpdate(current?.update)};
@@ -133,7 +244,7 @@ function renderUpdate(u){
 }
 function diagnostics(){
  const c=current?.connection;
- return ["FloBama OS v"+(current?.update?.current||"0.4.0"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
+ return ["FloBama OS v"+(current?.update?.current||"0.4.1"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");
@@ -153,6 +264,8 @@ async function control(action,extra={}){
   if(inFlight)return;
   text("globalMessage","");$("message").textContent="";inFlight=true;refreshButtons();
   try{const res=await fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});const data=await res.json();text("message",data.message||data.error||"");if(activePage!=="occupancy"||action.startsWith("update")||action==="runnerPort")text("globalMessage",data.message||data.error||"");
+  if(data.ok&&data.runnerSetup)fillRunnerSetup(data.runnerSetup);
+  if(data.ok&&data.openRunner){window.webkit?.messageHandlers?.openRunner?.postMessage("open");}
   if(data.ok&&data.module){if(window.webkit?.messageHandlers?.openModule)window.webkit.messageHandlers.openModule.postMessage(data.module);else text("globalMessage","Open this module in the Mac desktop app.");}
   if(data.ok&&data.restart){
     if(window.webkit?.messageHandlers?.restartForUpdate)window.webkit.messageHandlers.restartForUpdate.postMessage("restart");
@@ -220,7 +333,7 @@ function clearLive(message){
  text("liveCount","—");text("liveMeta","No current detection");text("liveFrameTime","No live frame");
 }
 function renderMonitor(m){
- if(!m)return;
+ if(!m){clearLive("Camera permission unavailable.");return;}
  const signature=JSON.stringify(m.cameras||[]);
  if(signature!==cameraSignature){
   cameraSignature=signature;const select=$("liveCamera");select.replaceChildren();

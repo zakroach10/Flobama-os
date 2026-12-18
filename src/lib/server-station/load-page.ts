@@ -16,6 +16,7 @@ import { getPublicSupabaseEnv } from "@/lib/env";
 export async function loadServerStationPage() {
   const gate = await getServerStationGate("access");
   if (!gate.ok) {
+    if (gate.staffDenied) redirect("/access-denied");
     const jar = await cookies();
     const staffCookie = jar.get(SERVER_STATION_STAFF_COOKIE)?.value;
     const staffSession = verifyServerStationStaffCookie(staffCookie);
@@ -36,6 +37,7 @@ export async function loadServerStationPage() {
 export async function loadServerStationShell() {
   const gate = await getServerStationGate("access");
   if (!gate.ok) {
+    if (gate.staffDenied) redirect("/access-denied");
     const jar = await cookies();
     const staffCookie = jar.get(SERVER_STATION_STAFF_COOKIE)?.value;
     const staffSession = verifyServerStationStaffCookie(staffCookie);

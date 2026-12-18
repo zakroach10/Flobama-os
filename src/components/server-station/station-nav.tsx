@@ -27,6 +27,7 @@ import type { ServerStationWallStatus } from "@/lib/server-station/wall-status-s
 
 export type StationSession = {
   actorName: string;
+  authMode: "staff" | "kiosk";
   venueId: string;
   wall: ServerStationWallStatus;
   supabaseEnv: PublicSupabaseEnv | null;

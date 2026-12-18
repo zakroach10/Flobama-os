@@ -84,6 +84,7 @@ export function ServerStationShell({
   const atHome = path === "/server";
   const pos = layout === "pos";
   const menus = nav?.session.menusEnabled;
+  const kioskMode = nav?.session.authMode !== "staff";
   const stationMenus = STATION_MENUS.filter(
     (item) => !item.menu || isServerStationMenuEnabled(menus, item.menu),
   );
@@ -100,6 +101,7 @@ export function ServerStationShell({
         });
       }, 3 * 60_000);
     };
+    if (kioskMode) {
     bump();
     // Keep the httpOnly staff cookie alive while the kiosk is in use.
     // Page renders cannot write cookies in Next.js; this Server Action can.
@@ -109,6 +111,7 @@ export function ServerStationShell({
     }, 60_000);
     window.addEventListener("pointerdown", bump);
     window.addEventListener("keydown", bump);
+    }
     const wallPoll = window.setInterval(() => {
       void getServerStationDashboardAction().then((result) => {
         if (result.ok) setLiveWall(result.wall);
@@ -121,7 +124,7 @@ export function ServerStationShell({
       window.removeEventListener("pointerdown", bump);
       window.removeEventListener("keydown", bump);
     };
-  }, [router]);
+  }, [router, kioskMode]);
 
   return (
     <div
@@ -182,7 +185,7 @@ export function ServerStationShell({
           >
             <HomeIcon className="size-6" />
           </StationLink>
-          <button
+          {kioskMode ? <button
             type="button"
             disabled={pending}
             onClick={() => {
@@ -195,7 +198,7 @@ export function ServerStationShell({
             aria-label="Lock"
           >
             <LockIcon className="size-6" />
-          </button>
+          </button> : <a href="/desktop" className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm font-medium">Desktop</a>}
         </div>
       </header>
       <div className="mx-auto flex min-h-0 w-full flex-1 gap-3 overflow-hidden px-3 pt-3 lg:px-4 lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">

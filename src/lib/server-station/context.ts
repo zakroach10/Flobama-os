@@ -1,3 +1,4 @@
+import { hasMenu } from "@/lib/auth/menus";
 import { cookies } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -49,6 +50,7 @@ export type ServerStationGateFail = {
   ok: false;
   message: string;
   missingTable?: boolean;
+  staffDenied?: boolean;
 };
 
 async function touchDevice(client: SupabaseClient<Database>, deviceId: string) {
@@ -79,7 +81,9 @@ export async function getServerStationGate(
   mode: "access" | "content" | "configure" = "access",
 ): Promise<ServerStationGateOk | ServerStationGateFail> {
   const staff = await getStaffContext();
-  if (staff.status === "ok" && canAccessServerStation(staff.role)) {
+  if (staff.status === "ok") {
+    if (!canAccessServerStation(staff.role) || !hasMenu(staff.menus, "server"))
+      return { ok: false, staffDenied: true, message: "Your account does not have Server Station access." };
     const allowed =
       mode === "configure"
         ? authorizeServerStationConfigure(staff.role)
@@ -110,9 +114,6 @@ export async function getServerStationGate(
   if (!device) {
     if (staff.status === "unauthenticated") {
       return { ok: false, message: "Sign in or pair this Server Station kiosk." };
-    }
-    if (staff.status === "ok") {
-      return { ok: false, message: "Your role cannot open Server Station." };
     }
     return { ok: false, message: "Pair this kiosk or sign in with a Server Station account." };
   }

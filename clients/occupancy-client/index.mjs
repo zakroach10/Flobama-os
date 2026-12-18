@@ -7,6 +7,9 @@ import { localInterlock, localEcammStatus, createApi, connectionError, nativeCom
 import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
 import { createUpdater } from "./updater.mjs";
+import { readWallQueue,readWallImage } from "./wall-queue.mjs";
+import { readRunnerSetup,saveRunnerSetup,runnerPortInUse } from "./runner-setup.mjs";
+import { createDesktopAuthorization, DESKTOP_ORIGIN } from "./desktop-session.mjs";
 import { CLOUD_MODULES, occupancyEnabled, readRunnerStatus } from "./venue-desktop.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
@@ -19,9 +22,13 @@ const config={
 };
 const url=new URL(config.apiBase);
 if(url.protocol!=="https:" && !(url.protocol==="http:" && ["localhost","127.0.0.1"].includes(url.hostname))) throw new Error("Use an HTTPS FloBama OS URL.");
+const desktop=createDesktopAuthorization();
+const cameraAccess=()=>desktop.active()?.occupancy===true&&new URL(config.apiBase).origin===DESKTOP_ORIGIN;
 let enabled=occupancyEnabled(raw);
 let helperAvailable=await access(config.nativePath).then(()=>true,()=>false);
-let runner=null,runnerBusy=false;
+let runner=null,runnerBusy=false,runnerSetupBusy=false,wallQueue=null,wallBusy=false;
+const canViewWall=()=>desktop.active()?.modules.includes("wall")===true;
+const refreshWall=async()=>{if(wallBusy)return;if(!canViewWall()){wallQueue=null;return;}wallBusy=true;try{const result=await readWallQueue(config.runnerPort);wallQueue=canViewWall()?result:null;}finally{wallBusy=false;}};
 const refreshRunner=async()=>{if(runnerBusy)return;runnerBusy=true;try{runner=await readRunnerStatus(config.runnerPort);}finally{runnerBusy=false;}};
 const saveSettings=async patch=>{const saved={...raw,...patch};await writeFile(configFile+".tmp",JSON.stringify(saved,null,2),{mode:0o600});await rename(configFile+".tmp",configFile);Object.assign(raw,saved);};
 let requestApi=createApi(config);
@@ -45,6 +52,7 @@ await mkdir(configDir,{recursive:true,mode:0o700});
 // Every restart is disarmed. Never silently inherit earlier permission to move a camera.
 await rm(config.interlockPath,{force:true});
 const local=async()=>{
+  if(!cameraAccess())return {localReady:false,localReason:"Sign in with camera permissions on FloBama OS."};
   if(!enabled)return {localReady:false,localReason:"Occupancy is disabled."};
   if(updating)return {localReady:false,localReason:"Installing update; camera movement disabled."};
   if(Date.now()-uiSeenAt>10000)return {localReady:false,localReason:"Open the local Occupancy app to authorize scanning."};
@@ -68,31 +76,58 @@ const api=async payload=>{
 };
 const monitor=createLiveMonitor({
   nativePath:config.nativePath,remoteRequest:payload=>requestApi(payload),
-  checkLocal:()=>localEcammStatus(config),isWindowOpen:()=>enabled&&Date.now()-uiSeenAt<=10000&&!shutdown.signal.aborted&&!updating,
+  checkLocal:()=>localEcammStatus(config),isWindowOpen:()=>cameraAccess()&&enabled&&Date.now()-uiSeenAt<=10000&&!shutdown.signal.aborted&&!updating,
 });
 void refreshRunner();
+let lastAuthorizedActor=null;
+const clearAuthorizationState=async(message)=>{
+  connectionGeneration++;connected=false;lastPoll=0;
+  await disarm(message);monitor.reset();frames=[];total=null;completedAt=null;previewState="";
+};
 const monitoringTimers=[
+  setInterval(()=>{if(lastAuthorizedActor&&!desktop.active()){desktop.clear();lastAuthorizedActor=null;void clearAuthorizationState("Staff permission check expired. Sign in or reconnect.");}},500),
   setInterval(()=>void refreshRunner(),4000),
+  setInterval(()=>void refreshWall(),3000),
   setInterval(()=>monitor.reconcile(),250),
   setInterval(()=>void monitor.checkLocalNow(),550),
   setInterval(()=>void monitor.checkCloudNow(),650),
 ];
-const state=()=>({
-  connected:connected&&Date.now()-lastPoll<10000,scanning,ready:ready&&Date.now()-uiSeenAt<=10000,
-  occupancy:{enabled,paired:/^[A-Za-z0-9_-]{43}$/.test(config.token),helperAvailable},runner,
+const state=()=>{const actor=desktop.active(),camera=cameraAccess();return {
+  wall:canViewWall()&&wallQueue&&Date.now()-wallQueue.at<8000?{...wallQueue,items:wallQueue.items.map(({previewAsset,...item})=>({...item,hasPreview:Boolean(previewAsset)}))}:null,
+  desktop:actor?{name:actor.name,role:actor.role,modules:actor.modules,occupancy:actor.occupancy,configureOccupancy:actor.configureOccupancy,localSettings:actor.localSettings,configureRunner:actor.configureRunner,runnerStatus:actor.runnerStatus}:null,
+  connected:camera&&connected&&Date.now()-lastPoll<10000,scanning:camera&&scanning,ready:camera&&ready&&Date.now()-uiSeenAt<=10000,
+  occupancy:{enabled:camera&&enabled,paired:camera&&/^[A-Za-z0-9_-]{43}$/.test(config.token),helperAvailable:camera&&helperAvailable},runner:actor?.runnerStatus?runner:null,
   update:updater.state(),runnerPort:config.runnerPort,updating,
-  connection:{address:url.protocol==='https:'?new URL(config.apiBase).origin:"Local test",error:lastConnectionError,lastSuccess:lastPoll?new Date(lastPoll).toISOString():null,connecting:reconnecting},
-  armed:Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil,total,completedAt,status,reason,previewState,monitor:monitor.state(),
-  runningTotal:scanning?frames.reduce((sum,frame)=>sum+frame.count,0):null,
-  frames:frames.map(({preview,...frame})=>({...frame,hasImage:Boolean(preview),detections:preview?.detections??[]})),
-});
+  connection:{address:url.protocol==='https:'?new URL(config.apiBase).origin:"Local test",error:camera?lastConnectionError:"",lastSuccess:camera&&lastPoll?new Date(lastPoll).toISOString():null,connecting:reconnecting},
+  armed:camera&&Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil:camera?armedUntil:null,total:camera?total:null,completedAt:camera?completedAt:null,status:camera?status:"Restricted",reason:camera?reason:"Camera access is not available.",previewState:camera?previewState:"",monitor:camera?monitor.state():null,
+  runningTotal:camera&&scanning?frames.reduce((sum,frame)=>sum+frame.count,0):null,
+  frames:camera?frames.map(({preview,...frame})=>({...frame,hasImage:Boolean(preview),detections:preview?.detections??[]})):[],
+}};
 const ui=await startLocalUi({
-  configDir,state,onSeen:()=>{uiSeenAt=Date.now()},
+  configDir,state,desktopChallenge:()=>desktop.challenge,canViewFrames:cameraAccess,
+  wallImage:async (index,key)=>{
+    if(!canViewWall()||!wallQueue||Date.now()-wallQueue.at>8000)return null;
+    const item=wallQueue.items[index];const asset=item?.previewAsset;if(!asset||item.previewKey!==key)return null;
+    const result=await readWallImage(config.runnerPort,asset);return canViewWall()?result:null;
+  },onSeen:()=>{uiSeenAt=Date.now()},
   frameById:id=>frames.find(f=>f.id===id)?.preview,
   liveFrame:after=>monitor.frame(after),
   async onControl(input){
     if(!input||typeof input!=="object")return {ok:false,message:"Invalid operation."};
     if(input.action==="disarm")return disarm();
+    if(input.action==="desktopLock"){
+      desktop.clear();lastAuthorizedActor=null;await clearAuthorizationState("Desktop signed out or locked.");return {ok:true};
+    }
+    if(input.action==="desktopAuthorize"){
+      const before=desktop.active();
+      if(!(await desktop.accept(input.grant)))return {ok:false,message:"Staff authorization could not be verified."};
+      const actor=desktop.active();
+      if(!actor)return {ok:false,message:"Staff authorization expired."};
+      if(!before||before.userId!==actor.userId||before.occupancy!==actor.occupancy||before.configureOccupancy!==actor.configureOccupancy)await clearAuthorizationState("Staff account or permissions changed. Scans disabled.");
+      if(desktop.active()?.userId!==actor.userId)return {ok:false,message:"Staff authorization changed."};
+      lastAuthorizedActor=actor.userId;void refreshWall();
+      return {ok:true,actor:{name:actor.name,role:actor.role,modules:actor.modules,occupancy:actor.occupancy}};
+    }
     if(input.action==="updateCheck"){
       try{await updater.check();return {ok:true,message:updater.state().message};}
       catch(error){return {ok:false,message:error.message};}
@@ -106,8 +141,32 @@ const ui=await startLocalUi({
       catch(error){updating=false;return {ok:false,message:error.message};}
     }
     if(updating)return {ok:false,message:"Update in progress. Camera movement and live AI are disabled."};
+    const actor=desktop.active();
+    if(!actor)return {ok:false,message:"Sign in to FloBama OS before using venue tools."};
+    if(["arm","scan","liveStart","liveSelect","liveRate","liveStop"].includes(input.action)&&!cameraAccess())
+      return {ok:false,message:"Your account cannot operate Occupancy."};
+    if(["occupancyToggle","repairNDI","reconnect"].includes(input.action)&&!actor.configureOccupancy)
+      return {ok:false,message:"Only an administrator with camera access can configure Occupancy."};
+    if(["runnerSetupRead","runnerSetupSave","runnerOpen"].includes(input.action)){
+      if(!actor.configureRunner||process.platform!=="darwin")return {ok:false,message:"Mac administrator Screens access is required."};
+      try{
+        if(input.action==="runnerSetupRead")return {ok:true,runnerSetup:await readRunnerSetup()};
+        // Refuse to launch or alter a runner while active. No automatic restart.
+        if((await Promise.all([...new Set([4173,config.runnerPort,Number((await readRunnerSetup()).bindPort)])].map(runnerPortInUse))).some(Boolean))return {ok:false,message:"A Local Runner port is in use. Stop the existing runner or resolve the port conflict outside show time before changing setup."};
+        if(input.action==="runnerOpen"&&runnerSetupBusy)return {ok:false,message:"Wait for setup to finish."};
+        if(input.action==="runnerOpen")return {ok:true,openRunner:true,message:"Opening the installed Local Runner."};
+        if(scanning||reconnecting||runnerSetupBusy)return {ok:false,message:"Finish the active operation before configuring the runner."};
+        runnerSetupBusy=true;
+        const authorized=()=>desktop.active()?.userId===actor.userId&&desktop.active()?.configureRunner===true;
+        try{
+          const runnerSetup=await saveRunnerSetup(input,{authorized});
+          return {ok:true,runnerSetup,message:"Runner configuration saved. Open Local Runner when it is safe to do so."};
+        }finally{runnerSetupBusy=false;}
+      }catch(error){return {ok:false,message:String(error.message).slice(0,220)};}
+    }
+    if(input.action==="runnerPort"&&!actor.localSettings)return {ok:false,message:"Administrator Settings access is required."};
     if(input.action==="openModule"){
-      if(!Object.hasOwn(CLOUD_MODULES,input.module))return {ok:false,message:"Unknown venue module."};
+      if(!Object.hasOwn(CLOUD_MODULES,input.module)||!actor.modules.includes(input.module))return {ok:false,message:"Unknown venue module."};
       if(scanning||reconnecting)return {ok:false,message:"Disable scans and wait for the camera to stop before opening venue controls."};
       await disarm("Occupancy disarmed while opening venue controls.");monitor.reset();
       return {ok:true,module:input.module,message:"Opening venue controls."};
@@ -158,10 +217,10 @@ const ui=await startLocalUi({
       let next;
       try{
         const address=new URL(input.apiBase);
-        if(address.protocol!=="https:"||address.username||address.password||address.pathname!=="/"||
+        if(address.origin!==DESKTOP_ORIGIN||address.protocol!=="https:"||address.username||address.password||address.pathname!=="/"||
            !/^[A-Za-z0-9_-]{43}$/.test(input.token))throw Error();
         next={...config,apiBase:address.origin,token:input.token};
-      }catch{return {ok:false,message:"Enter the HTTPS FloBama OS address and a valid client token."};}
+      }catch{return {ok:false,message:"Use the production FloBama OS address and a valid client token."};}
       reconnecting=true;connectionGeneration++;
       connected=false;lastPoll=0;
       await disarm("Local scans disabled during reconnection.");
@@ -169,6 +228,7 @@ const ui=await startLocalUi({
       try{
         const nextApi=createApi(next);
         await nextApi({operation:"poll",localReady:false,localReason:"Desktop token reconnection."});
+        if(desktop.active()?.userId!==actor.userId||!desktop.active()?.configureOccupancy)throw Error("Staff authorization changed.");
         const temporary=configFile+".tmp";
         await writeFile(temporary,JSON.stringify({...raw,apiBase:next.apiBase,token:next.token,occupancyEnabled:true,runnerPort:next.runnerPort,nativePath:next.nativePath,interlockPath:next.interlockPath},null,2),{mode:0o600});
         await rename(temporary,configFile);
@@ -199,7 +259,7 @@ try{
   while(!shutdown.signal.aborted){
     const generation=connectionGeneration;
     try{
-      if(!enabled||reconnecting||updating){await delay(300);continue;}
+      if(!cameraAccess()||!enabled||reconnecting||updating){await delay(300);continue;}
       if(armedUntil&&(Date.parse(armedUntil)<=Date.now()||Date.now()-uiSeenAt>10000))
         await disarm("Local arming expired or the app window was closed.");
       const safety=await local();

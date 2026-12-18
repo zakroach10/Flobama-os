@@ -10,6 +10,7 @@ export default async function ServerStationShellLayout({ children }: { children:
     <StationProvider
       session={{
         actorName: loaded.gate.actor.displayName,
+        authMode: loaded.gate.mode,
         venueId: loaded.gate.venueId,
         wall: loaded.wall,
         supabaseEnv: loaded.supabaseEnv,

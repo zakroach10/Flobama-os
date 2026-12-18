@@ -156,8 +156,8 @@ export default async function SettingsPage() {
           Keep the existing Local Runner running; venue permissions still apply.
         </p>
         <a className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-          href="/downloads/FloBama-OS-Mac.zip?release=0.4.0" download="FloBama-OS-Mac.zip">
-          Download FloBama OS 0.4.0 for Mac
+          href="/downloads/FloBama-OS-Mac.zip?release=0.4.1" download="FloBama-OS-Mac.zip">
+          Download FloBama OS 0.4.1 for Mac
         </a>
       </section>
       {occupancy ? <OccupancySettingsCard enabled={occupancy.data?.enabled ?? false} available={!occupancy.error} /> : null}
