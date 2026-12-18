@@ -13,7 +13,7 @@ export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=(
   const server=createServer(async (req,res)=>{
     const finish=(code,body,type="application/json")=>{
       res.writeHead(code,{"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
-        "Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https:; media-src blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
+        "Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https:; media-src blob: https:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
       res.end(body);
     };
     try{

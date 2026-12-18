@@ -18,8 +18,9 @@ it("renders actual wall visuals and sends take through the native API, without a
   win.venueUI.open("wall");await flush();
   expect(dom.window.document.body.textContent).toContain("House Ads");
   [...dom.window.document.querySelectorAll("button")].find(b=>b.textContent==="Media Library")!.click();
+  [...dom.window.document.querySelectorAll("button")].find(b=>b.textContent?.startsWith("Uploads"))!.click();
   const visual=dom.window.document.querySelector<HTMLButtonElement>(".visual-card")!;expect(visual.textContent).toContain("Band graphic");visual.click();
-  const take=[...dom.window.document.querySelectorAll("button")].find(b=>b.textContent==="TAKE TO WALL")!;take.click();await flush();
+  const take=[...dom.window.document.querySelectorAll("button")].find(b=>b.textContent==="Take to wall")!;take.click();await flush();
   expect(api).toHaveBeenCalledWith({module:"wall",operation:"scene",input:{sceneId:"band"}});
   expect(dom.window.location.href).toBe("http://127.0.0.1:4173/local/");
  }finally{dom.window.close()}
@@ -33,5 +34,53 @@ it("does not fetch unavailable tools and exposes a timer control when authorized
    const start=[...dom.window.document.querySelectorAll("button")].find(b=>b.textContent==="Start on wall")!;
    expect(start).toBeTruthy();start.click();await flush();
    expect(api.mock.calls.some(([v])=>v.operation==="start")).toBeTruthy();
+ }finally{dom.window.close()}
+});
+
+it("separates all three media bins, and previews without sending a wall command",async()=>{
+ const scenes=[
+  {id:"band",title:"Artist loop",artist_id:"band-id",kind:"media",media_kind:"video",preview_url:"https://assets.example.test/loop.poster.jpg"},
+  {id:"upload",title:"Uploaded poster",artist_id:null,kind:"media",media_kind:"image",preview_url:"https://assets.example.test/upload.png"},
+  {id:"obs",title:"OBS static",kind:"obs",obs_scene_name:"Static display"},
+ ];
+ const api=vi.fn(async({operation})=>operation==="schedule"?{ok:true,listings:[]}:
+  {ok:true,canTake:true,scenes,wall:{currentlyPlaying:"House"},playlists:[]});
+ const {dom,win}=setup(["wall"],api);
+ try{
+  win.venueUI.open("wall");await flush();
+  const click=(name:string)=>[...dom.window.document.querySelectorAll<HTMLButtonElement>("button")].find(b=>b.textContent?.startsWith(name))!.click();
+  click("Media Library");
+  expect(dom.window.document.querySelector(".studio-library-grid")?.textContent).toContain("Artist loop");
+  expect(dom.window.document.querySelector(".studio-library-grid")?.textContent).not.toContain("Uploaded poster");
+  click("Uploads");
+  expect(dom.window.document.querySelector(".studio-library-grid")?.textContent).toContain("Uploaded poster");
+  click("OBS Scenes");
+  expect(dom.window.document.querySelector(".studio-library-grid")?.textContent).toContain("OBS static");
+  dom.window.document.querySelector<HTMLButtonElement>(".studio-library-grid button")!.click();
+  expect(dom.window.document.querySelector(".studio-library-preview")?.textContent).toContain("no stored still");
+  expect(api.mock.calls.some(([call])=>call.operation==="scene")).toBe(false);
+ }finally{dom.window.close()}
+});
+
+it("keeps the three cue bins below the player while preserving the fixed dashboard and main picture",async()=>{
+ const scene={id:"v1",title:"Preview artwork",kind:"media",artist_id:"a",media_kind:"video",asset_url:"https://assets.example.test/loop.mp4"};
+ const api=vi.fn(async({operation})=>operation==="schedule"?{ok:true,listings:[]}:{ok:true,canTake:true,
+  wall:{currentlyPlaying:"Current rotation"},scenes:[scene],playlists:[]});
+ const {dom,win}=setup(["wall","timer"],api);
+ try{
+  win.venueUI.open("wall");await flush();
+  const doc=dom.window.document;
+  const stage=doc.querySelector("#studioStage")!;
+  const controls=doc.querySelector("#studioInlinePicker")!;
+  expect(doc.body.classList.contains("wall-dashboard")).toBe(true);
+  expect(stage.compareDocumentPosition(controls)&4).toBeTruthy();
+  const before=stage.innerHTML;
+  controls.querySelector<HTMLButtonElement>(".visual-card")!.click();
+  expect(stage.innerHTML).toBe(before);
+  expect(controls.querySelector("video")?.muted).toBe(true);
+  expect(controls.querySelector("video")?.src).toBe(scene.asset_url);
+  expect(api.mock.calls.some(([call])=>call.operation==="scene")).toBe(false);
+  win.venueUI.open("timer");await flush();
+  expect(doc.body.classList.contains("wall-dashboard")).toBe(false);
  }finally{dom.window.close()}
 });

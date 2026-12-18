@@ -6,7 +6,7 @@
  const titles={wall:"LED Wall",server:"Server Station",stationWall:"Approved wall visuals",upload:"Media uploads",cameras:"Cameras",production:"Production",events:"Events",timer:"Timer",message:"Announcements",performances:"Performances",specials:"Food & drink",birthday:"Birthday",food:"Food challenge",youtube:"YouTube",active:"Active wall items",admin:"Venue administration"};
  const reads=new Set(["wall","server","stationWall","upload","cameras","production","events","timer","performances","food","youtube","active","admin"]);
  let module=null,epoch=0,foregroundRevision=0,pollingEpoch=null,busy=false,data=null,selected=null,libraryQuery="",playlistId="",editorItems=[],eventBucket="upcoming",eventQuery="",foodQuery="",timerSnapshot=null,timerOffset=0;
- let wallTabKey="live",studioViews={},scheduleRequested=false,draggedItem=null;
+ let wallTabKey="live",libraryBin="artists",studioViews={},scheduleRequested=false,draggedItem=null;
  const element=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=String(txt);return e};
  const div=(cls,...children)=>{const e=element("div",cls);e.append(...children);return e};
  const heading=t=>element("h3","venue-subtitle",t);
@@ -81,7 +81,8 @@
  }
  function open(key){
   if(!canUse(key)||!titles[key])return;
-  epoch++;module=key;wallTabKey="live";studioViews={};scheduleRequested=false;draggedItem=null;data=null;selected=null;libraryQuery="";playlistId="";editorItems=[];timerSnapshot=null;
+  epoch++;module=key;wallTabKey="live";libraryBin="artists";studioViews={};scheduleRequested=false;draggedItem=null;data=null;selected=null;libraryQuery="";playlistId="";editorItems=[];timerSnapshot=null;
+  document.body?.classList.toggle("wall-dashboard",key==="wall");
   panel.hidden=false;byId("venueTitle").textContent=titles[key];byId("venueRefresh").hidden=!reads.has(key);body.replaceChildren();
   note("Connecting to FloBama OS…");
   if(reads.has(key)){
@@ -92,7 +93,7 @@
    if(busy){const wait=()=>{if(module!==key||epoch!==opened)return;if(busy)setTimeout(wait,200);else reload()};const opened=epoch;setTimeout(wait,200)}else reload();
   }else{note("Create a visual locally, preview, then send it to the wall.");render()}
  }
- function close(){module=null;epoch++;data=null;selected=null;timerSnapshot=null;body.replaceChildren();panel.hidden=true;note("")}
+ function close(){document.body?.classList.remove("wall-dashboard");module=null;epoch++;data=null;selected=null;timerSnapshot=null;body.replaceChildren();panel.hidden=true;note("")}
  function check(actor){
   if(module&&!actor?.modules?.includes(module)){close();showPage("dashboard")}
  }
@@ -118,7 +119,8 @@
    }
   }
  }
- function wallTab(key){
+ function wallTab(key,bin){
+  if(bin){libraryBin=bin;libraryQuery=""}
   wallTabKey=key;
   render();
  }
@@ -137,9 +139,11 @@
   const scene=choose([["","Select OBS scene"],...(data.scenes||[]).filter(s=>s.kind==="obs").map(s=>[s.id,s.obs_scene_name||s.title])]);
   const sceneSwitch=labeledButton("Switch scene","Sets the active wall scene.",()=>{const s=data.scenes.find(s=>s.id===scene.value);if(s)command("scene",{sceneId:s.id},"Switch the wall to "+s.title+"?")},false);
   scene.onchange=()=>{sceneSwitch.disabled=!data.canTake||!scene.value};
-  const live=div("studio-left",div("studio-section-head",heading("Live production"),element("span","studio-chip","Preview only")),
+  const picker=div("studio-inline-picker",heading("Select a cue"));picker.id="studioInlinePicker";
+  libraryPicker(picker,true);
+  const live=div("studio-left",div("studio-section-head",heading("Live production"),element("span","studio-chip","Program feed unavailable")),
    stage,div("studio-section-head",div("studio-state",element("strong",""),element("span","venue-state"),element("small","hint")),clock),
-   progress,div("actions studio-switch",field("OBS scene",scene),sceneSwitch),
+   progress,picker,div("actions studio-switch",field("OBS scene",scene),sceneSwitch,button("Browse OBS cues",()=>{libraryBin="obs";libraryQuery="";render();byId("studioInlinePicker")?.scrollIntoView?.({block:"nearest"})})),
    div("actions studio-transport",labeledButton("Return to rotation","Starts the configured house playlist.",()=>command("resume",{},"Return to the house ad rotation?"),Boolean(data.canTake&&data.defaultPlaylistId)),
     labeledButton("Pause","The current Runner does not expose ad-roll pause.",()=>{},false),
     labeledButton("Resume","The current Runner does not expose a paused ad-roll state.",()=>{},false),
@@ -162,13 +166,12 @@
   const sameMode=queue?.mode===playback?.mode&&(!playback?.playlistId||queue?.playlistId===playback.playlistId)&&!runtime?.protectedMode&&runtime?.activationSource!=="server_override";
   const local=sameMode&&queue?.current!=null?queue.items[queue.current]:null;
   const after=local&&queue.mode==="playlist"&&queue.items.length>1?queue.items[(queue.current+1)%queue.items.length]:null;
-  const chosen=selected?data.scenes?.find(s=>s.id===selected.id):null;
-  const scene=chosen||data.scenes?.find(s=>s.id===active?.id)||(active?.mediaKind==="image"?{kind:"media",preview_url:active.url}:null);
+  const scene=data.scenes?.find(s=>s.id===active?.id)||(active?.mediaKind==="image"?{kind:"media",preview_url:active.url}:null);
   const next=byId("studioNext");
-  const state=JSON.stringify([chosen?.id,local?.previewKey,local?.index,scene?.preview_url,active?.id,after?.index,after?.previewKey,queue?.mode,playback?.revision,runtime?.connected]);
+  const state=JSON.stringify([local?.previewKey,local?.index,scene?.preview_url,active?.id,after?.index,after?.previewKey,queue?.mode,playback?.revision,runtime?.connected]);
   if(stage.dataset.signature!==state){
    stage.dataset.signature=state;
-   stage.replaceChildren(stageImage(chosen?null:local,scene),element("span","studio-stage-caption",chosen?"SELECTED CUE · NOT LIVE":local?"RUNNER SCHEDULE · NOT LIVE":"CONFIGURED CUE · NOT LIVE"));
+   stage.replaceChildren(stageImage(local,scene),element("span","studio-stage-caption",local?"RUNNER SCHEDULE · NOT LIVE":"CONFIGURED CUE · NOT LIVE"));
    next.replaceChildren(after?wallCard(after,"SCHEDULED NEXT",deliveryLabel(after)):small("No next cue reported from the local Runner."));
   }
   // The existing player can advance videos on ended, not fixed duration. Only
@@ -191,7 +194,7 @@
  function controlCenter(){
   const canRoll=Boolean(data.canTake&&data.defaultPlaylistId);
   const head=div("studio-section-head",heading("Control center"),labeledButton("Run Ad Roll",canRoll?"Activate the house ad roll.":"Configure a house ad roll first.",()=>command("resume",{},"Run the house ad roll on the LED wall?"),canRoll,true));
-  const artists=actionSection("Today’s artists",button("+ Visual",()=>wallTab("library")));
+  const artists=actionSection("Today’s artists",button("+ Visual",()=>wallTab("library","artists")));
   artists.append(button("Refresh lineup",()=>loadStudio("schedule")));
   const today=studioViews.schedule;
   if(!today)artists.append(small("Load the venue’s scheduled artist visuals."));
@@ -208,14 +211,14 @@
     const chosen=()=>scenes.find(s=>s.id===selector?.value)||initial;
     artists.append(studioRow(initial,artist.name,when+" · "+event.title,[
      ...(selector?[selector]:[]),
-     labeledButton("Preview","Stage this artist graphic without changing output.",()=>{selected=chosen();render()},Boolean(initial)),
+     labeledButton("Preview","Stage this artist graphic without changing output.",()=>{selected=chosen();libraryBin="artists";libraryQuery="";render()},Boolean(initial)),
      labeledButton("Start","Use the event's linked artist visual.",()=>{const s=chosen();if(s)command("artist",{eventId:event.eventId,artistId:artist.artistId,sceneId:s.id},"Start "+artist.name+" on the LED wall?")},Boolean(initial&&data.canTake),true),
     ]));
    }
   }
-  const manual=actionSection("Manual cue",button("Browse media",()=>wallTab("library")));
-  manual.append(selected?studioRow(selected,selected.title,"Selected · not on air",[studioTake(selected)]):small("Preview an artist, OBS scene, or library visual before taking it."));
-  const rotation=actionSection("Ad Roll",data.canConfigure&&data.defaultPlaylistId?button("+ Add cue",async()=>{wallTab("library");await loadEditor(data.defaultPlaylistId);byId("playlistEditor")?.scrollIntoView?.({block:"nearest"})}):null);
+  const manual=actionSection("Manual cue",button("Browse cues",()=>byId("studioInlinePicker")?.scrollIntoView?.({block:"nearest"})));
+  const manualSelection=div("studio-manual-selection");manualSelection.id="studioManual";manual.append(manualSelection);
+  const rotation=actionSection("Ad Roll",data.canConfigure&&data.defaultPlaylistId?button("+ Add cue",async()=>{wallTab("library","uploads");await loadEditor(data.defaultPlaylistId);byId("playlistEditor")?.scrollIntoView?.({block:"nearest"})}):null);
   const rows=div("studio-ad-list");rows.id="studioAdList";rotation.append(rows);
   return div("studio-right",head,artists,manual,rotation);
  }
@@ -233,7 +236,7 @@
    const mark=local&&q.current===i?"Scheduled now":local&&q.current!=null&&(q.current+1)%q.items.length===i?"Scheduled next":"Queued";
    const row=studioRow(scene||{kind:cue.kind,preview_url:cue.mediaKind==="image"?cue.url:null},cue.title,
     mark+" · "+cue.durationSeconds+" sec"+(local?" · "+deliveryLabel(local):""),
-    scene?[button("Preview",()=>{selected=scene;render()}),studioTake(scene,"Start")]:[]);
+    scene?[button("Preview",()=>{selected=scene;libraryBin=scene.kind==="obs"?"obs":scene.artist_id?"artists":"uploads";libraryQuery="";render()}),studioTake(scene,"Start")]:[]);
    row.classList.toggle("studio-current",mark==="Scheduled now");list.append(row);
   }
  }
@@ -347,28 +350,94 @@
    ...(roster.length?[field("Assign to today’s artist",artist)]:[]),...(data.canConfigure?[field("Add to playlist",add),field("Duration (seconds)",duration)]:[]),save));
   return block;
  }
+ const mediaBins=[
+  ["artists","Artist Visuals","No linked artist visuals are available.",s=>Boolean(s.artist_id)&&s.kind==="media"],
+  ["uploads","Uploads","No unassigned wall uploads are available.",s=>!s.artist_id&&s.kind==="media"],
+  ["obs","OBS Scenes","No approved OBS scenes are available.",s=>s.kind==="obs"],
+ ];
+ function updateManualCue(){
+  byId("studioManual")?.replaceChildren(selected?studioRow(selected,selected.title,"Selected · not on air",[studioTake(selected)]):
+   small("Preview an artist, uploaded graphic, or OBS scene before taking it."));
+ }
+ function libraryPicker(target=body,embedded=false){
+  const nav=div("studio-bins");nav.setAttribute("aria-label","Media bins");
+  for(const [key,label,,includes] of mediaBins){
+   const count=(data.scenes||[]).filter(includes).length;
+   const b=button(label,()=>{libraryBin=key;libraryQuery="";if(!includes(selected||{}))selected=null;render()});
+   b.setAttribute("aria-pressed",libraryBin===key?"true":"false");
+   b.append(element("span","studio-bin-count",String(count)));nav.append(b);
+  }
+  const [,label,empty,includes]=mediaBins.find(([key])=>key===libraryBin)||mediaBins[0];
+  const search=input("search","Search "+label,libraryQuery);search.setAttribute("aria-label","Search "+label);
+  const gallery=div("venue-gallery studio-library-grid");
+  const preview=div("studio-library-preview");
+  const setPreview=()=>{
+   preview.replaceChildren(heading("Cue preview"));
+   const chosen=(data.scenes||[]).find(scene=>scene.id===selected?.id&&includes(scene));
+   if(!chosen){preview.append(small("Select a cue to preview it. This never changes the wall."));return}
+   const videoSrc=chosen.media_kind==="video"?safeUrl(chosen.asset_url):null;
+   let visual=thumb(chosen.preview_url,chosen.kind==="obs"?"OBS SCENE":chosen.media_kind==="video"?"VIDEO":"VISUAL");
+   if(videoSrc){
+    const video=element("video","studio-cue-video");
+    video.controls=true;video.muted=true;video.playsInline=true;video.preload="metadata";
+    if(safeUrl(chosen.preview_url))video.poster=safeUrl(chosen.preview_url);
+    video.setAttribute("aria-label","Preview "+chosen.title);
+    video.src=videoSrc;visual=video;
+   }
+   const content=chosen.kind==="obs"
+    ? small(chosen.preview_url?"Stored scene still.":"This OBS scene has no stored still. Use OBS to verify its picture.")
+    : small(videoSrc?"Video preview is muted and does not play on the wall.":chosen.preview_url?"Media still. Not a live feed.":"No stored still for this upload.");
+   preview.append(div("studio-bin-frame",visual),
+    element("strong","",chosen.title),...(chosen.obs_scene_name?[small("OBS scene: "+chosen.obs_scene_name)]:[]),content,
+    div("actions",...(embedded?[]:[button("Preview below live player",()=>wallTab("live"))]),studioTake(chosen,"Take to wall")));
+  };
+  const draw=()=>{
+   libraryQuery=search.value;
+   gallery.replaceChildren();
+   const q=libraryQuery.trim().toLowerCase();
+   const candidates=(data.scenes||[]).filter(s=>includes(s)&&[s.title,s.obs_scene_name].some(v=>String(v||"").toLowerCase().includes(q)));
+   if(!candidates.length){gallery.append(small(q?"No cues match your search.":empty));return}
+   for(const s of candidates){
+    const b=button("",()=>{selected=s;gallery.querySelectorAll("button").forEach(e=>{const active=e.dataset.id===s.id;e.classList.toggle("selected",active);e.setAttribute("aria-pressed",String(active))});setPreview();updateManualCue()});
+    b.className="visual-card"+(selected?.id===s.id?" selected":"");
+    b.dataset.id=s.id;b.setAttribute("aria-pressed",String(selected?.id===s.id));
+    b.append(thumb(s.preview_url,s.kind==="obs"?"OBS SCENE":s.media_kind==="video"?"VIDEO":"IMAGE"),
+     div("venue-cue-meta",element("strong","",s.title),element("small","",s.obs_scene_name||label)));
+    gallery.append(b)
+   }
+  };
+  search.oninput=draw;
+  target.append(nav,div("studio-library"+(embedded?" studio-picker-compact":""),div("studio-library-browser",search,gallery),preview));draw();setPreview();
+ }
  function studioPanel(){
   if(!data){body.append(small("Loading authorized venue data…"));return}
   const tabs=[["live","Live"],...(data.canInteractor?[["interactor","Interactor"]]:[]),...(data.canTrivia?[["trivia","Trivia"]]:[]),["custom","Custom"],["library","Media Library"]];
   if(!tabs.some(([key])=>key===wallTabKey))wallTabKey="live";
+  body.dataset.wallTab=wallTabKey;
   const nav=div("studio-tabs");nav.setAttribute("aria-label","LED Wall sections");
   for(const [key,label] of tabs){
    const b=button(label,()=>{wallTab(key);if(!studioViews[key])void loadStudio(key)});b.setAttribute("aria-current",wallTabKey===key?"page":"false");nav.append(b);
   }
   body.append(nav);
-  if(wallTabKey==="interactor"){interactorTab();return;}
-  if(wallTabKey==="trivia"){triviaTab();return;}
-  if(wallTabKey==="custom"){
-   const tools=["timer","message","specials","birthday","upload","youtube","active"].filter(canUse);
-   body.append(heading("Temporary wall content"),tools.length?div("actions",...tools.map(key=>button(titles[key],()=>showNativeModule(key)))):small("No custom tools are assigned to your account."));return;
-  }
-  if(wallTabKey==="library"){
-   if(data.canUpload)body.append(wallUploadPanel());
-   else if(canUse("upload"))body.append(button("Upload image",()=>showNativeModule("upload"),true));
-   wallPanel();return;
+  if(wallTabKey!=="live"){
+   const subpanel=div("studio-subpanel");
+   if(wallTabKey==="interactor")interactorTab();
+   else if(wallTabKey==="trivia")triviaTab();
+   else if(wallTabKey==="custom"){
+    const tools=["timer","message","specials","birthday","upload","youtube","active"].filter(canUse);
+    body.append(heading("Temporary wall content"),tools.length?div("actions",...tools.map(key=>button(titles[key],()=>showNativeModule(key)))):small("No custom tools are assigned to your account."));
+   }else{
+    libraryPicker();
+    if(data.canUpload&&libraryBin!=="obs")body.append(wallUploadPanel());
+    else if(libraryBin==="uploads"&&canUse("upload"))body.append(button("Open Server Station uploads",()=>showNativeModule("upload"),true));
+    wallPlaylists();
+   }
+   while(nav.nextSibling)subpanel.append(nav.nextSibling);
+   body.append(subpanel);
+   return;
   }
   body.append(div("studio-grid",productionStage(),controlCenter()));
-  updateWallStatus(data);
+  updateManualCue();updateWallStatus(data);
   if(!studioViews.schedule&&!scheduleRequested){scheduleRequested=true;queueMicrotask(()=>{if(module==="wall"&&wallTabKey==="live")void loadStudio("schedule")})}
  }
  function wallPanel(){
@@ -401,6 +470,10 @@
    labeledButton("TAKE TO WALL","Set the active wall visual.",()=>command("scene",{sceneId:s.id},"Set "+s.title+" as the venue's active LED wall visual?"),module==="stationWall"||Boolean(data.canTake),true));
   }
   search.oninput=renderGallery;body.append(search,gallery);renderGallery();renderPreview();
+  wallPlaylists();
+  updateWallStatus(data||{});
+ }
+ function wallPlaylists(){
   body.append(heading("Playlists"));
   const list=div("venue-list");
   (data?.playlists||[]).forEach(p=>list.append(div("venue-list-row",div("",element("strong","",p.name),small(p.id===data.defaultPlaylistId?"House rotation":"Saved playlist")),div("actions",labeledButton("Activate","Start this playlist.",()=>command("playlist",{playlistId:p.id},"Activate "+p.name+" on the wall?"),module==="stationWall"||Boolean(data.canTake),true),...(module==="wall"&&data.canConfigure?[button("Edit queue",()=>loadEditor(p.id))]:[])))));
@@ -411,7 +484,6 @@
    const editor=div("panel");editor.id="playlistEditor";editor.hidden=true;body.append(editor);
    if(playlistId)loadEditor(playlistId);
   }
-  updateWallStatus(data||{});
  }
  async function loadEditor(id){
   if(!canUse("wall")||module!=="wall")return;

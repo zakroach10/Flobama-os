@@ -70,7 +70,7 @@ test("a background response does not replace the next tool or repaint after perm
 
 test("preview never sends a command; scheduled Start sends the exact event, artist and scene",async()=>{
  const {nodes,calls,window}=fixture();
- const scene={id:"visual-one",title:"Approved art",kind:"media",media_kind:"image",preview_url:"https://example.com/example.png"};
+ const scene={id:"visual-one",title:"Approved art",kind:"media",artist_id:"artist-one",media_kind:"image",preview_url:"https://example.com/example.png"};
  window.venueUI.open("wall");
  calls[0].resolve({...response("House"),scenes:[scene]});await tick();
  calls[1].resolve({ok:true,timeZone:"America/Chicago",listings:[{eventId:"event-one",title:"Evening show",
@@ -80,7 +80,8 @@ test("preview never sends a command; scheduled Start sends the exact event, arti
  assert.ok(find(nodes.get("venueBody"),"CONFIGURED CUE · NOT LIVE"));
  find(nodes.get("venueBody"),"Preview").onclick();
  assert.equal(calls.length,2);
- assert.ok(find(nodes.get("venueBody"),"SELECTED CUE · NOT LIVE"));
+ assert.ok(find(nodes.get("venueBody"),"CONFIGURED CUE · NOT LIVE"));
+ assert.ok(find(nodes.get("studioInlinePicker"),"Media still. Not a live feed."));
  const started=find(nodes.get("venueBody"),"Start").onclick();
  assert.equal(calls[2].request.operation,"artist");
  assert.equal(JSON.stringify(calls[2].request.input),JSON.stringify({eventId:"event-one",artistId:"artist-one",sceneId:"visual-one"}));

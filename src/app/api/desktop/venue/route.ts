@@ -89,7 +89,7 @@ async function execute(body: RequestBody) {
     if ("error" in sceneRes && sceneRes.error) return fail(sceneRes.error);
     if (playback.error || playlists.error) return fail(playback.error || playlists.error || "Wall data unavailable.");
     const scenes = approved ? sceneRes.scenes : (sceneRes.scenes as Awaited<ReturnType<typeof listLedWallScenes>>["scenes"]).filter(s=>s.enabled).map(s=>({
-      id:s.id,title:s.title,kind:s.kind,media_kind:s.media_kind,preview_url:resolveLedScenePreviewUrl(s),obs_scene_name:s.obs_scene_name,artist_id:s.artist_id,
+      id:s.id,title:s.title,kind:s.kind,media_kind:s.media_kind,preview_url:resolveLedScenePreviewUrl(s),asset_url:s.kind==="media"&&s.media_kind==="video"?s.public_url:null,obs_scene_name:s.obs_scene_name,artist_id:s.artist_id,
     }));
     return {ok:true,wall,playback:playback.playback,scenes,playlists:approved&&"playlists" in sceneRes?sceneRes.playlists:playlists.playlists,defaultPlaylistId:settings.settings?.default_playlist_id??null,canConfigure:actor.configureRunner,...(approved?{}:{canTake,canInteractor,canTrivia,canUpload,canAssignArtist:authorizeProgramming(context.role).allowed}),reportedAt:new Date().toISOString()};
   };

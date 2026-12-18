@@ -29,6 +29,65 @@
 .studio-grip{cursor:grab;color:var(--muted);font-size:19px;padding:3px}.studio-grip:active{cursor:grabbing}.studio-drop{outline:2px solid var(--orange);outline-offset:-1px}.studio-edit-row>.venue-thumb{width:58px;flex:none}.studio-edit-row{flex-wrap:wrap}
 .studio-current{border-color:#be754f}.studio-ad-list{max-height:380px;overflow:auto}
 @media(max-width:900px){.studio-grid{grid-template-columns:minmax(0,1fr)}.studio-ad-list{max-height:none}}
+.studio-bins{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 13px}.studio-bins .button[aria-pressed=true]{border-color:var(--orange);color:#ffba93}.studio-bin-count{margin-left:7px;color:var(--muted);font-variant-numeric:tabular-nums}
+.studio-library{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(210px,1fr);gap:14px;align-items:start}.studio-library-grid{grid-template-columns:repeat(auto-fit,minmax(118px,1fr));max-height:400px;overflow:auto;padding:2px}
+.studio-library-preview{background:#191b1d;border:1px solid var(--line);padding:12px;border-radius:10px}.studio-library-preview>.actions{margin-top:12px}.studio-library-preview>.venue-subtitle{margin-top:0}
+.studio-bin-frame{aspect-ratio:16/9;margin-bottom:9px;background:#0f1011;border-radius:7px;overflow:hidden}.studio-bin-frame .venue-thumb{height:100%;width:100%;border-radius:0}.studio-bin-frame img{object-fit:contain}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ffa575;outline-offset:2px}
+@media(max-width:770px){.studio-library{grid-template-columns:minmax(0,1fr)}}
+.studio-inline-picker{margin:12px 0 16px;padding:12px;background:#17191c;border:1px solid var(--line);border-radius:9px}.studio-inline-picker>.venue-subtitle{margin:0}.studio-picker-compact{grid-template-columns:minmax(0,1fr) minmax(140px,1fr);gap:8px}.studio-picker-compact .studio-library-grid{grid-template-columns:repeat(auto-fit,minmax(95px,1fr));max-height:260px}.studio-picker-compact .studio-library-preview{padding:8px}.studio-picker-compact .studio-library-preview .button{padding:6px 8px;font-size:12px}.studio-inline-picker .studio-bins .button{padding:6px 8px;font-size:12px}.studio-cue-video{width:100%;height:100%;object-fit:contain;background:#0c0e0f}
+@media(max-width:620px){.studio-picker-compact{grid-template-columns:minmax(0,1fr)}}
+
+/* The operator workspace stays fixed; overflow belongs to its lists or tabs. */
+body.wall-dashboard{overflow:hidden}
+.wall-dashboard .shell{height:100vh;overflow:hidden;min-height:0}
+.wall-dashboard .sidebar{height:100%;min-height:0;overflow:auto}
+.wall-dashboard main{height:100%;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;padding:12px 18px}
+.wall-dashboard main>header{flex:0 0 auto;margin:0 0 7px;gap:6px 10px}
+.wall-dashboard main>header .page-title{font-size:23px}.wall-dashboard main>header .sub{margin-top:2px}
+.wall-dashboard .venue-section{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.wall-dashboard .venue-section-head{flex:none;margin-bottom:4px}
+.wall-dashboard .venue-section-head #venueTitle{display:none}
+.wall-dashboard .venue-section-head #venueRefresh{margin-left:auto;padding:4px 8px}
+.wall-dashboard .venue-status{flex:none;margin-bottom:5px;padding:5px 8px;min-height:24px}
+.wall-dashboard #venueBody{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.wall-dashboard .studio-tabs{flex:none;margin-bottom:7px;padding-bottom:4px}
+.wall-dashboard .studio-tabs .button{padding:5px 9px}
+.wall-dashboard .studio-grid{flex:1;min-height:0;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);align-items:stretch;gap:10px;overflow:hidden}
+.wall-dashboard .studio-left{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.wall-dashboard .studio-left>.studio-section-head{margin:0 0 4px;flex-shrink:0}
+.wall-dashboard .studio-stage{flex:1 1 0;aspect-ratio:auto;min-height:80px;margin-bottom:5px}
+.wall-dashboard .studio-stage-caption{bottom:4px;left:4px}
+.wall-dashboard .studio-state{gap:1px}.wall-dashboard .studio-progress{flex:none;height:4px;margin-bottom:0}
+.wall-dashboard .studio-inline-picker{flex:1.1 1 0;min-height:106px;display:flex;flex-direction:column;margin:4px 0;padding:6px;overflow:hidden}
+.wall-dashboard .studio-inline-picker .venue-subtitle{font-size:12px}
+.wall-dashboard .studio-inline-picker .studio-bins{margin:4px 0;gap:3px}
+.wall-dashboard .studio-inline-picker .studio-bins .button{font-size:10px;padding:3px 5px}
+.wall-dashboard .studio-picker-compact{flex:1;min-height:0;gap:5px;grid-template-columns:minmax(0,1fr) minmax(100px,1fr)}
+.wall-dashboard .studio-picker-compact .studio-library-browser{min-height:0;display:flex;flex-direction:column}
+.wall-dashboard .studio-picker-compact .studio-library-browser input{flex:none;padding:4px 5px;font-size:11px}
+.wall-dashboard .studio-picker-compact .studio-library-grid{flex:1;min-height:0;max-height:none;align-content:start;gap:4px}
+.wall-dashboard .studio-picker-compact .studio-library-preview{min-height:0;overflow:auto;padding:5px}
+.wall-dashboard .studio-picker-compact .studio-bin-frame{max-height:112px}
+.wall-dashboard .studio-switch,.wall-dashboard .studio-transport{margin:3px 0;flex:none;gap:4px}
+.wall-dashboard .studio-switch .venue-field{min-width:0}.wall-dashboard .studio-switch .venue-field span{display:none}
+.wall-dashboard .studio-switch .venue-input,.wall-dashboard .studio-switch .button,.wall-dashboard .studio-transport .button{padding:4px 6px;font-size:11px}
+.wall-dashboard .studio-left>.venue-subtitle{font-size:12px;margin:3px 0}
+.wall-dashboard .studio-next{flex:none;max-height:55px;min-height:16px;overflow:auto}
+.wall-dashboard .studio-next>.wall-card{display:flex;align-items:center;gap:5px;max-width:none;background:transparent;border:0}
+.wall-dashboard .studio-next .wall-image{height:34px;width:60px;min-width:60px}.wall-dashboard .studio-next .wall-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:1px}
+.wall-dashboard .studio-next .hint{margin-top:0}
+.wall-dashboard .studio-right{min-height:0;display:grid;grid-template-rows:auto minmax(0,1.05fr) auto minmax(0,1fr);overflow:hidden;padding:8px}
+.wall-dashboard .studio-right>.studio-section-head{margin:0}
+.wall-dashboard .studio-right .studio-section-head .button{padding:5px 7px;font-size:11px}
+.wall-dashboard .studio-right .studio-block{margin-top:5px;padding-top:5px;min-height:0;display:flex;flex-direction:column;overflow:auto}
+.wall-dashboard .studio-right .studio-block .studio-section-head{flex:none;position:sticky;top:0;background:#191b1d;z-index:1;margin-bottom:4px}
+.wall-dashboard .studio-right .studio-block>.button,.wall-dashboard .studio-right .studio-row{flex:none}
+.wall-dashboard .studio-right .studio-manual-selection{max-height:68px;overflow:auto}
+.wall-dashboard .studio-right .studio-ad-list{flex:1;min-height:0;max-height:none}
+.wall-dashboard .studio-subpanel{flex:1;min-height:0;overflow:auto;padding-bottom:6px}
+@media(max-width:850px){.wall-dashboard main{padding:7px 8px}.wall-dashboard .studio-grid{gap:6px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.wall-dashboard .studio-switch .button:last-child{display:none}.wall-dashboard .studio-right .studio-section-head{gap:4px}.wall-dashboard .studio-right .venue-subtitle{font-size:13px}}
+@media(max-height:670px){.wall-dashboard .studio-next{max-height:27px}.wall-dashboard .studio-next .wall-image{height:24px;width:44px;min-width:44px}.wall-dashboard .studio-state .hint{font-size:10px}.wall-dashboard main>header .sub{display:none}}
 </style></head><body><div class="shell"><aside class="sidebar">
 <div class="brand"><div class="logo">F</div><div><h1>FloBama OS</h1><p class="sub">Venue desktop</p></div></div>
 <button class="nav active" data-page="dashboard">Overview</button>

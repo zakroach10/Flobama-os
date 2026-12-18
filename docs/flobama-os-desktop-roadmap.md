@@ -84,3 +84,11 @@
   validate the existing physical OBS/Runner path with an on-site observer
   outside performances and recordings. Test a reversible scene/visual,
   a non-production playlist and temporary media. No infrastructure cutover.
+- Media Library now has distinct Artist Visuals, Uploads and OBS Scenes bins.
+  Each has its own search and separate preview/take actions. Media uses
+  real image or stored video-poster URLs. OBS cues without a stored still
+  show the actual scene name and explain that no preview still is available.
+- Live stays fixed in the app window, with independently scrolling cue and
+  rotation panels. The three-bin cue picker sits below the main player with
+  its own preview pane. Previewing a cue does not replace the main display
+  or send a command; available MP4 previews are muted and user initiated.
