@@ -34,3 +34,34 @@ it("does not fetch unavailable tools and exposes a timer control when authorized
    expect(api.mock.calls.some(([v])=>v.operation==="start")).toBeTruthy();
  }finally{dom.window.close()}
 });
+
+it("offers Server Station only the tools authorized for this operator", async () => {
+ const api=vi.fn(async()=>({ok:true,wall:{connected:false},playback:{mode:"idle"}}));
+ const {dom,win}=setup(["server","stationWall"],api);
+ try {
+  win.venueUI.open("server");await flush();
+  expect(dom.window.document.querySelector(".quick-grid")?.textContent).toBe("Approved wall visuals");
+  win.venueUI.open("upload");win.venueUI.open("timer");
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(api).toHaveBeenCalledWith({module:"server",operation:"read",input:{}});
+ } finally {dom.window.close()}
+});
+
+it("loads and edits a playlist queue without activating it", async () => {
+ const api=vi.fn(async({operation})=>operation==="read"?{
+   ok:true,wall:null,scenes:[{id:"test-scene",title:"Test visual",kind:"media"}],
+   playlists:[{id:"qa",name:"QA only"}],canConfigure:true,
+ }:operation==="playlistItems"?{ok:true,items:[]}:{ok:true});
+ const {dom,win}=setup(["wall"],api);
+ try {
+  win.venueUI.open("wall");await flush();
+  const doc=dom.window.document;
+  const click=(label:string)=>[...doc.querySelectorAll("button")].find(b=>b.textContent===label)!.click();
+  click("Edit queue");await flush();
+  doc.querySelector<HTMLSelectElement>("#playlistEditor select")!.value="test-scene";
+  doc.querySelector<HTMLInputElement>("#playlistEditor input[type=number]")!.value="25";
+  click("Add visual");await flush();
+  expect(api.mock.calls.map(([request])=>request.operation)).toEqual(["read","playlistItems","addItem","playlistItems"]);
+  expect(api).toHaveBeenCalledWith({module:"wall",operation:"addItem",input:{playlistId:"qa",sceneId:"test-scene",durationSeconds:25}});
+ } finally {dom.window.close()}
+});
