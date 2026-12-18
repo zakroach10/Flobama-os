@@ -17,7 +17,7 @@ try{
   const cli=path.join(staging,"FloBama-Occupancy-Client");
   // Explicit allowlist: no config, secrets, captured images, SDK, caches or build products.
   const files=["VERSION","README.md","package.json","config.example.json","index.mjs","desktop-session.mjs","runner-setup.mjs","wall-queue.mjs","venue-desktop.mjs","lib.mjs","live-monitor.mjs","updater.mjs","local-ui.mjs","local-ui.html","venue-ui.js",
-    "macos/install.sh","macos/launcher.sh","macos/uninstall.sh","macos/arm.mjs","macos/ui.swift","macos/WindowInfo.plist","macos/AppIcon.icns","native/build.sh","native/occupancy.mm"];
+    "macos/install.sh","macos/launcher.sh","macos/uninstall.sh","macos/arm.mjs","macos/ui.swift","macos/build-ui.sh","macos/build-syphon-framework.sh","macos/SyphonPreview.h","macos/SyphonPreview.m","macos/WindowInfo.plist","macos/AppIcon.icns","native/build.sh","native/occupancy.mm"];
   for(const target of [resources,cli]){
     for(const name of files){
       const dest=path.join(target,name);await mkdir(path.dirname(dest),{recursive:true});await cp(path.join(source,name),dest);

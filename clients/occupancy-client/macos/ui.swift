@@ -106,7 +106,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         loginPassword.isEnabled = !busy
     }
     private func showLogin(_ message: String) {
-        authenticated = false; allowedModules.removeAll()
+        authenticated = false; allowedModules.removeAll(); FloSyphonStop()
         localWeb?.isHidden = true; loginView?.isHidden = false
         // Drop all prior account data from the renderer, including its history.
         if localLoaded { localWeb?.stopLoading(); localWeb?.loadHTMLString("",baseURL:nil); localLoaded = false }
@@ -134,6 +134,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
             self.setBusy(false)
             if result?["ok"] as? Bool == true, let actor = result?["actor"] as? [String: Any] {
                 self.allowedModules = Set(actor["modules"] as? [String] ?? [])
+                if !self.allowedModules.contains("wall") { FloSyphonStop() }
                 self.lastGrantAt = Date()
                 self.authenticated = true
                 self.showDashboard()
@@ -234,6 +235,23 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     // no remote webview, arbitrary URLs, cookies, or exposed access tokens.
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
+        if message.name == "syphonPreview" {
+            guard validLocal(message), authenticated, allowedModules.contains("wall"),
+                  Date().timeIntervalSince(lastGrantAt) < 110, let payload=message.body as? [String:Any],
+                  let operation=payload["operation"] as? String else {
+                FloSyphonStop(); replyHandler(["state":"restricted"],nil); return
+            }
+            switch operation {
+            case "publishers": replyHandler(FloSyphonStatus(),nil)
+            case "select":
+                guard let id=payload["id"] as? String, !id.isEmpty, id.count<=120 else { replyHandler(["state":"no-publisher"],nil); return }
+                replyHandler(FloSyphonSelect(id),nil)
+            case "frame": replyHandler(FloSyphonFrame(),nil)
+            case "stop": FloSyphonStop(); replyHandler(["state":"stopped"],nil)
+            default: replyHandler(["state":"restricted"],nil)
+            }
+            return
+        }
         guard message.name == "venueApi", validLocal(message), authenticated,
               Date().timeIntervalSince(lastGrantAt) < 110, let token=accessToken,
               let body=message.body as? [String:Any], let module=body["module"] as? String,
@@ -366,6 +384,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         let config=WKWebViewConfiguration();config.websiteDataStore = .nonPersistent()
         for name in ["openLogs","signOut","openRunner","copyDiagnostics","restartForUpdate"] { config.userContentController.add(self,name:name) }
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"venueApi")
+        config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"syphonPreview")
         let web=WKWebView(frame:.zero,configuration:config);web.navigationDelegate=self;web.uiDelegate=self;localWeb=web
         let w=NSWindow(contentRect:NSRect(x:0,y:0,width:1180,height:790),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         w.minSize=NSSize(width:690,height:600)

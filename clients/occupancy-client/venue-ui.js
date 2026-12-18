@@ -80,7 +80,7 @@
  }
  function open(key){
   if(!canUse(key)||!titles[key])return;
-  epoch++;module=key;wallTabKey="live";libraryBin="artists";studioViews={};scheduleRequested=false;draggedItem=null;data=null;selected=null;libraryQuery="";playlistId="";editorItems=[];timerSnapshot=null;
+  stopSyphon();epoch++;module=key;wallTabKey="live";libraryBin="artists";studioViews={};scheduleRequested=false;draggedItem=null;data=null;selected=null;libraryQuery="";playlistId="";editorItems=[];timerSnapshot=null;
   document.body?.classList.toggle("wall-dashboard",key==="wall");
   panel.hidden=false;byId("venueTitle").textContent=titles[key];byId("venueRefresh").hidden=!reads.has(key);body.replaceChildren();
   note("Connecting to FloBama OS…");
@@ -92,7 +92,7 @@
    if(busy){const wait=()=>{if(module!==key||epoch!==opened)return;if(busy)setTimeout(wait,200);else reload()};const opened=epoch;setTimeout(wait,200)}else reload();
   }else{note("Create a visual locally, preview, then send it to the wall.");render()}
  }
- function close(){document.body?.classList.remove("wall-dashboard");module=null;epoch++;data=null;selected=null;timerSnapshot=null;body.replaceChildren();panel.hidden=true;note("")}
+ function close(){stopSyphon();document.body?.classList.remove("wall-dashboard");module=null;epoch++;data=null;selected=null;timerSnapshot=null;body.replaceChildren();panel.hidden=true;note("")}
  function check(actor){
   if(module&&!actor?.modules?.includes(module)){close();showPage("dashboard")}
  }
@@ -118,7 +118,67 @@
    }
   }
  }
+ const syphonBridge=(operation,id)=>window.webkit?.messageHandlers?.syphonPreview?.postMessage({operation,...(id?{id}:{})});
+ let syphonChoice="",syphonActive=false,syphonReading=false,syphonEpoch=0,syphonFrameAt=0,syphonJPEG="",syphonSource="";
+ function displaySyphon(){
+  const panel=byId("studioSyphonFrame"),hint=byId("studioProgramLabel");
+  if(!panel||!hint)return;
+  const fresh=syphonActive&&syphonJPEG&&Date.now()-syphonFrameAt<2000;
+  panel.hidden=!fresh;
+  if(fresh&&panel.getAttribute("src")!==syphonJPEG)panel.src=syphonJPEG;
+  else if(!fresh)panel.removeAttribute("src");
+  const stage=byId("studioStage");
+  if(stage)stage.classList.toggle("studio-program-connected",Boolean(fresh));
+  hint.textContent=fresh?"Syphon · "+syphonSource:"No live feed · scheduled or configured cue";
+ }
+ function stopSyphon(){
+  if(!syphonActive&&!syphonChoice)return;
+  syphonEpoch++;syphonActive=false;syphonFrameAt=0;syphonJPEG="";syphonSource="";syphonChoice="";
+  void Promise.resolve(syphonBridge("stop")).catch(()=>{});
+  displaySyphon();
+ }
+ async function pollSyphon(){
+  if(!syphonActive||syphonReading||!canUse("wall")||module!=="wall"||wallTabKey!=="live")return;
+  const gen=syphonEpoch;syphonReading=true;
+  try{
+   const data=await syphonBridge("frame");
+   if(gen!==syphonEpoch)return;
+   if(data?.state==="frame"&&typeof data.jpeg==="string"&&data.jpeg.length<410000&&/^[A-Za-z0-9+/]+={0,2}$/.test(data.jpeg)){
+    syphonFrameAt=Date.now();syphonJPEG="data:image/jpeg;base64,"+data.jpeg;syphonSource=data.label||"Local publisher";
+   }else if(["disconnected","restricted","unavailable"].includes(data?.state)){stopSyphon()}
+  }catch{if(gen===syphonEpoch)stopSyphon()}
+  finally{syphonReading=false;displaySyphon()}
+ }
+ function syphonPicker(){
+  const options=choose([["","Choose a local publisher"]]);options.setAttribute("aria-label","Syphon publisher");
+  const hint=element("small","hint","Syphon works on the publisher's Mac; it is not a remote feed.");
+  options.hidden=true;
+  const search=button("Find Syphon feed",async()=>{
+   let result;
+   try{result=await syphonBridge("publishers");if(!result){hint.textContent="Install the latest FloBama OS Mac app for Syphon.";return}}catch{hint.textContent="Syphon is unavailable.";return}
+   if(module!=="wall"||wallTabKey!=="live"||!canUse("wall")||!options.isConnected)return;
+   options.replaceChildren(...choose([["","Choose a local publisher"],...(result.publishers||[]).map(p=>[p.id,[p.app,p.name].filter(Boolean).join(" / ")])]).children);
+   options.value=syphonChoice;
+   options.hidden=!(result.publishers||[]).length;connect.disabled=!options.value;
+   hint.textContent=result.state==="unavailable"?"A Metal-capable Syphon framework must be installed on this Mac.":
+     result.state==="no-publisher"?"No Syphon publisher is running on this Mac. The current output is unchanged.":
+     result.state==="available"?"Choose the publisher that carries the wall's program.":"Syphon is not available to this account.";
+  });
+  const connect=button("Monitor",async()=>{
+   const id=options.value;if(!id)return;
+   const gen=++syphonEpoch;syphonChoice=id;syphonActive=false;syphonJPEG="";displaySyphon();
+   try{
+    const result=await syphonBridge("select",id);
+    if(gen!==syphonEpoch||module!=="wall"||wallTabKey!=="live"||!canUse("wall"))return;
+    syphonActive=result?.state==="waiting";hint.textContent=syphonActive?"Waiting for the first published frame.":"Could not connect to that publisher.";
+    if(syphonActive)void pollSyphon();
+   }catch{if(gen===syphonEpoch){hint.textContent="Could not connect to that publisher.";stopSyphon()}}
+  });connect.disabled=true;options.onchange=()=>{connect.disabled=!options.value};
+  const stop=button("Stop monitor",()=>{stopSyphon();hint.textContent="Preview stopped. Wall output unchanged."});
+  return div("studio-syphon-tools",div("actions",search,options,connect,stop),hint);
+ }
  function wallTab(key,bin){
+  if(key!=="live")stopSyphon();
   if(bin){libraryBin=bin;libraryQuery=""}
   wallTabKey=key;
   render();
@@ -131,7 +191,10 @@
   return div("studio-block",head);
  }
  function productionStage(){
-  const stage=div("studio-stage");stage.id="studioStage";
+  const fallback=div("studio-stage-fallback");fallback.id="studioStageFallback";
+  const frame=element("img","studio-syphon-frame");frame.id="studioSyphonFrame";frame.alt="Selected local Syphon program feed";frame.hidden=true;
+  const stage=div("studio-stage",fallback,frame);stage.id="studioStage";
+  const programLabel=element("span","studio-chip","No live feed");programLabel.id="studioProgramLabel";
   const next=div("studio-next");next.id="studioNext";
   const clock=element("strong","studio-time","—");clock.id="studioTime";
   const progress=element("progress","studio-progress");progress.id="studioProgress";progress.max=1;
@@ -140,8 +203,8 @@
   scene.onchange=()=>{sceneSwitch.disabled=!data.canTake||!scene.value};
   const picker=div("studio-inline-picker",heading("Select a cue"));picker.id="studioInlinePicker";
   libraryPicker(picker,true);
-  const live=div("studio-left",div("studio-section-head",heading("Live production"),element("span","studio-chip","Program feed unavailable")),
-   stage,div("studio-section-head",div("studio-state",element("strong",""),element("span","venue-state"),element("small","hint")),clock),
+  const live=div("studio-left",div("studio-section-head",heading("Live production"),programLabel),
+   stage,syphonPicker(),div("studio-section-head",div("studio-state",element("strong",""),element("span","venue-state"),element("small","hint")),clock),
    progress,picker,div("actions studio-switch",field("OBS scene",scene),sceneSwitch,button("Browse OBS cues",()=>{libraryBin="obs";libraryQuery="";render();byId("studioInlinePicker")?.scrollIntoView?.({block:"nearest"})})),
    div("actions studio-transport",labeledButton("Return to rotation","Starts the configured house playlist.",()=>command("resume",{},"Return to the house ad rotation?"),Boolean(data.canTake&&data.defaultPlaylistId)),
     labeledButton("Pause","The current Runner does not expose ad-roll pause.",()=>{},false),
@@ -157,7 +220,7 @@
   return div("studio-stage-empty",element("strong","","No preview available"),small("FloBama OS does not receive a live OBS program image from this Runner."));
  }
  function updateProductionStage(){
-  const stage=byId("studioStage");if(!stage)return;
+  const stage=byId("studioStageFallback");if(!stage)return;
   const queue=current?.wall;
   const playback=data?.playback;
   const active=playback?.active;
@@ -436,7 +499,7 @@
    return;
   }
   body.append(div("studio-grid",productionStage(),controlCenter()));
-  updateManualCue();updateWallStatus(data);
+  updateManualCue();updateWallStatus(data);displaySyphon();
   if(!studioViews.schedule&&!scheduleRequested){scheduleRequested=true;queueMicrotask(()=>{if(module==="wall"&&wallTabKey==="live")void loadStudio("schedule")})}
  }
  function wallPanel(){
@@ -650,6 +713,7 @@
    case "admin":body.append(div("venue-metric",element("h2","",data?.venue||"Venue"),small((data?.account?.name||"")+" · "+(data?.account?.role||""))),heading("Enabled account tools"),small((data?.account?.modules||[]).map(key=>titles[key]||key).join(" · ")),small("Full staff and venue settings management remains on the roadmap."));break;
   }
  }
+ setInterval(()=>{if(module==="wall"&&wallTabKey==="live"&&syphonActive){displaySyphon();void pollSyphon()}},400);
  setInterval(()=>{if(module==="timer")drawTimerState();if(module==="wall"&&wallTabKey==="live"&&canUse("wall")){updateProductionStage();updateAdList()}},250);
  setInterval(()=>{if(["wall","stationWall","server","timer"].includes(module)&&!busy&&canUse(module))void pollVenue()},8000);
  window.venueUI={open,close,check,titles};

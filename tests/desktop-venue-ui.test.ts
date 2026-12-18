@@ -84,3 +84,31 @@ it("keeps the three cue bins below the player while preserving the fixed dashboa
   expect(doc.body.classList.contains("wall-dashboard")).toBe(false);
  }finally{dom.window.close()}
 });
+
+it("keeps Syphon opt-in, local, and separate from all venue commands",async()=>{
+ const api=vi.fn(async({operation})=>operation==="schedule"?{ok:true,listings:[]}:{ok:true,canTake:true,scenes:[],wall:{connected:true}});
+ const monitor=vi.fn(async ({operation})=>{
+  if(operation==="publishers")return {state:"available",publishers:[{id:"fixture-id",name:"Program",app:"Syphon test"}]};
+  if(operation==="select")return {state:"waiting"};
+  if(operation==="frame")return {state:"frame",label:"Syphon test / Program",jpeg:"/9j/2Q=="};
+  return {state:"stopped"};
+ });
+ const {dom,win}=setup(["wall","timer"],api);
+ (win.webkit as {messageHandlers:Record<string,unknown>}).messageHandlers.syphonPreview={postMessage:monitor};
+ try{
+  win.venueUI.open("wall");await flush();
+  const doc=dom.window.document;
+  expect(monitor).not.toHaveBeenCalled();
+  [...doc.querySelectorAll("button")].find(b=>b.textContent==="Find Syphon feed")!.click();await flush();
+  const chooser=doc.querySelector<HTMLSelectElement>('[aria-label="Syphon publisher"]')!;
+  chooser.value="fixture-id";chooser.dispatchEvent(new dom.window.Event("change"));
+  [...doc.querySelectorAll("button")].find(b=>b.textContent==="Monitor")!.click();await flush();
+  expect(monitor).toHaveBeenCalledWith({operation:"select",id:"fixture-id"});
+  expect(doc.querySelector<HTMLImageElement>("#studioSyphonFrame")?.hidden).toBe(false);
+  expect(doc.querySelector("#studioProgramLabel")?.textContent).toContain("Syphon test / Program");
+  expect(api.mock.calls.every(([call])=>["read","schedule"].includes(call.operation))).toBe(true);
+  win.venueUI.open("timer");await flush();
+  expect(monitor).toHaveBeenCalledWith({operation:"stop"});
+  expect(doc.querySelector("#studioSyphonFrame")).toBeNull();
+ }finally{dom.window.close()}
+});

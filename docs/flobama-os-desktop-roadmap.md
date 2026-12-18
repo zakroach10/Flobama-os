@@ -100,3 +100,9 @@
   WKWebView silently canceled confirmation-dependent actions.
 - This changes the Mac operator app only. It does not change the venue's
   active cue, OBS setup, Local Runner, or desktop-to-cloud permissions.
+
+### Candidate: local Syphon program monitor
+- Read-only Metal Syphon receiver with explicit local publisher selection,
+  frame freshness tracking and the existing preview-only fallback.
+- See [booth prerequisites and verification](flobama-syphon-preview.md).
+  No automatic framework install or change to the output pipeline.

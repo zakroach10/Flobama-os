@@ -12,6 +12,8 @@ function fixture(confirmAction=()=>true){
   append(...nodes){this.children.push(...nodes)}
   replaceChildren(...nodes){this.children=nodes}
   setAttribute(name,value){this[name]=value}
+  getAttribute(name){return this[name]??null}
+  removeAttribute(name){delete this[name]}
   querySelector(selector){
    const find=node=>node.className?.split(" ").includes(selector.slice(1))?node:node.children.map(find).find(Boolean);
    return find(this);

@@ -23,7 +23,7 @@ if bash "$SRC/native/build.sh" --check; then
 else
   echo "NDI SDK not installed; occupancy can be set up later."
 fi
-xcrun swiftc -framework AppKit -framework WebKit -framework Security "$SRC/macos/ui.swift" -o "$staging/desktop-ui"
+bash "$SRC/macos/build-ui.sh" "$staging/desktop-ui"
 if [[ "${1:-}" == "--configure" ]]; then
   umask 077
   read -r -p "FloBama OS HTTPS address: " BASE
