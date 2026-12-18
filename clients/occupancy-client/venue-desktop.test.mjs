@@ -1,13 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readRunnerStatus,describeRunnerCache,occupancyEnabled,CLOUD_MODULES} from "./venue-desktop.mjs";
+import {readRunnerStatus,describeRunnerCache,CLOUD_MODULES} from "./venue-desktop.mjs";
 import {readFile} from "node:fs/promises";
-test("fresh desktop doesn't require Occupancy credentials, existing pairing migrates",()=>{
-  assert.equal(occupancyEnabled({token:""}),false);
-  assert.equal(occupancyEnabled({token:"x".repeat(43)}),true);
-  assert.equal(occupancyEnabled({token:"x".repeat(43),occupancyEnabled:false}),false);
-  assert.equal(occupancyEnabled({token:"bad",occupancyEnabled:true}),false);
-});
 test("runner status is read-only loopback and exposes only approved data",async()=>{
   const state=await readRunnerStatus(4173,async(url,options)=>{
     assert.equal(url,"http://127.0.0.1:4173/status");
@@ -51,12 +45,13 @@ test("an unpaired desktop opens without network credentials and rejects hardware
     for(let i=0;i<50&&!url;i++){try{url=JSON.parse(await readFile(join(dir,"ui.json"),"utf8")).url;}catch{await delay(100);}}
     assert.ok(url);
     const state=await (await fetch(url+"state")).json();
-    assert.equal(state.occupancy.enabled,false);
-    assert.equal(state.armed,false);
-    assert.equal(state.connected,false);
+    assert.equal(state.stageAllowed,false);
+    assert.equal(state.occupancy,undefined);
+    assert.equal((await fetch(url+"stage-state")).status,403);
     const control=async body=>(await fetch(url+"control",{method:"POST",headers:{origin:new URL(url).origin,"content-type":"application/json"},body:JSON.stringify(body)})).json();
     assert.equal((await control({action:"arm",confirmation:"ISOLATED",hours:1})).ok,false);
-    assert.equal((await control({action:"liveStart"})).ok,false);
+    assert.equal((await control({action:"stageStart",sources:["A","B"],confirmation:"OFF_AIR_REHEARSAL"})).ok,false);
+    assert.equal((await control({action:"stageTake",confirmation:"OFF_AIR_SCENE_MAPPING"})).ok,false);
     assert.equal((await control({action:"occupancyToggle",enabled:true})).ok,false);
     assert.equal((await control({action:"openModule",module:"upload"})).ok,false);
     assert.equal((await control({action:"runnerSetupRead"})).ok,false);

@@ -131,3 +131,27 @@ off-show. Use verified scene-to-source mapping and explicit operator arming.
 Test dropped feeds, manual Ecamm cuts, two cameras at once and immediate
 operator override before adding opt-in automatic cuts. Do not control recording,
 streaming, audio, OBS or LED output.
+
+### 0.6.5 off-air rehearsal candidate
+
+This package removes the previous scanner, calibration/reset route, people totals, and legacy CLI packaging.
+The native Stage Director panel is an administrator-only rehearsal. It receives
+two exact NDI feeds on the booth Mac and marks a clicked performer locally.
+If two likely candidates overlap it stops following rather than silently changing
+targets. That marker does not drive the lens or change the Ecamm composition.
+The existing native helper needs a working NDI SDK installation on the booth Mac.
+
+To rehearse, choose two single-camera scenes in an Ecamm rehearsal profile. Set
+the wide first and the alternate second; neither scene may recall PTZ presets.
+Put Ecamm into Preview Mode, stop any recording/stream, open the booth Local
+Runner, choose the two feeds, and explicitly confirm the pair of mapped scenes.
+The app only requests one scene change at a time and confirms it from Ecamm.
+It verifies fresh idle Preview Mode immediately before each Take and never
+publishes the preview or retries an unconfirmed cut. Ecamm must resolve to IPv4
+on the same Mac; remote instances are intentionally rejected. No frame data is
+stored or transmitted to the server.
+
+Before adding motorized following, commission each camera's fixed stage limits
+and verify its command/stop behavior independently. In the next rehearsal build
+gate every move on a fresh mapped scene, stable tracking and a short override
+lease. Never move the on-air camera automatically. Keep wide as the fallback.

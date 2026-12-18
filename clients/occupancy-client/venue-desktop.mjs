@@ -4,9 +4,6 @@ export const CLOUD_MODULES=Object.freeze({
   performances:"/server/performances",specials:"/server/specials",birthday:"/server/birthday",
   food:"/server/food-challenge",youtube:"/server/youtube",active:"/server/active",admin:"/settings"
 });
-export function occupancyEnabled(raw){
-  return /^[A-Za-z0-9_-]{43}$/.test(raw.token??"")&&raw.occupancyEnabled!==false;
-}
 /** Cache telemetry only: never forward raw Runner errors, URLs, paths or credentials. */
 export function describeRunnerCache(value){
   const metric=k=>Number.isSafeInteger(value?.[k])&&value[k]>=0?value[k]:null;

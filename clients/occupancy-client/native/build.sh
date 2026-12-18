@@ -13,7 +13,7 @@ if [[ ! -f "$INC/Processing.NDI.Lib.h" || ! -f "$LIB/libndi.dylib" ]]; then
   exit 1
 fi
 if [[ "${1:-}" == --check ]]; then exit 0; fi
-OUT="${OCCUPANCY_NATIVE_OUTPUT:-$PWD/occupancy-native}"
+OUT="${STAGE_NATIVE_OUTPUT:-$PWD/stage-native}"
 xcrun clang++ -std=c++17 -fobjc-arc -O2 -mmacosx-version-min=12.0 \
   -I"$INC" -L"$LIB" -Wl,-rpath,"$LIB" -lndi \
-  -framework Foundation -framework Vision -framework CoreVideo -framework CoreImage -framework ImageIO -framework CoreGraphics occupancy.mm -o "$OUT"
+  -framework Foundation -framework Vision -framework CoreVideo -framework CoreImage -framework ImageIO -framework CoreGraphics stage.mm -o "$OUT"

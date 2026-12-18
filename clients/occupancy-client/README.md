@@ -1,84 +1,16 @@
-# FloBama OS 0.6.1 — Mac desktop
+# FloBama OS for Mac
 
-## Install and open
-1. Download **FloBama-OS-Mac.zip** from FloBama OS Settings, unzip, and open **FloBama OS.app**. Existing Occupancy 0.3.2 installations can use the in-app updater; their legacy filenames and settings are retained for compatibility.
-2. The first launch requires Apple Command Line Tools and Node.js 20+. Follow the setup prompts; the launcher uses a compatible installed runtime or offers a verified Node download. This privately distributed launcher is not notarized. Only approve it if obtained from your trusted FloBama OS deployment.
-3. Sign in once using your FloBama OS staff email/password. Sign in from the native Mac form; the refresh credential is stored in macOS Keychain and the session is renewed while valid. Upgrading from 0.4.1 requires one new sign-in. Sign out explicitly to switch accounts. Role and menu access are rechecked regularly; a revoked or invalid session still locks local camera operations. Shared station PIN kiosks retain their normal separate idle lock.
-4. The desktop opens the **Venue overview**. LED Wall, Server Station, Media Uploads, Cameras and Production are bundled desktop panels, not embedded website pages. They call a fixed, staff-authorized venue API. Cameras and account administration currently expose read-only status; advanced controls remain on the web. The existing Local Runner and OBS/Ecamm remain separate and must be running for their respective controls. The local status tiles report connections, not recording safety.
-5. Use **Venue overview** in the sidebar to return to the desktop dashboard. Existing server permissions, staff PINs and wall restrictions are unchanged. The upload workflow is the existing Server Station library: choose a JPG/PNG/WebP photo from your Mac, then select Set on Wall; the existing guest QR upload also remains available. Files use the existing cloud storage/Runner pipeline; no separate LAN-only uploader or new file-sharing service is installed.
-6. Optional Occupancy: open **Occupancy** and click **Pair Occupancy**. Generate or rotate its dedicated client token in the site at Cameras → Live Occupancy. Paste it there, not into the normal venue login. The app starts disarmed and camera movement requires independent permission.
-7. If the NDI SDK is missing, open Desktop Settings → **Set up / repair NDI**, install or locate the official NDI SDK for Apple and reopen the app if prompted. The SDK is not bundled or required for the other desktop controls. Allow local network access when requested.
-8. In the OS dashboard choose the camera, two to six saved pan-and-zoom presets in sweep order, and a known safe return preset. Teach the presets on the camera so far seats are shown closer. Enter screen exclusion boxes for TVs and the projector in each applicable preset. Boxes use left, top, right, and bottom percentages from the top-left of the full frame. Tight boxes avoid losing real people who stand in front of a display. Verify every zone’s coverage and crop boundaries on site with a person in the farthest seat. Only after testing and isolating other PTZ controllers, enable cloud scans, then explicitly arm the app for a limited duration. Click **Scan Now** or enable **Automatic scans** in Cameras → Live Occupancy and set the interval. Both use the same route and open the live scan preview. Start with a manual sweep and compare it against a hand count before enabling the schedule.
-9. Disable Scans disarms the client. Disable Occupancy turns off the module entirely; opening another venue-control module disarms and stops live AI. Wait for any active scan to finish canceling before controlling cameras elsewhere. Reopening the desktop or installing updates never automatically arms it.
+The 0.6.5 candidate includes the venue desktop controls and the Stage Director
+rehearsal panel. It contains no occupancy scanning, room counting, or camera
+motor commands. Historical scan records are not changed.
 
-The service starts at login but requires a recently open desktop for scans. Logs stay in ~/Library/Application Support/FloBamaOccupancy/logs (the old directory is retained on purpose). Use Connection & Logs to reveal it in Finder. Uninstall using the included macos/uninstall.sh.
+Open the FloBama OS app on a Mac with Node 20+ and Apple Command Line Tools.
+The optional NDI SDK is needed only for local Stage Director camera previews.
+Keep the existing booth Ecamm connection and install only off-show. Do not
+install on the separate Video Wall computer for stage rehearsal.
 
-## Camera Setup and zone order
-Off-show, open **Cameras → Live Occupancy** and click **Disable all scans**. On the venue Mac, click **Disable Scans**, then **Occupancy → Camera Setup**. Start setup and use short pan, tilt and zoom adjustments while watching the configured camera. Enter a preset slot and save the framing, then recall it to verify the camera stored it. Saving overwrites that slot; use a free slot for a new zone. **Use slot in zone editor** opens a draft on the web; it does not save scan settings or turn scanning on. Recheck coverage and screen masks, arrange zones in sweep order, end Camera Setup, and run a manual test before scheduling scans. If the camera rejects NDI controls, use its vendor controller or NDI Video Monitor to teach the preset.
-
-## LED Wall and Local Runner setup
-
-Accounts with LED Wall access land on the Live dashboard at sign-in. They can still switch to Overview from the sidebar. This navigation does not take a cue, start playback, or enable 3DTV output.
-- The LED Wall page reads the actual Runner schedule, showing cached image previews where available and the estimated current/next slot. It is not an OBS program monitor; cloud Audience Interactor, timers, hosted effects and temporary overrides can supersede the rotation. The media cache panel reports the existing Runner’s storage and download activity; queue cards distinguish local files from online streams and OBS scenes. The full approved-library prefetch and native program monitor are planned separately. Use the in-app visual library, preview, TAKE TO WALL, playlist editor and house playlist actions to make authorized changes. A server acknowledgement is not confirmation of physical wall output. Remote operator Macs do not need their own Local Runner.
-- Admins with Screens permission can open Desktop Settings → LED Wall · Local Runner setup. Load existing settings, enter OBS host/port/password (blank retains stored password), and enter a fresh eight-character LED Local Runner code only for initial pairing or replacement. Generate the code under Screens → Display devices. Credentials are stored privately in the existing Runner settings file. No automatic restart; stop the Runner outside show time before saving, then open the separately installed app.
-- Native Syphon output, exact live output preview and cloud takeover rendering parity are future roadmap work. Keep the production browser source in OBS for now.
-
-## Live AI monitor (no zones needed)
-- In the desktop app choose any registered physical NDI camera and click **Start Live AI**. The passive receiver displays genuine NDI video frames with green person-detection dots and the current camera-view count. Choose 2, 5 (default), or 8 target updates per second based on Mac performance. The actual rate depends on the camera, network and Vision processing. The dots are recalculated from each frame; the app does not assign persistent identity or perform facial recognition.
-- Live AI does not move the camera and does not require enabling PTZ scans. Missing Ecamm or Local Runner status no longer blocks stationary, read-only preview. Known recording/streaming locally or in fresh cloud telemetry, a disconnected app window, missing NDI helper, or denied camera access pauses live AI. A locally armed room scan and its scan preview do not check Ecamm; the operator must click **Disable Scans** before recording or streaming and wait for any movement already sent to finish. Click **Stop Live AI** to turn off the passive monitor separately.
-- A room scan switches the monitor to the configured PTZ camera while it pans through its calibrated presets. The live count updates for the current view; the **Room sweep count** retains counts for completed distinct zones after the camera pans away. An interruption labels the subtotal as partial; the last completed estimate remains separate. Three fresh live detections from each settled zone are used for the actual median where available. If live frames are unavailable, the dedicated guarded capture is used and the live view briefly pauses to avoid duplicate inference. A canceled scan never publishes a final total.
-- Do not sum every live video frame: people may be visible in several shots. The full-room estimate still needs manually validated non-overlapping zones and existing safe preset IDs. For one stationary wide shot, simply use Live AI without configuring zones.
-- The live frames and overlays are private to the local Mac process; they never go to Supabase, FloBama OS or an external AI service.
-
-## In-app updates
-- Once version 0.3.2 or later is installed, click **Updates → Check for Updates → Install & Restart** on newer releases. The client uses the fixed production HTTPS site, verifies the release SHA-256 and version, stages the complete app privately, disarms and restarts through the installer. No credentials are sent to the update endpoint. Updates require explicit approval, are not automatic or notarized, and never downgrade a newer installed release.
-- If installation requires Apple Command Line Tools, follow the installer prompts. Do not enable scanning until venue safeguards are verified. A release that fails to stage leaves the current installation in place.
-
-## Connection troubleshooting
-- Click **Connection & Logs** in the desktop window to see the exact server error, copy a token-free diagnostic summary or open the real logs folder in Finder. The app menu also has **Open Logs**. Startup failure alerts include an **Open Logs** button.
-- In Finder, press Command–Shift–G and paste `~/Library/Application Support/FloBamaOccupancy/logs`. The launcher creates setup.log, error.log and client.log before installing. These logs are local, not uploaded. Never share your config.json or client token.
-- HTTP 401 means credentials are missing or invalid: generate a new dedicated Occupancy token and reconnect. HTTP 503 identifies the specific server/database/settings problem when available. If the local dashboard cannot start, reopen the app; the launcher verifies the loopback server and attempts a single disarmed restart if needed.
-- Unarmed startup and authentication can wait up to 12 seconds for a cold server. PTZ permits and live AI authorization retain the tighter timeout and fail-closed safety.
-
-## Safety and data
-- Each hardware action requires a local arm, freshly open desktop window, server permission, no active camera leases or recent commands, unchanged settings and active run claim. The native process waits for a fresh permit before recalling a preset. Unknown or disconnected states block movement. A movement already sent to hardware may take time to stop; cancellation does not issue conflicting return/stop commands.
-- NDI does not provide a reliable universal external-controller ownership signal. Isolate third-party controllers before locally enabling scans. Verify manual Disable Scans off-show on the actual Mac, before recording or streaming. Do not assume Ecamm will pause scans. The local and cloud safeguards are not a certified real-time hardware interlock.
-- The native helper captures three frames for each calibrated zone using Apple Vision person detections and displays the actual median-count image. Preview images and dot positions are kept in local process memory only, served over a private loopback session and discarded on restart. Only aggregated zone counts are sent to FloBama OS. No facial recognition, image uploads or personally identifying record is created.
-- Occlusion, low light, distance and movement between shots affect accuracy. Crop boundaries must avoid double counting. Estimates include visible staff and customers; never use them as official fire-code counts.
-- Native AppKit, Keychain, NDI and bundled panel components must be built and tested on macOS. Test camera preset numbers, zone boundaries, the safe return, actual counts, client reconnect, closing the window, manual takeover, Disable Scans, Wi-Fi loss and the server's master disable before enabling automatic scanning.
-
-
-### Local Runner preview
-
-On the Mac running Local Runner, **LED Wall → Live → Live production** shows
-the Runner's active cached image or a muted cached video. No OBS or Syphon
-setup is required for those assets. The preview follows the Runner's plan;
-it does not capture HDMI output or confirm the physical wall is displaying it.
-OBS-only scenes, YouTube, performance recordings and overlays are not reproduced.
-An explicitly selected, fresh Syphon feed still takes priority. The preview
-does not send Runner or OBS commands and stops when you leave the pane.
-
-
-
-## Built-in Local Runner on the wall Mac
-
-Go to **Settings → Local Runner setup → Start Local Runner** and confirm only when it is safe for wall playback to resume. The packaged desktop app (not the CLI folder) includes the existing Runner engine and its dependencies, reusing this Mac’s pairing, cache and OBS settings. Pair first in Settings if needed. The Runner binds only to the configured loopback port. For the dedicated wall Mac, **Settings → Direct LED output (no OBS) → Open 3DTV at startup** also starts the paired Runner when needed after authorized sign-in and opens the current wall schedule fullscreen. An automatic Runner starts in playback-only mode, with no OBS/Ecamm connections or queued broadcast commands. No other station starts the Runner by default.
-
-If another Runner is active, FloBama OS uses it without restarting it. Do not also launch the old standalone Runner while the built-in Runner owns the port: the old launcher may stop a process it finds on that port. Closing the dashboard does not stop playback. To deliberately stop an integrated process outside show hours, locate its versioned `runner-bundles` entry in Activity Monitor; its output is in `runner.log` under Connection & Logs. No OBS scene setup, streaming configuration or cache is migrated.
-
-### Teach a room sweep with the joystick (0.6.2)
-
-Start **Camera Setup** off-show with both scan controls disabled. Drag the joystick or hold an arrow key while it is focused. Release it to stop requesting moves; a short move already sent can finish. Adjust the lens with **Zoom out/in**. Reserve a known-unused range of up to six slots once (NDI cannot check the camera's existing preset catalog). This feature refuses to use slots assigned to existing scan zones or the safe return position.
-
-Aim at the first area and click **Save current view as zone**. Name it if you like and recall it to check its saved framing. Repeat in the order you want the room scanned. **Review captured zones** opens the browser editor to add the batch or replace the scan list without erasing old camera presets. Review boundaries and projector/TV exclusions, end Camera Setup, and save the sweep while scans are off. Reopen the editor to enable scanning only after checking the return position and overlap.
-
-### Build and schedule the sweep on the Mac (0.6.3)
-Open **Occupancy → Camera Setup** on the paired Mac. Off-show, **Pause venue scans**, pick an eligible camera and start setup. Use the joystick and zoom, then **Save current view as zone**. In the one-time storage step, choose a block the camera operator has verified empty; NDI can’t inspect the slot catalog. The app remembers the bank for that camera and won't reuse existing scan, return, or previously captured slots. Capture one view or a sweep of up to six.
-
-The Mac panel lists the views in scan order. **Preview** a view and, after it settles, optionally draw the count area or boxes around TVs/projectors on the preview. Whole picture is the default. Check different views don't count the same seats. Choose what the camera should return to and whether scans run manually or repeat. Check the verification box and **Save sweep**; that saves the venue plan without starting any movement. End setup and enable venue scans, then explicitly arm this Mac only for the safe window (up to eight hours). Start with **Scan Now** and verify the result before running it periodically. Keep the signed-in Mac awake and the Occupancy view open. Use **Disable Scans** before going live or recording; opening the app never arms it automatically.
-
-### Verify camera recall before enabling a sweep
-
-While off-show in Camera Setup, save the framing, move the camera away, then use **Preview and verify**. Wait for a fresh picture, compare it with the saved framing, and confirm only if it matches. If the recall points at the wrong area or changes optical zoom incorrectly, select **Wrong view**, replace that slot with another unused slot, and verify again. Repeat for each zone. Use one verified zone as the return view. Save the sweep while Camera Setup is still open; saving does not enable or arm the scanner. The local comparison image is held only in the app UI session. A camera acknowledging a preset command does not prove it reached the intended framing.
-
-The 0.6.4 full sweep also checks three fresh frames against the locally verified framing at each zone and confirms the final return view. If a comparison fails, it waits and captures once more without sending another camera command. If it still cannot match, the sweep stops, publishes no new total and disarms the local scanner. Re-verify and save your sweep once on the counting Mac after upgrading. Only a small brightness grid is saved on the Mac; camera frames and the grid are never sent to the server.
+In Stage Director, confirm off-air, discover or enter two stage feeds, and map
+each one to its corresponding Ecamm Preview Mode scene. Take is manual and
+only works with Ecamm idle in Preview Mode on the same Mac. A click on a
+performer draws a session-only tracking marker; it does not move the lens.
+No video frames are sent to the server.

@@ -7,9 +7,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const venueScript = await readFile(fileURLToPath(new URL("./venue-ui.js",import.meta.url)),"utf8");
+const stageScript = await readFile(fileURLToPath(new URL("./stage-ui.js",import.meta.url)),"utf8");
 const page = await readFile(fileURLToPath(new URL("./local-ui.html",import.meta.url)),"utf8");
 
-export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=()=>({active:false,frame:null}),configDir,desktopChallenge,canViewFrames=()=>true,wallImage=async()=>null,wallVideo=async()=>null,canViewWall=()=>false}) {
+export async function startLocalUi({state,onControl,configDir,desktopChallenge,wallImage=async()=>null,wallVideo=async()=>null,canViewWall=()=>false,stageState=()=>null,stageFrame=()=>null}) {
   const secret=randomBytes(32).toString("hex");
   const root="/"+secret+"/";
   const server=createServer(async (req,res)=>{
@@ -25,13 +26,17 @@ export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=(
       const path=req.url.slice(root.length);
       if(req.method==="GET"&&path==="")return finish(200,page,"text/html; charset=utf-8");
       if(req.method==="GET"&&path==="venue-ui.js")return finish(200,venueScript,"text/javascript; charset=utf-8");
-      if(req.method==="GET"&&path==="desktop-challenge"&&desktopChallenge)return finish(200,JSON.stringify({challenge:desktopChallenge()}));
-      if(req.method==="GET"&&path==="state"){onSeen();return finish(200,JSON.stringify(state()));}
-      if(req.method==="GET"&&/^live(?:\?after=[0-9]+)?$/.test(path)){
-        if(!canViewFrames())return finish(403,JSON.stringify({active:false,reason:"Sign in with camera permissions."}));
-        const after=Number(path.split("after=")[1]??0);
-        return finish(200,JSON.stringify(liveFrame(after)));
+      if(req.method==="GET"&&path==="stage-ui.js")return finish(200,stageScript,"text/javascript; charset=utf-8");
+      if(req.method==="GET"&&path==="stage-state"){
+        const feeds=stageState();
+        return feeds===null?finish(403,"{}"):finish(200,JSON.stringify({feeds}));
       }
+      if(req.method==="GET"&&/^stage-frame\/[1-9][0-9]{0,12}$/.test(path)){
+        const preview=stageFrame(Number(path.slice(12)));
+        return preview?finish(200,Buffer.from(preview.jpeg,"base64"),"image/jpeg"):finish(404,"Unavailable","text/plain");
+      }
+      if(req.method==="GET"&&path==="desktop-challenge"&&desktopChallenge)return finish(200,JSON.stringify({challenge:desktopChallenge()}));
+      if(req.method==="GET"&&path==="state")return finish(200,JSON.stringify(state()));
       if(req.method==="GET"&&/^wall-monitor\/[a-f0-9]{24}$/.test(path)){
         if(!canViewWall())return finish(403,"Screens access required","text/plain");
         const controller=new AbortController();
@@ -48,12 +53,6 @@ export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=(
       if(req.method==="GET"&&/^wall-preview\/[0-9]{1,3}\/[a-f0-9]{16}$/.test(path)){
         const [,index,key]=path.split("/");const result=await wallImage(Number(index),key);if(!result)return finish(404,"Unavailable","text/plain");
         return finish(200,result.bytes,result.type);
-      }
-      if(req.method==="GET"&&/^frame\/[0-9]+$/.test(path)){
-        if(!canViewFrames())return finish(403,"Sign in required","text/plain");
-        const preview=frameById(Number(path.slice(6)));
-        if(!preview)return finish(404,"Not found","text/plain");
-        return finish(200,Buffer.from(preview.jpeg,"base64"),"image/jpeg");
       }
       if(req.method==="POST"&&path==="control"){
         if(req.headers.origin!=="http://"+host||req.headers["content-type"]!=="application/json")return finish(403,JSON.stringify({error:"Local control requires the app window."}));

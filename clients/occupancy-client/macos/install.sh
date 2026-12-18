@@ -19,24 +19,13 @@ xcode-select -p >/dev/null 2>&1 || { echo "Install Apple Command Line Tools firs
 staging="$(mktemp -d "$APP/build.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
 if bash "$SRC/native/build.sh" --check; then
-  OCCUPANCY_NATIVE_OUTPUT="$staging/occupancy-native" bash "$SRC/native/build.sh" || { rm -f "$staging/occupancy-native"; echo "NDI helper build failed; desktop-only mode."; }
+  STAGE_NATIVE_OUTPUT="$staging/stage-native" bash "$SRC/native/build.sh" || { rm -f "$staging/stage-native"; echo "NDI helper build failed; desktop-only mode."; }
 else
-  echo "NDI SDK not installed; occupancy can be set up later."
+  echo "NDI SDK not installed; Stage Director can be set up later."
 fi
 bash "$SRC/macos/build-ui.sh" "$staging/desktop-ui"
-if [[ "${1:-}" == "--configure" ]]; then
-  umask 077
-  read -r -p "FloBama OS HTTPS address: " BASE
-  read -r -s -p "Independent Occupancy token: " TOKEN; echo
-  printf '%s\n%s\n' "$BASE" "$TOKEN" | "$NODE" -e '
-    const fs=require("node:fs");
-    const [apiBase,token]=fs.readFileSync(0,"utf8").split("\n").map(v=>v.trim());
-    let url;try{url=new URL(apiBase)}catch{throw Error("Invalid HTTPS address")}
-    if(url.protocol!=="https:"||url.username||url.password||!(/^[A-Za-z0-9_-]{43}$/.test(token)))throw Error("Invalid URL or token");
-    fs.writeFileSync(process.argv[1],JSON.stringify({apiBase:url.origin,token,occupancyEnabled:true},null,2),{mode:0o600});' "$staging/config.json"
-  unset TOKEN
-elif [[ ! -f "$APP/config.json" ]]; then
-  printf '%s\n' '{"apiBase":"https://flobama-os.vercel.app","token":"","occupancyEnabled":false}' > "$staging/config.json"
+if [[ ! -f "$APP/config.json" ]]; then
+  printf '%s\n' '{"apiBase":"https://flobama-os.vercel.app","runnerPort":4173}' > "$staging/config.json"
 fi
 # Preserve existing Runner processes and their assets across dashboard upgrades.
 # Versioned folders are immutable once placed, including during an NDI repair.
@@ -53,12 +42,12 @@ fi
 # Upgrade/fresh installation stops only the desktop control service and disarms cameras.
 rm -f "$APP/armed.json" "$APP/ui.json"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/managed-runner.mjs" "$SRC/direct-wall.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$SRC/venue-ui.js" "$APP/client/"
-cp "$SRC/macos/arm.mjs" "$APP/client/macos/"
-if [[ -x "$staging/occupancy-native" ]]; then
-  cp "$staging/occupancy-native" "$APP/client/native/occupancy-native"
+cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/stage-preview.mjs" "$SRC/stage-director.mjs" "$SRC/stage-ecamm.mjs" "$SRC/stage-ui.js" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/managed-runner.mjs" "$SRC/direct-wall.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$SRC/venue-ui.js" "$APP/client/"
+rm -f "$APP/client/lib.mjs" "$APP/client/live-monitor.mjs" "$APP/client/macos/arm.mjs" "$APP/client/native/occupancy-native"
+if [[ -x "$staging/stage-native" ]]; then
+  cp "$staging/stage-native" "$APP/client/native/stage-native"
 else
-  rm -f "$APP/client/native/occupancy-native"
+  rm -f "$APP/client/native/stage-native"
 fi
 WINDOW="$APP/FloBama Occupancy Window.app/Contents"
 mkdir -p "$WINDOW/MacOS" "$WINDOW/Resources"
@@ -70,7 +59,7 @@ if [[ -f "$staging/config.json" ]]; then mv "$staging/config.json" "$APP/config.
 "$NODE" - "$APP" <<'JS'
 const fs=require("node:fs"); const app=process.argv[2], file=app+"/config.json";
 const cfg=JSON.parse(fs.readFileSync(file,"utf8"));
-cfg.nativePath=app+"/client/native/occupancy-native";
+cfg.nativePath=app+"/client/native/stage-native";
 cfg.interlockPath=app+"/armed.json";
 fs.writeFileSync(file+".tmp",JSON.stringify(cfg,null,2),{mode:0o600});
 fs.renameSync(file+".tmp",file);

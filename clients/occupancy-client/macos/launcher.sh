@@ -14,7 +14,7 @@ CLIENT_LOG="$APP/logs/client.log"
 umask 077
 touch "$LOG" "$ERROR_LOG" "$CLIENT_LOG"
 chmod 600 "$LOG" "$ERROR_LOG" "$CLIENT_LOG"
-printf '\n[%s] Occupancy launcher started\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >>"$LOG"
+printf '\n[%s] FloBama OS launcher started\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >>"$LOG"
 export PATH="$APP/node/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 alert(){
   /usr/bin/osascript - "$1" <<'AS' >/dev/null
@@ -133,7 +133,7 @@ if [[ "$repair" == true || "$version" != "$installed" || ! -x "$WINDOW" || ! -f 
   if [[ -f "$APP/ndi-sdk-dir" ]]; then export NDI_SDK_DIR="$(cat "$APP/ndi-sdk-dir")"; fi
   if [[ "$repair" == true ]] && ! bash "$SRC/native/build.sh" --check >>"$LOG" 2>&1; then
     choice="$(/usr/bin/osascript <<'AS'
-button returned of (display dialog "Occupancy needs the optional NDI SDK for Apple. Download it from NDI, or choose its folder if it is already installed in a custom location." with title "FloBama OS" buttons {"Cancel", "Locate SDK", "Download SDK"} default button "Download SDK")
+button returned of (display dialog "Stage Director needs the optional NDI SDK for Apple. Download it from NDI, or choose its folder if it is already installed in a custom location." with title "FloBama OS" buttons {"Cancel", "Locate SDK", "Download SDK"} default button "Download SDK")
 AS
 )" || exit 0
     if [[ "$choice" == "Download SDK" ]]; then open "https://ndi.video/for-developers/ndi-sdk/"; exit 0; fi
@@ -161,7 +161,7 @@ if ! "$NODE" -e 'try{const c=JSON.parse(require("fs").readFileSync(process.argv[
 fi
 if ! launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
   rm -f "$APP/ui.json"
-  launchctl bootstrap "gui/$(id -u)" "$PLIST" >>"$LOG" 2>&1 || fail "Could not start the occupancy background client."
+  launchctl bootstrap "gui/$(id -u)" "$PLIST" >>"$LOG" 2>&1 || fail "Could not start the desktop background service."
 fi
 wait_for_ui(){
   local tries="$1" candidate

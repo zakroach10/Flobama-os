@@ -22,12 +22,25 @@ jobs:
         run: |
           bash clients/occupancy-client/macos/build-ui.sh "$RUNNER_TEMP/flobama-ui"
           plutil -lint clients/occupancy-client/macos/Info.plist clients/occupancy-client/macos/WindowInfo.plist
-      - name: Verify desktop archives
+      - name: Run desktop tests
+        run: node --test clients/occupancy-client/*.test.mjs
+      - name: Build and inspect the Stage Director candidate
         run: |
+          node scripts/build-occupancy-app.mjs
           unzip -tq public/downloads/FloBama-OS-Mac.zip
-          unzip -tq public/downloads/FloBama-Occupancy-Client.zip
-          node --test clients/occupancy-client/*.test.mjs
-      - name: Verify packaged Runner startup with a cached ad
-        run: |
-          unzip -q public/downloads/FloBama-OS-Mac.zip -d "$RUNNER_TEMP/flobama-bundle"
-          node clients/local-runner/tests/direct-wall-smoke.mjs "$RUNNER_TEMP/flobama-bundle/FloBama OS.app/Contents/Resources/client/runner-bundle/index.mjs"
+          unzip -q public/downloads/FloBama-OS-Mac.zip -d "$RUNNER_TEMP/flobama-stage"
+          client="$RUNNER_TEMP/flobama-stage/FloBama OS.app/Contents/Resources/client"
+          for resource in stage-director.mjs stage-ecamm.mjs stage-ui.js stage-preview.mjs native/stage.mm; do
+            test -s "$client/$resource"
+          done
+          test ! -e "$client/live-monitor.mjs"
+          test ! -e "$client/native/occupancy.mm"
+          test ! -e "$client/macos/arm.mjs"
+          node clients/local-runner/tests/direct-wall-smoke.mjs "$client/runner-bundle/index.mjs"
+      - name: Upload off-air Mac candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: FloBama-OS-0.6.5-Rehearsal-Mac
+          path: public/downloads/FloBama-OS-Mac.zip
+          if-no-files-found: error
+          retention-days: 14

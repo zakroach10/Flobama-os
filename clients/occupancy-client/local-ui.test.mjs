@@ -5,27 +5,33 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startLocalUi } from "./local-ui.mjs";
 
-test("local app isolates control and frame routes from external websites",async()=>{
+test("stage routes are local, private, and have no old scan endpoints",async()=>{
   const dir=await mkdtemp(join(tmpdir(),"flobama-ui-"));
-  let seen=0,actions=0;
-  const ui=await startLocalUi({configDir:dir,state:()=>({frames:[{id:1,count:1}]}),
-    onSeen:()=>seen++,onControl:async()=>{actions++;return {ok:true,message:"disabled"}},
-    frameById:id=>id===1?{jpeg:"/9j/2Q=="}:null,liveFrame:after=>after===7?{active:true,unchanged:true}:{active:true,frame:{id:7,count:1,preview:{jpeg:"/9j/2Q==",detections:[{x:.2,y:.4,counted:true}]}}}});
+  let allowed=false,actions=0;
+  const ui=await startLocalUi({
+    configDir:dir,state:()=>({stageAllowed:allowed}),
+    onControl:async()=>{actions++;return {ok:true}},
+    stageState:()=>allowed?[{frameId:1}]:null,
+    stageFrame:id=>allowed&&id===1?{jpeg:"/9j/2Q=="}:null
+  });
   try{
     const origin=new URL(ui.url).origin;
-    const page=await fetch(ui.url);assert.equal(page.status,200);
-    assert.match(await page.text(),/Enable Local Scans/);
-    assert.equal((await fetch(origin+"/state")).status,404);
-    assert.equal((await fetch(origin+"/live")).status,404);
-    const live=await fetch(ui.url+"live");assert.equal(live.headers.get("cache-control"),"no-store");assert.equal((await live.json()).frame.count,1);
-    assert.equal((await (await fetch(ui.url+"live?after=7")).json()).unchanged,true);
-    const state=await fetch(ui.url+"state");assert.deepEqual(await state.json(),{frames:[{id:1,count:1}]});
-    assert.equal(seen,1);
-    const frame=await fetch(ui.url+"frame/1");assert.equal(frame.headers.get("content-type"),"image/jpeg");
+    assert.match(await (await fetch(ui.url)).text(),/Stage Director/);
+    assert.equal((await fetch(origin+"/stage-state")).status,404);
+    assert.equal((await fetch(ui.url+"live")).status,404);
+    assert.equal((await fetch(ui.url+"frame/1")).status,404);
+    assert.equal((await fetch(ui.url+"stage-state")).status,403);
+    allowed=true;
+    const state=await fetch(ui.url+"stage-state");
+    assert.equal(state.headers.get("cache-control"),"no-store");
+    assert.deepEqual(await state.json(),{feeds:[{frameId:1}]});
+    const frame=await fetch(ui.url+"stage-frame/1");
+    assert.equal(frame.headers.get("content-type"),"image/jpeg");
     assert.equal(frame.headers.get("cache-control"),"no-store");
-    assert.equal((await fetch(ui.url+"control",{method:"POST",headers:{"content-type":"application/json",origin:"https://evil.example"},body:'{"action":"disarm"}'})).status,403);
+    const post=(origin)=>fetch(ui.url+"control",{method:"POST",headers:{"content-type":"application/json",origin},body:'{"action":"stageStop"}'});
+    assert.equal((await post("https://evil.example")).status,403);
     assert.equal(actions,0);
-    assert.equal((await fetch(ui.url+"control",{method:"POST",headers:{"content-type":"application/json",origin},body:'{"action":"disarm"}'})).status,200);
+    assert.equal((await post(origin)).status,200);
     assert.equal(actions,1);
     assert.equal(JSON.parse(await readFile(join(dir,"ui.json"),"utf8")).url,ui.url);
   }finally{await ui.close();await rm(dir,{recursive:true,force:true});}
