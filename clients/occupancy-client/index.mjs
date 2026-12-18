@@ -8,6 +8,7 @@ import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
 import { createUpdater } from "./updater.mjs";
 import { readWallQueue,readWallImage } from "./wall-queue.mjs";
+import { directWallPlayerPort } from "./direct-wall.mjs";
 import { readRunnerSetup,saveRunnerSetup,runnerPortInUse } from "./runner-setup.mjs";
 import { createDesktopAuthorization, DESKTOP_ORIGIN } from "./desktop-session.mjs";
 import { occupancyEnabled, readRunnerStatus } from "./venue-desktop.mjs";
@@ -148,6 +149,15 @@ const ui=await startLocalUi({
       return {ok:false,message:"Your account cannot operate Occupancy."};
     if(["occupancyToggle","repairNDI","reconnect"].includes(input.action)&&!actor.configureOccupancy)
       return {ok:false,message:"Only an administrator with camera access can configure Occupancy."};
+    if(input.action==="directWallPrepare"){
+      if(!actor.configureRunner||process.platform!=="darwin")return {ok:false,message:"Mac administrator Screens access is required."};
+      try {
+        const port=await directWallPlayerPort(await readRunnerSetup());
+        const active=desktop.active();
+        if(active?.userId!==actor.userId||!active.configureRunner)return {ok:false,message:"Your desktop authorization changed."};
+        return port?{ok:true,port}:{ok:false,message:"The paired Local Runner on this Mac is not serving the LED player."};
+      }catch{return {ok:false,message:"Could not verify the local LED player."};}
+    }
     if(["runnerSetupRead","runnerSetupSave","runnerOpen"].includes(input.action)){
       if(!actor.configureRunner||process.platform!=="darwin")return {ok:false,message:"Mac administrator Screens access is required."};
       try{

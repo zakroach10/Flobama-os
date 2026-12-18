@@ -106,7 +106,7 @@ body.wall-dashboard{overflow:hidden}
 <p class="nav-label">Production</p>
 <button class="nav" data-module="production">Production</button><button class="nav" data-module="cameras">Cameras</button><button class="nav" data-page="occupancy">Occupancy</button>
 <p class="nav-label">System</p><button class="nav" data-page="settings">Settings</button><button class="nav" data-module="admin">Venue Administration</button>
-</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.5.2</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
+</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.5.3</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
 <div id="globalMessage" role="status"></div>
 <section class="armform" id="updateform"><h2>App updates</h2><p id="updateStatus">Check the production release for a newer version.</p><div class="actions"><button class="button primary" id="checkUpdate">Check for Updates</button><button class="button primary" id="installUpdate" hidden>Install &amp; Restart</button><button class="button" id="closeUpdate">Close</button></div><p class="hint">Updates are downloaded from FloBama OS, verified, and installed only after your approval. Scans remain disabled after restarting.</p></section>
 <section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p><label>Ecamm Local Runner port <input id="runnerPort" type="number" min="1" max="65535" value="4173"></label><button class="button" id="saveRunner">Save Runner Port</button></section>
@@ -170,6 +170,16 @@ body.wall-dashboard{overflow:hidden}
 <p class="hint">The wall stays at the existing local port. Setup never restarts a running show. Stop Local Runner outside show time before saving changes; then open the separately installed Runner.</p>
 <div class="actions" style="margin-top:14px"><button class="button primary" id="saveRunnerSetup">Save setup</button><button class="button" id="openRunner">Open Local Runner</button></div>
 <p class="hint">OBS Browser Source: <code id="runnerWallUrl">http://127.0.0.1:4173/wall</code></p>
+</section>
+<section id="directWallPanel" class="panel" style="margin-top:16px" hidden>
+<h2>Direct LED output (no OBS)</h2>
+<p class="hint">Open the paired Local Runner player on an extended display attached to this Mac. It does not render OBS-only scenes. Check the display and audio before using it live.</p>
+<div class="actions" style="margin:12px 0">
+<label>Display <select class="venue-input" id="directWallDisplay"><option value="">Choose a display</option></select></label>
+<button class="button" id="directWallRefresh">Refresh displays</button>
+<button class="button primary" id="directWallOpen" disabled>Open LED player</button>
+<button class="button" id="directWallClose" disabled>Close LED player</button>
+</div><p class="hint" id="directWallStatus" role="status">The player never opens automatically.</p>
 </section></section>
 <section id="occupancyPanel" hidden>
 <div class="module-banner panel"><div><h2>Local occupancy analysis</h2><p id="occupancySummary">Checking module status…</p></div><button class="button" id="toggleOccupancy">Enable Occupancy</button></div>
@@ -223,6 +233,7 @@ function showPage(page){
  text("pageTitle",{dashboard:"Venue overview",wall:"LED Wall",settings:"Desktop settings",occupancy:"Occupancy"}[page]);
  text("pageSubtitle",{dashboard:"FloBama Music Hall · Mac control station",wall:"Live production · FloBama Music Hall",settings:"Local modules and connection",occupancy:"Local NDI camera analysis"}[page]);
  if(page==="wall")window.venueUI?.open("wall");
+ if(page==="settings"&&current?.desktop?.configureRunner)void refreshDirectWall();
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 function showNativeModule(key){
@@ -246,6 +257,49 @@ $("saveRunnerSetup").onclick=()=>{
  const password=$("runnerObsPass").value;$("runnerObsPass").value="";$("runnerPairCode").value="";
  control("runnerSetupSave",{label:$("runnerLabel").value,obsHost:$("runnerObsHost").value,obsPort:Number($("runnerObsPort").value),obsPassword:password,code});
 };
+let directWallBusy=false, directWallDisplays=[],directWallActive="";
+const directWallBridge=(operation,displayId)=>window.webkit?.messageHandlers?.directWall?.postMessage({operation,...(displayId?{displayId}:{})});
+function directWallButtons(){
+ $("directWallOpen").disabled=directWallBusy||!!directWallActive||!$("directWallDisplay").value;
+ $("directWallClose").disabled=directWallBusy||!directWallActive;
+ $("directWallRefresh").disabled=directWallBusy;
+}
+async function refreshDirectWall(keepStatus=false){
+ if(directWallBusy||!current?.desktop?.configureRunner)return;
+ try{
+  const result=await directWallBridge("list");
+  if(!result?.ok){if(!keepStatus)text("directWallStatus",result?.message||"Update the FloBama Mac app to use direct output.");return}
+  const select=$("directWallDisplay"),previous=select.value;
+  directWallDisplays=Array.isArray(result.displays)?result.displays:[];
+  directWallActive=result.activeID||"";
+  const placeholder=new Option("Choose a display","");
+  select.replaceChildren(placeholder,...directWallDisplays.map(d=>{
+   const option=new Option(d.name+(d.main?" · primary":""),d.id);option.disabled=!d.selectable;return option
+  }));
+  select.value=directWallDisplays.some(d=>d.id===previous&&d.selectable)?previous:"";
+  if(!keepStatus)text("directWallStatus",result.message);
+ }catch{if(!keepStatus)text("directWallStatus","Could not read the Mac’s displays.")}
+ finally{directWallButtons()}
+}
+$("directWallDisplay").onchange=directWallButtons;
+$("directWallRefresh").onclick=()=>void refreshDirectWall();
+$("directWallOpen").onclick=async()=>{
+ const d=directWallDisplays.find(row=>row.id===$("directWallDisplay").value&&row.selectable);
+ if(directWallBusy||directWallActive||!d||!current?.desktop?.configureRunner)return;
+ if(!confirm("Open the Local Runner LED player full-screen on "+d.name+(d.main?" (your primary display)":"")+"? This does not change OBS. Press Escape to close it."))return;
+ directWallBusy=true;directWallButtons();text("directWallStatus","Checking the paired Local Runner…");
+ try{const result=await directWallBridge("open",d.id);text("directWallStatus",result?.message||"Could not open the LED player.")}
+ catch{text("directWallStatus","Could not open the LED player.")}
+ finally{directWallBusy=false;await refreshDirectWall(true)}
+};
+$("directWallClose").onclick=async()=>{
+ if(directWallBusy||!directWallActive)return;
+ directWallBusy=true;directWallButtons();
+ try{const result=await directWallBridge("close");text("directWallStatus",result?.message||"Could not close the LED player.")}
+ catch{text("directWallStatus","Could not close the LED player. Press Escape on its display.")}
+ finally{directWallBusy=false;await refreshDirectWall(true)}
+};
+setInterval(()=>{if(activePage==="settings"&&current?.desktop?.configureRunner&&directWallActive&&!directWallBusy)void refreshDirectWall()},3000);
 $("openRunner").onclick=()=>{if(confirm("Open the Local Runner? Only do this when it is stopped and the LED wall is safe to change."))control("runnerOpen")};
 function fillRunnerSetup(value){
  $("runnerLabel").value=value.label;$("runnerObsHost").value=value.obsHost;$("runnerObsPort").value=value.obsPort;
@@ -270,7 +324,7 @@ function renderDesktop(s){
  document.querySelectorAll('[data-page="settings"]').forEach(b=>b.hidden=!(a?.localSettings||a?.configureOccupancy||a?.configureRunner));
  $("runnerOverview").hidden=!a?.runnerStatus;
  $("shortcutTitle").hidden=$("shortcutGrid").hidden=!a?.modules?.includes("server");
- $("runnerSetupPanel").hidden=!a?.configureRunner;
+ $("runnerSetupPanel").hidden=$("directWallPanel").hidden=!a?.configureRunner;
  $("occupancySettingsRow").hidden=$("ndiSettingsRow").hidden=!a?.configureOccupancy;
  $("reconnect").hidden=$("toggleOccupancy").hidden=!a?.configureOccupancy;
  $("diagnostics").hidden=!a?.localSettings;
@@ -351,7 +405,7 @@ function renderUpdate(u){
 }
 function diagnostics(){
  const c=current?.connection;
- return ["FloBama OS v"+(current?.update?.current||"0.5.2"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
+ return ["FloBama OS v"+(current?.update?.current||"0.5.3"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");

@@ -64,6 +64,9 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     var refreshToken: String?
     var accessExpiresAt: TimeInterval = 0
     var allowedModules = Set<String>()
+    private var directWallAuthorized = false
+    private let directWall = DirectWallPlayer()
+    private var directWallOpening = false
     var authBusy = false
     var authenticated = false
     var lastGrantAt = Date.distantPast
@@ -106,7 +109,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         loginPassword.isEnabled = !busy
     }
     private func showLogin(_ message: String) {
-        authenticated = false; allowedModules.removeAll(); FloSyphonStop()
+        authenticated = false; allowedModules.removeAll(); directWallAuthorized = false; FloSyphonStop()
         localWeb?.isHidden = true; loginView?.isHidden = false
         // Drop all prior account data from the renderer, including its history.
         if localLoaded { localWeb?.stopLoading(); localWeb?.loadHTMLString("",baseURL:nil); localLoaded = false }
@@ -118,7 +121,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     private func lock(_ message: String, forget: Bool = false) {
         generation += 1
         authenticated = false; accessToken = nil; accessExpiresAt = 0; lastGrantAt = .distantPast
-        if forget { refreshToken = nil; SessionKeychain.clear() }
+        if forget { directWall.close("Direct LED player closed because the account signed out or lost access."); refreshToken = nil; SessionKeychain.clear() }
         local("control",["action":"desktopLock"]) { _ in }
         showLogin(message)
     }
@@ -135,6 +138,8 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
             if result?["ok"] as? Bool == true, let actor = result?["actor"] as? [String: Any] {
                 self.allowedModules = Set(actor["modules"] as? [String] ?? [])
                 if !self.allowedModules.contains("wall") { FloSyphonStop() }
+                self.directWallAuthorized = self.allowedModules.contains("wall") && actor["configureRunner"] as? Bool == true
+                if !self.directWallAuthorized { self.directWall.close("This account cannot manage direct LED output.") }
                 self.lastGrantAt = Date()
                 self.authenticated = true
                 self.showDashboard()
@@ -235,6 +240,40 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     // no remote webview, arbitrary URLs, cookies, or exposed access tokens.
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
+        if message.name == "directWall" {
+            guard validLocal(message), authenticated, directWallAuthorized,
+                  Date().timeIntervalSince(lastGrantAt) < 110, let payload=message.body as? [String:Any],
+                  let operation=payload["operation"] as? String else {
+                replyHandler(["ok":false,"message":"Administrator Screens access is required."],nil);return
+            }
+            switch operation {
+            case "list": replyHandler(directWall.list(),nil)
+            case "close":
+                guard !directWallOpening else { replyHandler(["ok":false,"message":"Wait for the LED player to open or time out."],nil);return }
+                directWall.close(); replyHandler(directWall.list(),nil)
+            case "open":
+                guard !directWallOpening,let value=payload["displayId"] as? String,value.count<=10,let id=UInt32(value) else {
+                    replyHandler(["ok":false,"message":"Choose an available display or wait for the pending player."],nil);return
+                }
+                let started=generation
+                directWallOpening=true
+                local("control",["action":"directWallPrepare"]) { result in
+                    guard self.generation == started,self.authenticated,self.directWallAuthorized,
+                          Date().timeIntervalSince(self.lastGrantAt)<110,
+                          result?["ok"] as? Bool == true, let port=result?["port"] as? Int else {
+                        self.directWallOpening=false
+                        replyHandler(["ok":false,"message":result?["message"] as? String ?? "A paired, running Local Runner is required."],nil)
+                        return
+                    }
+                    self.directWall.open(display:id,port:port){ response in
+                        self.directWallOpening=false
+                        replyHandler(response,nil)
+                    }
+                }
+            default: replyHandler(["ok":false,"message":"Unsupported direct output operation."],nil)
+            }
+            return
+        }
         if message.name == "syphonPreview" {
             guard validLocal(message), authenticated, allowedModules.contains("wall"),
                   Date().timeIntervalSince(lastGrantAt) < 110, let payload=message.body as? [String:Any],
@@ -385,6 +424,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         for name in ["openLogs","signOut","openRunner","copyDiagnostics","restartForUpdate"] { config.userContentController.add(self,name:name) }
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"venueApi")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"syphonPreview")
+        config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"directWall")
         let web=WKWebView(frame:.zero,configuration:config);web.navigationDelegate=self;web.uiDelegate=self;localWeb=web
         let w=NSWindow(contentRect:NSRect(x:0,y:0,width:1180,height:790),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         w.minSize=NSSize(width:690,height:600)

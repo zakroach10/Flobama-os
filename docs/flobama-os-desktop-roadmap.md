@@ -106,3 +106,8 @@
   frame freshness tracking and the existing preview-only fallback.
 - See [booth prerequisites and verification](flobama-syphon-preview.md).
   No automatic framework install or change to the output pipeline.
+
+### Direct LED output fallback (0.5.3)
+- Settings can open the paired Runner's existing player on a deliberately
+  selected extended display without OBS or Syphon. No auto-start or
+  display migration. See [setup and limitations](flobama-direct-led-output.md).

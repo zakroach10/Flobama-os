@@ -41,7 +41,7 @@ fi
 # Upgrade/fresh installation always stops and disarms before replacing files.
 rm -f "$APP/armed.json" "$APP/ui.json"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$SRC/venue-ui.js" "$APP/client/"
+cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/direct-wall.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$SRC/venue-ui.js" "$APP/client/"
 cp "$SRC/macos/arm.mjs" "$APP/client/macos/"
 if [[ -x "$staging/occupancy-native" ]]; then
   cp "$staging/occupancy-native" "$APP/client/native/occupancy-native"
