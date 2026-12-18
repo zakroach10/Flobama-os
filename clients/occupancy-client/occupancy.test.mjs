@@ -92,3 +92,13 @@ test("DNS, timeout, TLS and invalid response diagnostics are distinct and saniti
   }
   await assert.rejects(createApi(config,{fetcher:async()=>new Response("<html>")})({operation:"poll",localReady:false}),/unreadable response/);
 });
+
+test("local runner outage is distinct from missing helper and active recording",async()=>{
+ const {localEcammStatus}=await import("./lib.mjs");
+ const config={nativePath:"/fake",runnerPort:4173};
+ const options={platform:"darwin",checkHelper:async()=>{},fetcher:async()=>{throw Error("unreachable")}};
+ const missing=await localEcammStatus(config,options);assert.equal(missing.helperReady,true);assert.equal(missing.localReady,false);assert.match(missing.localReason,/unreachable/);
+ const noHelper=await localEcammStatus(config,{...options,checkHelper:async()=>{throw Error()}});assert.equal(noHelper.helperReady,false);
+ const active=await localEcammStatus(config,{...options,fetcher:async()=>new Response(JSON.stringify({ecamm:{connected:true,lastSuccessAt:new Date().toISOString(),info:{buttonLabel:"Stop Recording"},broadcast:{active:true}}}))});
+ assert.equal(active.ecammActive,true);assert.equal(active.localReady,false);
+});

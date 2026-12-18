@@ -63,6 +63,16 @@ AS
   fi
   exit 1
 }
+# Once a managed release has installed successfully, old copies of this
+# launcher forward to it instead of silently downgrading the background service.
+running_version="$(cat "$SRC/VERSION")"
+managed_version="$(cat "$APP/active-release" 2>/dev/null || true)"
+if [[ "$managed_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$managed_version" != "$running_version" ]]; then
+  if [[ "$(printf '%s\n%s\n' "$running_version" "$managed_version" | /usr/bin/awk -F. '{printf "%06d%06d%06d\n",$1,$2,$3}' | /usr/bin/sort | /usr/bin/tail -1)" == "$(printf '%s\n' "$managed_version" | /usr/bin/awk -F. '{printf "%06d%06d%06d\n",$1,$2,$3}')" ]]; then
+    managed_launcher="$APP/updates/$managed_version/FloBama Occupancy.app/Contents/MacOS/occupancy-launcher"
+    if [[ -x "$managed_launcher" ]]; then exec "$managed_launcher"; fi
+  fi
+fi
 # Prevent two launchers from installing at once. A stale lock is safe to clear after checking its PID.
 LOCK="$APP/launcher.lock"
 if ! mkdir "$LOCK" 2>/dev/null; then
@@ -109,7 +119,10 @@ version="$(cat "$SRC/VERSION")"
 installed="$(cat "$APP/VERSION" 2>/dev/null || true)"
 WINDOW="$APP/FloBama Occupancy Window.app/Contents/MacOS/desktop-ui"
 if [[ "$version" != "$installed" || ! -x "$WINDOW" || ! -f "$PLIST" || ! -f "$APP/config.json" ]]; then
-  confirm "Install or update FloBama Occupancy $version? The client will start disarmed. No camera will move during installation." || exit 0
+  if [[ "${FLOBAMA_APPROVED_UPDATE:-}" != "$version" ]]; then
+    confirm "Install or update FloBama Occupancy $version? The client will start disarmed. No camera will move during installation." || exit 0
+  fi
+  unset FLOBAMA_APPROVED_UPDATE
   if ! xcode-select -p >/dev/null 2>&1 || ! xcrun --find clang++ >/dev/null 2>&1 || ! xcrun --find swiftc >/dev/null 2>&1; then
     alert "Apple Command Line Tools are required for this first-time setup. Click OK to launch Apple's installer, then reopen FloBama Occupancy once installation has finished." || exit 0
     xcode-select --install >>"$LOG" 2>&1 || true
@@ -177,4 +190,28 @@ if ! wait_for_ui 20; then
   launchctl kickstart -k "gui/$(id -u)/$LABEL" >>"$LOG" 2>&1 || fail "Could not restart the local desktop service."
   wait_for_ui 40 || fail "The local desktop server did not start after a restart. Check error.log and setup.log."
 fi
+if [[ "$SRC" == "$APP/updates/$version/FloBama Occupancy.app/Contents/Resources/client" ]]; then
+  printf '%s\n' "$version" > "$APP/active-release.tmp"
+  mv "$APP/active-release.tmp" "$APP/active-release"
+fi
 "$WINDOW" "$url" >>"$LOG" 2>&1 || fail "The desktop window could not open."
+# The user explicitly staged a verified update in the app, then closed its UI.
+# Disarm and release the launch lock before chaining into the new launcher.
+pending="$(cat "$APP/pending-update" 2>/dev/null || true)"
+if [[ "$pending" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  next="$APP/updates/$pending/FloBama Occupancy.app/Contents/MacOS/occupancy-launcher"
+  rm -f "$APP/pending-update"
+  if [[ -x "$next" && "$pending" != "$version" ]]; then
+    # Stop the old updating service before rebuilding. If the new build is
+    # canceled or fails, reopening the old installed app can start it cleanly.
+    if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+      launchctl bootout "gui/$(id -u)/$LABEL" >>"$LOG" 2>&1 ||
+        launchctl kickstart -k "gui/$(id -u)/$LABEL" >>"$LOG" 2>&1 ||
+        fail "Could not stop the old client safely. Reopen the app to retry."
+    fi
+    rm -f "$APP/ui.json"
+    cleanup
+    trap - EXIT
+    FLOBAMA_APPROVED_UPDATE="$pending" exec "$next"
+  fi
+fi

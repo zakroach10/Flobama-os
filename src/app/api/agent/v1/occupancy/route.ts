@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { readBearerToken } from "@/lib/cameras/agent-auth";
-import { ecammIsIdle, presetsSchema, countSchema, REQUEST_TTL_MS, RUN_TTL_MS } from "@/lib/occupancy/schema";
+import { ecammIsActive, ecammIsIdle, presetsSchema, countSchema, REQUEST_TTL_MS, RUN_TTL_MS } from "@/lib/occupancy/schema";
 import type { Database } from "@/lib/database.types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -14,7 +14,7 @@ type Settings = Database["public"]["Tables"]["occupancy_settings"]["Row"];
 const statusSchema = z.object({ localReady: z.boolean(), localReason: z.string().max(180).optional(), ecammUuid: z.string().min(1).max(100).optional() });
 const schema = z.discriminatedUnion("operation", [
   statusSchema.extend({ operation: z.literal("poll"), manual: z.boolean().optional() }),
-  z.object({ operation: z.literal("monitor"), sourceKey: z.string().min(1).max(256).optional(), ecammUuid: z.string().min(1).max(100).optional() }),
+  z.object({ operation: z.literal("monitor"), passive:z.boolean().optional(), sourceKey: z.string().min(1).max(256).optional(), ecammUuid: z.string().min(1).max(100).optional() }),
   statusSchema.extend({ operation: z.literal("guard"), runId: z.string().uuid(), revision: z.string() }),
   z.object({ operation: z.literal("finish"), runId: z.string().uuid(), revision: z.string(), counts: z.array(countSchema).min(2).max(3).optional(), error: z.string().max(180).optional() }),
 ]);
@@ -52,8 +52,9 @@ async function safety(admin: Admin, s: Settings, localReady: boolean, localReaso
 }
 
 // A passive preview is separate from permission to move a camera. It is scoped
-// to registered physical NDI cameras and requires verified idle Ecamm.
-async function monitor(admin: Admin, s: Settings, sourceKey?: string, ecammUuid?: string) {
+// to registered physical NDI cameras. Known active recording pauses passive AI;
+// only a guarded scan requires positively verified idle status.
+async function monitor(admin: Admin, s: Settings, sourceKey?: string, ecammUuid?: string, passive=false) {
   const [sources, hidden, ecamm] = await Promise.all([
     admin.from("camera_sources").select("source_key,title,connection_target")
       .eq("venue_id",s.venue_id).eq("protocol","ndi_ptz").eq("is_simulated",false).eq("is_program_output",false).order("title"),
@@ -71,6 +72,14 @@ async function monitor(admin: Admin, s: Settings, sourceKey?: string, ecammUuid?
   if(!selected) return {...common,allowed:false,reason:"Choose an available physical NDI camera."};
   // During an active scan, the passive monitor can only show the configured scan camera.
   if(s.active_run&&selected.source_key!==s.camera_source_key) return {...common,allowed:false,reason:"Preview is restricted to the scan camera during an active scan."};
+  if(passive){
+    // A read-only receiver remains useful when the runner is not on this Mac.
+    // A confirmed fresh active status still pauses AI; unknown states never
+    // authorize PTZ movement (the independent safety/guard code is unchanged).
+    const active=(ecamm.data??[]).some(row=>ecammIsActive(row));
+    if(active)return {...common,allowed:false,reason:"Live AI paused: Ecamm is recording or streaming."};
+    return {...common,allowed:true,source:selected.connection_target,reason:null};
+  }
   const matching=(ecamm.data??[]).filter(row=>row.ecamm_client_uuid===ecammUuid&&(!s.ecamm_device_id||row.device_id===s.ecamm_device_id));
   if(!ecammUuid||matching.length!==1||!ecammIsIdle(matching[0])||
     (ecamm.data??[]).some(row=>row.device_id!==matching[0].device_id&&age(row.reported_at)<=8000&&!ecammIsIdle(row))) {
@@ -98,7 +107,7 @@ export async function POST(request: Request) {
   const s = settings.data;
   const now = new Date().toISOString();
 
-  if (input.operation === "monitor") return json(await monitor(admin,s,input.sourceKey,input.ecammUuid));
+  if (input.operation === "monitor") return json(await monitor(admin,s,input.sourceKey,input.ecammUuid,input.passive));
 
   if (input.operation === "finish") {
     if (s.active_run !== input.runId) return json({ error: "Run no longer active." }, 409);

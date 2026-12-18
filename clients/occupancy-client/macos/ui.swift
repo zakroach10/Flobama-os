@@ -22,6 +22,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == address.host,
               message.frameInfo.request.url?.port == address.port else { return }
         if message.name == "openLogs" { openLogs() }
+        if message.name == "restartForUpdate" { NSApplication.shared.terminate(nil) }
         if message.name == "copyDiagnostics", let value = message.body as? String, value.count <= 2000 {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(value, forType: .string)
@@ -54,6 +55,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self, name: "openLogs")
         config.userContentController.add(self, name: "copyDiagnostics")
+        config.userContentController.add(self, name: "restartForUpdate")
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 790),

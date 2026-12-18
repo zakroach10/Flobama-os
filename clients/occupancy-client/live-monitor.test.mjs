@@ -4,20 +4,20 @@ import { createLiveMonitor,cropLiveFrame } from "./live-monitor.mjs";
 
 const image={jpeg:"/9j/2Q==",width:1000,height:560,detections:[{x:.1,y:.3,counted:true},{x:.7,y:.5,counted:true}]};
 function fixture(){
-  let clock=10000,window=true,idle=true,cloudAllowed=true,cloudFail=false;
+  let clock=10000,window=true,idle=true,unknown=false,helper=true,cloudAllowed=true,cloudFail=false;
   const workers=[],requests=[];
   const monitor=createLiveMonitor({
     nativePath:"/native",now:()=>clock,isWindowOpen:()=>window,
-    checkLocal:async()=>idle?{localReady:true,ecammUuid:"runner"}:{localReady:false,localReason:"Ecamm recording"},
+    checkLocal:async()=>({helperReady:helper,...(unknown?{localReady:false,ecammActive:false,localReason:"Local Runner unreachable"}:idle?{localReady:true,ecammActive:false,ecammUuid:"runner"}:{localReady:false,ecammActive:true,localReason:"Ecamm recording"})}),
     remoteRequest:async payload=>{
       requests.push(payload);
       if(cloudFail)throw Error("offline");
       const sourceKey=payload.sourceKey||"a";
-      return {allowed:cloudAllowed&&!!payload.ecammUuid,sourceKey,source:"NDI-"+sourceKey,cameras:[{key:"a",title:"Room"},{key:"b",title:"Bar"}],reason:cloudAllowed?null:"Ecamm active"};
+      return {allowed:cloudAllowed&&(payload.passive===true||!!payload.ecammUuid),sourceKey,source:"NDI-"+sourceKey,cameras:[{key:"a",title:"Room"},{key:"b",title:"Bar"}],reason:cloudAllowed?null:"Ecamm active"};
     },
     startNative:options=>{const worker={...options,stopped:false,stop(){this.stopped=true}};workers.push(worker);return worker},
   });
-  return {monitor,workers,requests,setTime:t=>{clock=t},advance:n=>{clock+=n},now:()=>clock,setWindow:v=>window=v,setIdle:v=>idle=v,setCloud:v=>cloudAllowed=v,failCloud:v=>cloudFail=v};
+  return {monitor,workers,requests,setTime:t=>{clock=t},advance:n=>{clock+=n},now:()=>clock,setWindow:v=>window=v,setIdle:v=>idle=v,setUnknown:v=>unknown=v,setHelper:v=>helper=v,setCloud:v=>cloudAllowed=v,failCloud:v=>cloudFail=v};
 }
 async function start(f){await f.monitor.checkCloudNow();f.monitor.setRequested(true);await f.monitor.checkLocalNow();await f.monitor.checkCloudNow();return f.workers.at(-1);}
 test("registered camera live view works independently of movement authorization",async()=>{
@@ -84,4 +84,17 @@ test("live scan counts three fresh, separated frames and returns one zone median
   },100);
   try{const result=await pending;assert.equal(result.count,1);assert.equal(result.preview.detections.filter(d=>d.counted).length,1);}
   finally{clearInterval(timer);}
+});
+
+test("stationary live NDI works with missing Local Runner but scan preview stays fail-closed",async()=>{
+ const f=fixture(); f.setUnknown(true);
+ const w=await start(f);assert.ok(w);assert.equal(f.monitor.state().active,true);assert.equal(f.monitor.state().ecammReady,false);
+ assert.equal(f.requests.at(-1).passive,true);
+ f.monitor.setScan({sourceKey:"a",source:"NDI-a"});await f.monitor.checkLocalNow();await f.monitor.checkCloudNow();
+ assert.equal(w.stopped,true);assert.equal(f.monitor.state().active,false);
+ assert.equal(f.requests.at(-1).passive,false);
+});
+test("missing native helper is not mistaken for an Ecamm-only problem",async()=>{
+ const f=fixture();f.setUnknown(true);f.setHelper(false);await start(f);
+ assert.equal(f.workers.length,0);assert.equal(f.monitor.state().helperReady,false);
 });

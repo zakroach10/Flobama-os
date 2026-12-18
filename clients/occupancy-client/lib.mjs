@@ -13,30 +13,42 @@ export function localEcammIdle(state, now=Date.now()) {
     !/resume/i.test(state.info?.pauseButtonLabel||"") && typeof state.uuid==="string" && state.uuid.length>0;
 }
 
-export async function localEcammStatus(config, now = Date.now()) {
-  if (process.platform !== "darwin") return {localReady:false,localReason:"Requires macOS."};
-  try {
-    await access(config.nativePath, constants.X_OK);
-    const port=Number(config.runnerPort??4173);
-    if(!Number.isInteger(port)||port<1||port>65535)throw Error("Invalid Local Runner port");
-    const res=await fetch(`http://127.0.0.1:${port}/api/ecamm/status`,{signal:AbortSignal.timeout(700),redirect:"error"});
-    const state=res.ok?(await res.json()).ecamm:null;
-    if(!localEcammIdle(state,Date.now()))return {localReady:false,localReason:"Local Ecamm status is active, stale, or unverified."};
-    return {localReady:true,ecammUuid:state.uuid};
-  }catch{return {localReady:false,localReason:"Native helper or Ecamm Local Runner unavailable."};}
+// Passive NDI never issues PTZ commands. Missing Ecamm information blocks every
+// movement, but is not a reason to hide the read-only camera image.
+export function classifyEcamm(state,now=Date.now()){
+  const elapsed=now-Date.parse(state?.lastSuccessAt);
+  const fresh=state?.connected===true&&!state.lastError&&elapsed>=-1000&&elapsed<=4000;
+  const labels=String(state?.info?.buttonLabel||"")+" "+String(state?.info?.pauseButtonLabel||"");
+  const active=fresh&&(state.broadcast?.active===true||/\b(?:stop|end|pause|resume) (?:record(?:ing)?|stream(?:ing)?|broadcast(?:ing)?|live)\b/i.test(labels)||/\bresume\b/i.test(state?.info?.pauseButtonLabel||""));
+  if(active)return {localReady:false,ecammActive:true,localReason:"Ecamm is recording or streaming. Scans and live AI are paused."};
+  if(localEcammIdle(state,now))return {localReady:true,ecammActive:false,ecammUuid:state.uuid,localReason:"Ecamm verified idle."};
+  return {localReady:false,ecammActive:false,localReason:"Ecamm idle status is unverified. Open Ecamm and approve FloBama OS remote control."};
+}
+export async function localEcammStatus(config,{platform=process.platform,checkHelper=access,fetcher=fetch,now=Date.now}={}) {
+  if(platform!=="darwin")return {helperReady:false,localReady:false,localReason:"Requires macOS."};
+  try{await checkHelper(config.nativePath,constants.X_OK);}
+  catch{return {helperReady:false,localReady:false,localReason:"NDI helper missing or not executable. Reopen the installer or check Connection & Logs."};}
+  const port=Number(config.runnerPort??4173);
+  if(!Number.isInteger(port)||port<1||port>65535)return {helperReady:true,localReady:false,localReason:"Invalid Local Runner port. Set it in Connection & Logs."};
+  try{
+    const res=await fetcher(`http://127.0.0.1:${port}/api/ecamm/status`,{signal:AbortSignal.timeout(700),redirect:"error"});
+    if(!res.ok)return {helperReady:true,localReady:false,localReason:`Ecamm Local Runner returned HTTP ${res.status} on port ${port}. Update or reopen Local Runner.`};
+    const state=(await res.json()).ecamm;
+    return {helperReady:true,...classifyEcamm(state,now())};
+  }catch{return {helperReady:true,localReady:false,localReason:`Ecamm Local Runner unreachable on port ${port}. Open it on this Mac to enable PTZ scans.`};}
 }
 
 export async function localInterlock(config, now = Date.now()) {
-  if (process.platform !== "darwin") return { localReady:false, localReason:"Requires macOS." };
-  try {
-    await access(config.nativePath, constants.X_OK);
-    const arm = JSON.parse(await readFile(config.interlockPath,"utf8"));
-    const until = Date.parse(arm.armedUntil);
-    if (arm.externalControllersIsolated !== true || !Number.isFinite(until) || until <= now || until-now > MAX_ARM_MS)
-      return { localReady:false,localReason:"Local arming expired or external PTZ controllers not isolated." };
-    // Local production status must be verified in addition to the arm file.
-    return await localEcammStatus(config,now);
-  } catch { return { localReady:false,localReason:"Native helper, local arming file, or Ecamm Local Runner unavailable." }; }
+  if(process.platform!=="darwin")return {localReady:false,localReason:"Requires macOS."};
+  let arm;
+  try{arm=JSON.parse(await readFile(config.interlockPath,"utf8"));}
+  catch{return {localReady:false,localReason:"Local PTZ scans are disabled. Enable Local Scans only after setup."};}
+  const until=Date.parse(arm.armedUntil);
+  if(arm.externalControllersIsolated!==true||!Number.isFinite(until)||until<=now||until-now>MAX_ARM_MS)
+    return {localReady:false,localReason:"Local arming expired or external PTZ controllers not isolated."};
+  const result=await localEcammStatus(config);
+  // Validate only recognized fields before they are included in safety requests.
+  return {localReady:result.localReady,localReason:result.localReason,...(result.ecammUuid?{ecammUuid:result.ecammUuid}:{})};
 }
 
 // Only fixed diagnostic strings are exposed to the UI/logs; never include tokens,
@@ -56,7 +68,7 @@ export function connectionError(error){
 class OccupancyConnectionError extends Error {}
 export function createApi(config,{fetcher=fetch}={}) {
   return async (payload) => {
-    const relaxed=payload.operation==="poll"&&payload.localReady===false||payload.operation==="monitor"&&!payload.ecammUuid;
+    const relaxed=payload.operation==="poll"&&payload.localReady===false||payload.operation==="monitor"&&payload.passive===true;
     const timeout=relaxed?12000:2500;
     let res;
     try{
