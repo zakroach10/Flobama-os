@@ -13,17 +13,18 @@ export function describeQueue(value,now=Date.now()){
       monitorAsset:asset,previewAsset:kind==="image"?asset:null,previewKey:kind==="image"&&asset?createHash("sha256").update(asset).digest("hex").slice(0,16):null};
   });
   const start=Date.parse(value.startedAt);
-  let current=null,remaining=null;
+  let current=null,remaining=null,monitorOffset=null;
   if(mode==="scene"&&items.length)current=0;
   if(mode==="playlist"&&items.length&&Number.isFinite(start)){
     const total=items.reduce((n,item)=>n+item.duration,0);
     let elapsed=Math.max(0,(now-start)/1000)%total;
-    for(const item of items){if(elapsed<item.duration){current=item.index;remaining=Math.ceil(item.duration-elapsed);break;}elapsed-=item.duration;}
+    for(const item of items){if(elapsed<item.duration){current=item.index;remaining=Math.ceil(item.duration-elapsed);monitorOffset=items.length===1?Math.max(0,(now-start)/1000):elapsed;break;}elapsed-=item.duration;}
   }
   const item=items[current];
   const monitor=item?.monitorAsset&&item.kind==="video"
     ?{id:createHash("sha256").update(JSON.stringify([value.mode,value.revision,value.startedAt,item.index,item.monitorAsset])).digest("hex").slice(0,24),
-       asset:item.monitorAsset, loop:mode==="scene",offset:remaining==null?0:Math.max(0,item.duration-remaining)}
+       asset:item.monitorAsset, clockKey:createHash("sha256").update(item.monitorAsset).digest("hex").slice(0,32),
+       loop:mode==="scene"||items.length===1,offset:monitorOffset}
     :null;
   // Performance and special cloud takeovers must not be presented as ordinary ad rotation.
   return {mode,playlistId:typeof value.playlistId==="string"?value.playlistId.slice(0,120):null,items,current,remaining,monitor,at:now};

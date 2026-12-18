@@ -8,7 +8,7 @@ import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
 import { createUpdater } from "./updater.mjs";
 import { readWallQueue,readWallImage,openWallMonitorVideo } from "./wall-queue.mjs";
-import { directWallPlayerPort } from "./direct-wall.mjs";
+import { directWallPlayerPort, prepareAutomaticWall } from "./direct-wall.mjs";
 import { readRunnerSetup,saveRunnerSetup,runnerPortInUse } from "./runner-setup.mjs";
 import { createManagedRunner } from "./managed-runner.mjs";
 import { createDesktopAuthorization, DESKTOP_ORIGIN } from "./desktop-session.mjs";
@@ -92,14 +92,14 @@ const clearAuthorizationState=async(message)=>{
 const monitoringTimers=[
   setInterval(()=>{if(lastAuthorizedActor&&!desktop.active()){desktop.clear();lastAuthorizedActor=null;void clearAuthorizationState("Staff permission check expired. Sign in or reconnect.");}},500),
   setInterval(()=>void refreshRunner(),4000),
-  setInterval(()=>void refreshWall(),3000),
+  setInterval(()=>void refreshWall(),500),
   setInterval(()=>monitor.reconcile(),250),
   setInterval(()=>void monitor.checkLocalNow(),550),
   setInterval(()=>void monitor.checkCloudNow(),650),
 ];
 const state=()=>{const actor=desktop.active(),camera=cameraAccess();return {
   wall:canViewWall()&&wallQueue&&Date.now()-wallQueue.at<8000?{...wallQueue,
-    monitor:wallQueue.monitor?{id:wallQueue.monitor.id,loop:wallQueue.monitor.loop,offset:wallQueue.monitor.offset}:null,
+    monitor:wallQueue.monitor?{id:wallQueue.monitor.id,loop:wallQueue.monitor.loop,offset:wallQueue.monitor.offset,clockKey:wallQueue.monitor.clockKey}:null,
     items:wallQueue.items.map(({previewAsset,monitorAsset,...item})=>({...item,hasPreview:Boolean(previewAsset)}))}:null,
   desktop:actor?{name:actor.name,role:actor.role,modules:actor.modules,occupancy:actor.occupancy,configureOccupancy:actor.configureOccupancy,localSettings:actor.localSettings,configureRunner:actor.configureRunner,runnerStatus:actor.runnerStatus}:null,
   connected:camera&&connected&&Date.now()-lastPoll<10000,scanning:camera&&scanning,ready:camera&&ready&&Date.now()-uiSeenAt<=10000,
@@ -169,10 +169,18 @@ const ui=await startLocalUi({
     if(input.action==="directWallPrepare"){
       if(!actor.configureRunner||process.platform!=="darwin")return {ok:false,message:"Mac administrator Screens access is required."};
       try {
-        const port=await directWallPlayerPort(await readRunnerSetup(),fetch,{startup:input.startup===true});
-        const active=desktop.active();
-        if(active?.userId!==actor.userId||!active.configureRunner)return {ok:false,message:"Your desktop authorization changed."};
-        return port?{ok:true,port}:{ok:false,message:input.startup===true?"3DTV startup skipped: Runner unavailable, OBS connected, or performance mode active.":"The paired Local Runner on this Mac is not serving the LED player."};
+        const authorized=()=>!updating&&desktop.active()?.userId===actor.userId&&desktop.active()?.configureRunner===true;
+        if(input.startup===true){
+          if(runnerSetupBusy)return {ok:false,message:"3DTV startup skipped: Local Runner setup is busy."};
+          runnerSetupBusy=true;
+          try{
+            return await prepareAutomaticWall({readSetup:readRunnerSetup,authorized,
+              start:()=>managedRunner.start({defaultPort:config.runnerPort,authorized,directOnly:true})});
+          }finally{runnerSetupBusy=false;}
+        }
+        const port=await directWallPlayerPort(await readRunnerSetup());
+        if(!authorized())return {ok:false,message:"Your desktop authorization changed."};
+        return port?{ok:true,port}:{ok:false,message:"The paired Local Runner on this Mac is not serving the LED player."};
       }catch{return {ok:false,message:"Could not verify the local LED player."};}
     }
     if(["runnerSetupRead","runnerSetupSave","runnerOpen"].includes(input.action)){

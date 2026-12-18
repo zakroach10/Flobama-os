@@ -37,6 +37,7 @@ import { nextObsCut } from "./lib/obs-cut.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
+const directWallOnly = args.includes("--direct-wall-only");
 const configPath = resolve(args.find((arg) => arg.endsWith(".json")) || `${__dirname}/local-runner.config.json`);
 /** Shell wrapper re-enters pairing setup when the runner exits with this code. */
 const EXIT_REAUTH = 77;
@@ -297,7 +298,7 @@ async function clearDeviceCredential(log) {
 
 async function requireReauth(log, message) {
   await log(message);
-  await clearDeviceCredential(log);
+  if (!directWallOnly) await clearDeviceCredential(log);
   await log("Re-pair required: FloBama → Screens → Display devices → new LED Local Runner code, then re-open this app.");
   process.exit(EXIT_REAUTH);
 }
@@ -305,7 +306,7 @@ async function requireReauth(log, message) {
 async function fetchManifest(config, etag) {
   const headers = { authorization: `Bearer ${config.token}` };
   if (etag) headers["if-none-match"] = `"${etag}"`;
-  const response = await fetch(`${config.apiBase}/api/agent/v1/display-devices/manifest`, { headers });
+  const response = await fetch(`${config.apiBase}/api/agent/v1/display-devices/manifest`, { headers, ...(directWallOnly ? { signal: AbortSignal.timeout(5000) } : {}) });
   if (response.status === 304) return { unchanged: true, etag };
   const body = await response.json().catch(() => ({}));
   if (response.status === 401) {
@@ -381,6 +382,10 @@ async function main() {
   const db = await openCache(config.cacheRoot);
   const state = { downloads: {}, lastError: null };
   const recordingsCatalog = await openRecordingsCatalog();
+  if (directWallOnly && getPerformanceState(recordingsCatalog).mode !== "normal") {
+    await log("Automatic direct output skipped: performance mode is active.");
+    process.exit(78);
+  }
   const recordingsSettings = await loadRecordingsSettings();
   if (config.recordingsRoot && !recordingsSettings.recordingsRoot) {
     await saveRecordingsSettings({
@@ -411,8 +416,10 @@ async function main() {
     log,
     deviceName: hostname() || config.label || "FloBama Local Runner",
   });
-  await ecammController.init();
-  await ecammController.start();
+  if (!directWallOnly) {
+    await ecammController.init();
+    await ecammController.start();
+  }
 
   const savedManifest = readSavedManifest(db);
   const runtime = {
@@ -434,7 +441,8 @@ async function main() {
     pendingCatalogSync: true,
     performanceRevision: getPerformanceState(recordingsCatalog).revision || 1,
     acknowledgedCommandIds: new Set(),
-    ecammController,
+    ecammController: directWallOnly ? null : ecammController,
+    directWallOnly,
   };
 
   try {
@@ -449,7 +457,7 @@ async function main() {
     }
     throw error;
   }
-  if (config.menubarEnabled) startMenubarHelper(log);
+  if (config.menubarEnabled && !directWallOnly) startMenubarHelper(log);
 
   const obs = new OBSWebSocket();
   let obsConnected = false;
@@ -458,6 +466,7 @@ async function main() {
   });
 
   async function ensureObs() {
+    if (directWallOnly) return false;
     if (obsConnected) return true;
     try {
       await obs.connect(`ws://${config.obsHost}:${config.obsPort}`, config.obsPassword || undefined);
@@ -711,7 +720,7 @@ async function main() {
           lastScanAt: runtime.recordingsCatalog.data.lastScanAt,
           catalogCount: Object.keys(runtime.recordingsCatalog.data.recordings || {}).length,
         },
-        ecamm: ecammController.getHeartbeatEcammPayload(),
+        ...(!directWallOnly ? { ecamm: ecammController.getHeartbeatEcammPayload() } : {}),
         lastError: state.lastError,
       }),
     });
@@ -748,6 +757,9 @@ async function main() {
       }
     }
 
+    // Auto-launched direct output is for visual playback only. Do not
+    // perform or acknowledge queued broadcast or recording commands.
+    if (directWallOnly) return;
     const sceneName =
       typeof desired.commands?.desiredObsScene === "string" ? desired.commands.desiredObsScene.trim() : "";
     const returnScene =
@@ -867,7 +879,7 @@ async function main() {
     await log("Recordings root not configured — use Screens → Performance Library or --set-recordings-root");
   }
   void maybeSyncMedia();
-  void maybeScanRecordings();
+  if (!directWallOnly) void maybeScanRecordings();
 
   let obsTimerLatch = false;
   let sceneBeforeTimer = null;
@@ -899,10 +911,12 @@ async function main() {
 
   while (true) {
     try {
-      await applyLocalCommand();
-      await maybeScanRecordings();
+      if (!directWallOnly) {
+        await applyLocalCommand();
+        await maybeScanRecordings();
+      }
       await heartbeat();
-      await maybeSyncCatalog();
+      if (!directWallOnly) await maybeSyncCatalog();
       state.lastError = null;
     } catch (error) {
       if (error instanceof DeviceAuthError) {

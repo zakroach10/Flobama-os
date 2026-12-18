@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import ColorSync
+import CryptoKit
 import WebKit
 
 private final class WallOutputWindow: NSWindow {
@@ -24,6 +25,7 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
     private let startupKey = "DirectWallStartup3DTVDisplayUUID"
     private var pending: (([String: Any]) -> Void)?
     private var deadline: DispatchWorkItem?
+    private var clockReading = false
     private var visible = false
     private(set) var statusMessage = "Direct LED player is closed."
 
@@ -54,6 +56,15 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
         return CFUUIDCreateString(nil, uuid) as String
     }
 
+    var broadcastAppRunning: Bool {
+        NSWorkspace.shared.runningApplications.contains { app in
+            let name=(app.localizedName ?? "").lowercased()
+            let bundle=(app.bundleIdentifier ?? "").lowercased()
+            return !app.isTerminated && (name=="obs" || name=="obs studio" || name.hasPrefix("ecamm live") ||
+                bundle.contains("obsproject") || bundle.contains("ecamm.live"))
+        }
+    }
+
     var startupEnabled: Bool { UserDefaults.standard.string(forKey:startupKey) != nil }
 
     func startupDisplayID() -> UInt32? {
@@ -69,7 +80,7 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
                 return ["ok":false,"message":"Select the extended 3DTV display to enable startup."]
             }
             UserDefaults.standard.set(uuid,forKey:startupKey)
-            statusMessage="3DTV startup saved for the next app launch."
+            statusMessage="3DTV startup saved. The paired Runner and wall player will start on the next authorized app launch."
         }else{
             UserDefaults.standard.removeObject(forKey:startupKey)
             statusMessage="3DTV startup disabled."
@@ -90,9 +101,43 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
                 "message":statusMessage,"startupEnabled":startupEnabled,"startupDisplayID":startupDisplayID().map { String($0) } ?? ""]
     }
 
+    // Read the active local player's playhead, never control or reconfigure the wall.
+    func videoClock(reply: @escaping ([String: Any]) -> Void) {
+        guard !clockReading,visible,let view=web,let target=address,view.url==target else { reply([:]);return }
+        clockReading=true
+        var finished=false
+        let complete: ([String: Any])->Void = { result in
+            guard !finished else { return }
+            finished=true;self.clockReading=false
+            reply(result)
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.85) { complete([:]) }
+        view.evaluateJavaScript("""
+            (() => {
+              const video=document.querySelector('#stage > video');
+              if (!video || video.readyState < 2 || video.seeking || !Number.isFinite(video.currentTime)) return null;
+              return {source:video.currentSrc,position:video.currentTime,at:Date.now(),
+                      playing:!video.paused && !video.ended && video.readyState >= 3};
+            })()
+            """) { value,error in
+            guard error==nil,self.visible,self.web===view,view.url==target,
+                  let row=value as? [String:Any],let source=row["source"] as? String,source.utf8.count<240,
+                  let url=URL(string:source),url.scheme==target.scheme,url.host==target.host,url.port==target.port,
+                  url.query==nil,url.fragment==nil,url.path.hasPrefix("/media/"),
+                  let position=row["position"] as? Double,position.isFinite,position>=0,
+                  let at=row["at"] as? Double,at.isFinite,
+                  let playing=row["playing"] as? Bool else { complete([:]);return }
+            let asset=String(url.path.dropFirst(7))
+            guard asset.range(of:"^[A-Za-z0-9._-]{1,120}$",options:.regularExpression) != nil,
+                  asset != ".",asset != ".." else { complete([:]);return }
+            let key=SHA256.hash(data:Data(asset.utf8)).prefix(16).map{String(format:"%02x",Int($0))}.joined()
+            complete(["key":key,"position":position,"at":at,"playing":playing])
+        }
+    }
+
     func open(display id: UInt32, port: Int, startup: Bool = false, reply: @escaping ([String: Any]) -> Void) {
         guard output == nil else { reply(["ok":false,"message":"Close the open LED player before choosing another display."]); return }
-        guard !startup || startupDisplayID()==id else { reply(["ok":false,"message":"The saved 3DTV is no longer available."]);return }
+        guard !startup || (startupDisplayID()==id && !broadcastAppRunning) else { reply(["ok":false,"message":"3DTV startup stopped: the saved display is unavailable or OBS/Ecamm is open."]);return }
         guard let screen = NSScreen.screens.first(where:{screenID($0)==id}),selectable(screen),
               (1...65535).contains(port),let target=URL(string:"http://127.0.0.1:\(port)/wall") else {
             reply(["ok":false,"message":"The selected display is gone or mirrored. Use an extended display and refresh the list."]);return
@@ -109,7 +154,9 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
         w.isReleasedWhenClosed=false
         w.backgroundColor = .black
         w.collectionBehavior=[.canJoinAllSpaces,.fullScreenAuxiliary]
-        w.level = .floating
+        // Cover menu/status/Dock layers only where this borderless window is
+        // placed. App-wide presentationOptions can hide chrome for operators.
+        w.level = id == CGMainDisplayID() ? .floating : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
         w.contentView=view
         w.escape={ [weak self] in self?.close("Direct LED player closed.") }
         view.navigationDelegate=self
@@ -169,6 +216,9 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
         guard requiredStartupID==nil || startupDisplayID()==id,
               let screen=NSScreen.screens.first(where:{screenID($0)==id}),selectable(screen) else {
             close("The selected LED display is no longer available.");return
+        }
+        if requiredStartupID != nil && broadcastAppRunning {
+            close("3DTV startup skipped: OBS or Ecamm is open on this Mac.");return
         }
         w.setFrame(screen.frame,display:true)
         w.orderFrontRegardless()

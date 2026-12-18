@@ -78,7 +78,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
 
     private func request(_ url: URL, _ payload: [String: Any]? = nil, token: String? = nil, local: Bool = false,
                          completion: @escaping (Int, [String: Any]?) -> Void) {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: (payload?["startup"] as? Bool == true && local) ? 40 : 20)
         if let payload = payload {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -240,8 +240,12 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     }
     private func openStartupWallOnce() {
         guard !startupConsidered else { return }
-        startupConsidered=true
         guard directWallAuthorized,directWall.startupEnabled else { return }
+        startupConsidered=true
+        guard !directWall.broadcastAppRunning else {
+            directWall.noteStartup("3DTV startup skipped: OBS or Ecamm is open on this Mac.")
+            return
+        }
         guard let id=directWall.startupDisplayID() else {
             directWall.noteStartup("Startup skipped: the saved extended 3DTV is unavailable.")
             return
@@ -300,6 +304,17 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
             case "startupDisable":
                 replyHandler(directWall.setStartup(display:nil),nil)
             default: replyHandler(["ok":false,"message":"Unsupported direct output operation."],nil)
+            }
+            return
+        }
+        if message.name == "directWallClock" {
+            guard validLocal(message),authenticated,allowedModules.contains("wall"),
+                  Date().timeIntervalSince(lastGrantAt)<110 else { replyHandler([:],nil);return }
+            let started=generation
+            directWall.videoClock { result in
+                guard self.generation==started,self.authenticated,self.allowedModules.contains("wall"),
+                      Date().timeIntervalSince(self.lastGrantAt)<110 else { replyHandler([:],nil);return }
+                replyHandler(result,nil)
             }
             return
         }
@@ -444,6 +459,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"venueApi")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"syphonPreview")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"directWall")
+        config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"directWallClock")
         let web=WKWebView(frame:.zero,configuration:config);web.navigationDelegate=self;web.uiDelegate=self;localWeb=web
         let w=NSWindow(contentRect:NSRect(x:0,y:0,width:1180,height:790),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         w.minSize=NSSize(width:690,height:600)

@@ -295,6 +295,13 @@ export function startHttpServer(runtime) {
         return;
       }
 
+      if (runtime.directWallOnly && method === "POST" &&
+          (path.startsWith("/api/ecamm/") || path.startsWith("/api/performance/") ||
+           path.startsWith("/api/recordings/"))) {
+        sendJson(res, 403, { error: "This Local Runner started in direct LED playback mode." });
+        return;
+      }
+
       if (path === "/api/ecamm/shortcuts" && method === "POST") {
         const body = await readJsonBody(req);
         const result = await shortcutsHandler.handleNotification(body, req);

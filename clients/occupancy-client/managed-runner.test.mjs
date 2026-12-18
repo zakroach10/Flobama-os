@@ -74,3 +74,11 @@ test("waiting for a Runner readiness response prevents another start before the 
   assert.match(outcome.message,/needs a new pairing code/);
   assert.equal(calls.stops,0);
 });
+
+test("auto-start launches the same paired Runner in direct-playback-only mode",async()=>{
+ const {manager,calls}=harness();
+ assert.equal((await manager.start({authorized:()=>true,directOnly:true})).ok,true);
+ assert.equal(calls.launches.length,1);
+ assert.deepEqual(calls.launches[0][1],["/fake bundled engine/index.mjs","/existing private pairing.json","--direct-wall-only"]);
+ assert.equal(calls.stops,0);
+});

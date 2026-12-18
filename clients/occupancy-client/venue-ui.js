@@ -120,10 +120,37 @@
  }
  const syphonBridge=(operation,id)=>window.webkit?.messageHandlers?.syphonPreview?.postMessage({operation,...(id?{id}:{})});
  let syphonChoice="",syphonActive=false,syphonReading=false,syphonEpoch=0,syphonFrameAt=0,syphonJPEG="",syphonSource="";
- let runnerMonitorKey="",runnerMonitorNode=null,runnerMonitorReady=false;
+ let runnerMonitorKey="",runnerMonitorNode=null,runnerMonitorReady=false,runnerMonitorClock=null,runnerClockReading=false,runnerClockRequestedAt=0;
+ function readDirectWallClock(node,video){
+  const bridge=window.webkit?.messageHandlers?.directWallClock;
+  const now=Date.now();
+  if(!bridge||!video.clockKey||runnerClockReading||now-runnerClockRequestedAt<500)return;
+  runnerClockReading=true;runnerClockRequestedAt=now;
+  void Promise.resolve().then(()=>bridge.postMessage(null)).then(result=>{
+   if(node!==runnerMonitorNode)return;
+   runnerMonitorClock=result?.key===video.clockKey&&Number.isFinite(result.position)&&result.position>=0&&
+    Number.isFinite(result.at)&&Math.abs(Date.now()-result.at)<1500&&typeof result.playing==="boolean"?result:null;
+   alignRunnerVideo(node,current?.wall?.monitor,current?.wall?.at);
+  }).catch(()=>{if(node===runnerMonitorNode)runnerMonitorClock=null}).finally(()=>{runnerClockReading=false});
+ }
+ function alignRunnerVideo(node,video,sampledAt){
+  if(node!==runnerMonitorNode||!video||runnerMonitorKey!=="v:"+video.id||!Number.isFinite(node.duration)||node.duration<=0)return;
+  const now=Date.now(),clock=runnerMonitorClock;
+  const direct=clock&&clock.key===video.clockKey&&Math.abs(now-clock.at)<1500;
+  if(direct&&!clock.playing){if(!node.paused)node.pause()}
+  else if(node.paused&&!node.ended)void node.play().catch(()=>{});
+  const position=direct?clock.position+(clock.playing?Math.max(0,now-clock.at)/1000:0):
+   Number.isFinite(video.offset)&&Number.isFinite(sampledAt)?Math.max(0,video.offset+Math.max(0,now-sampledAt)/1000):null;
+  if(position===null)return;
+  const target=video.loop?position%node.duration:position;
+  if(target>=node.duration)return;
+  const delta=Math.abs(node.currentTime-target),error=video.loop?Math.min(delta,Math.abs(node.duration-delta)):delta;
+  // Do not re-seek on every poll: small decode/network variation is normal.
+  if(!node.seeking&&error>(direct?0.35:0.85))node.currentTime=target;
+ }
  function clearRunnerMonitor(){
   const node=runnerMonitorNode;
-  runnerMonitorKey="";runnerMonitorNode=null;runnerMonitorReady=false;
+  runnerMonitorKey="";runnerMonitorNode=null;runnerMonitorReady=false;runnerMonitorClock=null;
   if(node?.tagName==="VIDEO"){node.pause();node.removeAttribute("src");node.load()}
   node?.remove();
  }
@@ -146,7 +173,7 @@
    if(video){
     node.setAttribute("aria-label","Muted preview from Local Runner");node.muted=true;node.defaultMuted=true;node.playsInline=true;node.autoplay=true;node.loop=video.loop===true;
     node.preload="auto";node.disablePictureInPicture=true;node.onloadeddata=ready;
-    node.onloadedmetadata=()=>{if(video.offset>0&&Number.isFinite(node.duration)&&video.offset<node.duration)node.currentTime=video.offset};
+    node.onloadedmetadata=()=>alignRunnerVideo(node,current?.wall?.monitor,current?.wall?.at);
     node.onended=()=>{if(!node.loop&&runnerMonitorNode===node){runnerMonitorReady=false;displaySyphon()}};
     node.src="wall-monitor/"+video.id;
    }else{
@@ -154,6 +181,10 @@
    }
   }
   if(runnerMonitorNode?.parentElement!==pane)pane.replaceChildren(runnerMonitorNode);
+  if(video&&runnerMonitorNode){
+   readDirectWallClock(runnerMonitorNode,video);
+   alignRunnerVideo(runnerMonitorNode,video,queue.at);
+  }
   pane.hidden=!runnerMonitorReady;
   return runnerMonitorReady;
  }
@@ -167,7 +198,8 @@
   const runner=updateRunnerMonitor(Boolean(fresh));
   const stage=byId("studioStage");
   if(stage)stage.classList.toggle("studio-program-connected",Boolean(fresh)||runner);
-  hint.textContent=fresh?"Syphon · "+syphonSource:runner?"Local Runner preview · muted":current?.wall?"No playable local visual · configured cue":"Local Runner unavailable · configured cue";
+  const synced=runnerMonitorClock&&Date.now()-runnerMonitorClock.at<1500;
+  hint.textContent=fresh?"Syphon · "+syphonSource:runner?"Local Runner preview · "+(synced?"direct wall clock · ":"")+"muted":current?.wall?"No playable local visual · configured cue":"Local Runner unavailable · configured cue";
  }
  function stopSyphon(){
   if(!syphonActive&&!syphonChoice)return;

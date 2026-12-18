@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'clients/occupancy-client/**'
+      - 'clients/local-runner/**'
       - 'scripts/build-occupancy-app.mjs'
       - 'public/downloads/**'
       - '.github/workflows/desktop-mac-check.yml'
@@ -14,6 +15,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Compile native window
         run: |
           bash clients/occupancy-client/macos/build-ui.sh "$RUNNER_TEMP/flobama-ui"
@@ -23,3 +27,7 @@ jobs:
           unzip -tq public/downloads/FloBama-OS-Mac.zip
           unzip -tq public/downloads/FloBama-Occupancy-Client.zip
           node --test clients/occupancy-client/*.test.mjs
+      - name: Verify packaged Runner startup with a cached ad
+        run: |
+          unzip -q public/downloads/FloBama-OS-Mac.zip -d "$RUNNER_TEMP/flobama-bundle"
+          node clients/local-runner/tests/direct-wall-smoke.mjs "$RUNNER_TEMP/flobama-bundle/FloBama OS.app/Contents/Resources/client/runner-bundle/index.mjs"

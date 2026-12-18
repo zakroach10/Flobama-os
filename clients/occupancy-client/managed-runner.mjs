@@ -30,7 +30,7 @@ export function createManagedRunner({
   sleep=delay,
 }){
   let busy=false,child=null;
-  async function start({authorized,defaultPort=4173}){
+  async function start({authorized,defaultPort=4173,directOnly=false}){
     if(!authorized())return {ok:false,message:"Your desktop authorization changed."};
     if(busy)return {ok:false,message:"Local Runner is already starting."};
     busy=true;
@@ -53,7 +53,7 @@ export function createManagedRunner({
         if(!authorized())return {ok:false,message:"Your desktop authorization changed."};
         // Same engine and private config; no new device or OBS configuration.
         // The foreground dashboard is not the Runner's lifetime owner.
-        const processHandle=spawnProcess(process.execPath,[entry,configPath],{
+        const processHandle=spawnProcess(process.execPath,[entry,configPath,...(directOnly?["--direct-wall-only"]:[])],{
           detached:true,stdio:["ignore",log.fd,log.fd],shell:false,
         });
         child=processHandle;
@@ -67,13 +67,15 @@ export function createManagedRunner({
         });
         if(!launched)return {ok:false,message:"Could not launch the built-in Runner. See runner.log."};
         processHandle.unref();
+        const exitMessage=()=>stopped===77?"Local Runner needs a new pairing code.":
+          stopped===78?"3DTV startup skipped: the Runner is in performance mode.":"Local Runner exited before ready. See runner.log.";
         for(let i=0;i<8;i++){
-          if(stopped!==null)return {ok:false,message:stopped===77?"Local Runner needs a new pairing code.":"Local Runner exited before ready. See runner.log."};
+          if(stopped!==null)return {ok:false,message:exitMessage()};
           if((await status(port)).reachable)return {ok:true,message:"Built-in Local Runner is ready on this Mac."};
           await sleep(500);
         }
-        if(stopped!==null)return {ok:false,message:stopped===77?"Local Runner needs a new pairing code.":"Local Runner exited before ready. See runner.log."};
-        return {ok:true,message:"Local Runner is starting. The dashboard will update when its feed is ready."};
+        if(stopped!==null)return {ok:false,message:exitMessage()};
+        return {ok:true,starting:true,message:"Local Runner is starting. The dashboard will update when its feed is ready."};
       }finally{await log.close();}
     }catch{return {ok:false,message:"Could not start the built-in Runner. Check the installation and runner.log."};}
     finally{busy=false;}

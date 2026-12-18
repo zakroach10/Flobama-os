@@ -6,12 +6,28 @@ extended display attached to the wall, and choose **Open LED player**.
 Confirm the display name before opening. Mirrored displays are not offered
 as targets. To opt in to automatic output, select the extended **3DTV** and
 click **Open 3DTV at startup**. The app remembers that display on this Mac and
-tries once after authorized sign-in on subsequent launches. It skips startup
-if 3DTV isn't attached, is mirrored or primary, the Runner isn't available,
-OBS is connected, or the Runner is in performance mode. It never starts
-the Runner, falls back to another display, or reopens on a display reconnect.
-Use **Turn off 3DTV startup** to disable it. Test this off-show before relying
-on it; use the setting only when 3DTV is dedicated to direct output.
+tries once after an authorized sign-in on subsequent launches. With a saved
+admin session this sign-in is automatic when online. If the paired Runner
+is not running, the app starts its bundled engine in direct-playback mode
+and waits briefly for its player. It uses the existing cache and the
+scheduled ad or rotation, without changing what is scheduled. If no playable
+ad is cached, playback depends on the current schedule and media download.
+
+Startup is only for the saved, extended 3DTV. It skips if the display is
+absent, mirrored or primary, if OBS or Ecamm is open on the wall Mac or
+reported connected by the Runner, or if the Runner is in performance mode.
+It does not replace an existing Runner, a legacy login service, or a
+process holding the port, and does not fall back to another display.
+A Runner started this way does not connect to OBS or Ecamm or execute
+queued broadcast/performance commands. Manual **Start Local Runner** and
+standalone Runner startup keep their existing behavior. Use **Turn off 3DTV
+startup** to disable this on future launches.
+
+The app does not add itself to macOS Login Items. If it is already a
+Login Item on the wall Mac, this follows the same authorized launch flow
+after macOS login. Test it off-show before relying on it. The extended
+display player fills 3DTV above the menu bar and Dock without changing
+system-wide settings or hiding the operator display's menu bar.
 
 The window displays the existing local Runner player; it does not require an
 OBS connection or a Syphon feed. Close it with **Escape** while it has focus,
@@ -24,5 +40,9 @@ This is an alternate display path for media, rotations and timers handled by
 the Runner's browser player. It does **not** reproduce OBS-only scenes,
 camera mixes, OBS-managed graphics/overlays, or recording and streaming.
 Verify YouTube playback, audio routing and visual dimensions off show hours.
-Do not run both output paths on the same display. No OBS, Local Runner or
-hardware settings are changed by opening the window.
+Do not run both output paths on the same display. Opening the window does not change OBS settings, the Runner pairing or hardware settings.
+
+The dashboard’s muted Local Runner preview can follow the actual video playhead
+of the FloBama OS direct player on this Mac. Without that window it estimates
+rotation timing from the Runner’s schedule; it is not an OBS or physical-wall
+capture. A configured Syphon source still takes precedence.

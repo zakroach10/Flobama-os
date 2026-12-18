@@ -1,4 +1,4 @@
-# FloBama OS 0.5.6 — Mac desktop
+# FloBama OS 0.5.7 — Mac desktop
 
 ## Install and open
 1. Download **FloBama-OS-Mac.zip** from FloBama OS Settings, unzip, and open **FloBama OS.app**. Existing Occupancy 0.3.2 installations can use the in-app updater; their legacy filenames and settings are retained for compatibility.
@@ -57,6 +57,6 @@ does not send Runner or OBS commands and stops when you leave the pane.
 
 ## Built-in Local Runner on the wall Mac
 
-Go to **Settings → Local Runner setup → Start Local Runner** and confirm only when it is safe for wall playback to resume. The packaged desktop app (not the CLI folder) includes the existing Runner engine and its dependencies, reusing this Mac’s pairing, cache and OBS settings. Pair first in Settings if needed. The Runner binds only to the configured loopback port and is not started automatically at install, sign-in or dashboard launch.
+Go to **Settings → Local Runner setup → Start Local Runner** and confirm only when it is safe for wall playback to resume. The packaged desktop app (not the CLI folder) includes the existing Runner engine and its dependencies, reusing this Mac’s pairing, cache and OBS settings. Pair first in Settings if needed. The Runner binds only to the configured loopback port. For the dedicated wall Mac, **Settings → Direct LED output (no OBS) → Open 3DTV at startup** also starts the paired Runner when needed after authorized sign-in and opens the current wall schedule fullscreen. An automatic Runner starts in playback-only mode, with no OBS/Ecamm connections or queued broadcast commands. No other station starts the Runner by default.
 
 If another Runner is active, FloBama OS uses it without restarting it. Do not also launch the old standalone Runner while the built-in Runner owns the port: the old launcher may stop a process it finds on that port. Closing the dashboard does not stop playback. To deliberately stop an integrated process outside show hours, locate its versioned `runner-bundles` entry in Activity Monitor; its output is in `runner.log` under Connection & Logs. No OBS scene setup, streaming configuration or cache is migrated.

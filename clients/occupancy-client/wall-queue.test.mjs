@@ -36,10 +36,19 @@ test("Runner monitor uses only the currently scheduled cached media and keys eac
   const a=describeQueue(manifest,3000);
   assert.equal(a.monitor.asset,"opener");
   assert.equal(a.monitor.offset,2);
+  assert.equal(describeQueue(manifest,3250).monitor.offset,2.25);
+  assert.match(a.monitor.clockKey,/^[a-f0-9]{32}$/);
   assert.equal(a.monitor.loop,false);
   assert.equal(describeQueue(manifest,12000).monitor,null);
   assert.notEqual(describeQueue({...manifest,revision:"b"},3000).monitor.id,a.monitor.id);
-  assert.equal(describeQueue({mode:"scene",items:[manifest.items[0]]}).monitor.loop,true);
+  const scene=describeQueue({mode:"scene",items:[manifest.items[0]]}).monitor;
+  assert.equal(scene.loop,true);
+  assert.equal(scene.offset,null,"single scene has no known playhead unless the direct window reports it");
+  assert.equal(scene.clockKey,a.monitor.clockKey);
+  const one=describeQueue({...manifest,items:[manifest.items[0]]},16250).monitor;
+  assert.equal(one.loop,true);
+  assert.equal(one.offset,15.25,"one-item rotations loop by video duration, without restarting each slot");
+
   assert.equal(describeQueue({mode:"scene",items:[{mediaKind:"video",url:"/recordings/0123456789abcdef/media"}]}).monitor,null);
 });
 
