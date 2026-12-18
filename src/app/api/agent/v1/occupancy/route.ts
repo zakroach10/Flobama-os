@@ -1,0 +1,121 @@
+import { createHash, randomUUID } from "node:crypto";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createServiceRoleClient } from "@/lib/supabase/admin";
+import { readBearerToken } from "@/lib/cameras/agent-auth";
+import { ecammIsIdle, presetsSchema, countSchema, REQUEST_TTL_MS, RUN_TTL_MS } from "@/lib/occupancy/schema";
+import type { Database } from "@/lib/database.types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+type Admin = SupabaseClient<Database>;
+type Settings = Database["public"]["Tables"]["occupancy_settings"]["Row"];
+const statusSchema = z.object({ localReady: z.boolean(), localReason: z.string().max(180).optional(), ecammUuid: z.string().min(1).max(100).optional() });
+const schema = z.discriminatedUnion("operation", [
+  statusSchema.extend({ operation: z.literal("poll") }),
+  statusSchema.extend({ operation: z.literal("guard"), runId: z.string().uuid(), revision: z.string() }),
+  z.object({ operation: z.literal("finish"), runId: z.string().uuid(), revision: z.string(), counts: z.array(countSchema).min(2).max(3).optional(), error: z.string().max(180).optional() }),
+]);
+const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
+const age = (v: string | null) => v ? Date.now() - Date.parse(v) : Infinity;
+
+async function safety(admin: Admin, s: Settings, localReady: boolean, localReason?: string, ecammUuid?: string) {
+  if (!s.enabled) return { reason: "Disabled in Settings." };
+  if (!localReady) return { reason: localReason || "Local client interlock is not armed." };
+  const zones = presetsSchema.safeParse(s.presets);
+  if (!s.calibrated || !zones.success || !s.camera_source_key || !s.ecamm_device_id || s.return_preset == null) {
+    return { reason: "Camera and wide-shot zones need calibration." };
+  }
+  const now = new Date().toISOString();
+  const [camera, ecamm, leases, commands, hidden] = await Promise.all([
+    admin.from("camera_sources").select("title,connection_target,protocol,is_program_output,is_simulated")
+      .eq("venue_id", s.venue_id).eq("source_key", s.camera_source_key).maybeSingle(),
+    admin.from("production_device_status").select("device_id,ecamm_client_uuid,last_success_at,reported_at,last_error,endpoint_status,button_label,pause_button_label")
+      .eq("venue_id", s.venue_id),
+    admin.from("camera_control_leases").select("camera_id").eq("venue_id", s.venue_id).gt("expires_at", now).limit(1),
+    admin.from("camera_commands").select("id").eq("venue_id", s.venue_id)
+      .or(`and(status.in.(pending,accepted),expires_at.gt.${now}),issued_at.gt.${new Date(Date.now()-4000).toISOString()}`).limit(1),
+    admin.from("camera_hidden_sources").select("source_key").eq("venue_id", s.venue_id).eq("source_key", s.camera_source_key).maybeSingle(),
+  ]);
+  if ([camera, ecamm, leases, commands, hidden].some((r) => r.error)) return { reason: "Safety telemetry unavailable." };
+  if (leases.data?.length || commands.data?.length) return { reason: "Paused: PTZ control is in use." };
+  const selected = ecamm.data?.find((row) => row.device_id === s.ecamm_device_id);
+  // A second fresh runner must also be idle; unknown/active status blocks.
+  if (!selected || !ecammUuid || selected.ecamm_client_uuid !== ecammUuid || !ecammIsIdle(selected) || ecamm.data?.some((row) => row.device_id !== selected.device_id && age(row.reported_at) <= 8000 && !ecammIsIdle(row))) {
+    return { reason: "Paused: Ecamm is recording, streaming, or idle status is unverified." };
+  }
+  const c = camera.data;
+  if (!c?.connection_target || c.protocol !== "ndi_ptz" || c.is_program_output || c.is_simulated || hidden.data) return { reason: "Selected physical NDI camera is unavailable." };
+  return { source: c.connection_target, zones: zones.data, returnPreset: s.return_preset };
+}
+
+export async function POST(request: Request) {
+  const token = readBearerToken(request);
+  if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return json({ error: "Occupancy client token required." }, 401);
+  const admin = createServiceRoleClient();
+  if (!admin) return json({ error: "Service unavailable." }, 503);
+  const credential = await admin.from("occupancy_client_credentials").select("venue_id").eq("token_hash", createHash("sha256").update(token).digest("hex")).maybeSingle();
+  if (credential.error) return json({ error: "Occupancy migration or database unavailable." }, 503);
+  if (!credential.data) return json({ error: "Invalid occupancy client credential." }, 401);
+  const venueId = credential.data.venue_id;
+  let body: unknown;
+  try { body = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) return json({ error: "Invalid occupancy client payload." }, 400);
+  const input = parsed.data;
+  const settings = await admin.from("occupancy_settings").select("*").eq("venue_id", venueId).maybeSingle();
+  if (settings.error || !settings.data) return json({ error: "Occupancy settings unavailable." }, 503);
+  const s = settings.data;
+  const now = new Date().toISOString();
+
+  if (input.operation === "finish") {
+    if (s.active_run !== input.runId) return json({ error: "Run no longer active." }, 409);
+    let reason = input.error || "Scan interrupted.";
+    let saved = false;
+    const zones = presetsSchema.safeParse(s.presets);
+    if (input.counts && !input.error && s.enabled && s.updated_at === input.revision && age(s.run_started_at) < RUN_TTL_MS &&
+        zones.success && input.counts.length === zones.data.length && input.counts.every((count,i) => count.label === zones.data[i].label)) {
+      const total = input.counts.reduce((sum,c) => sum+c.count,0);
+      const result = await admin.from("occupancy_scans").upsert({ id: input.runId, venue_id: venueId, total, zones: input.counts }, { onConflict: "id", ignoreDuplicates: true });
+      if (result.error) return json({ error: "Could not save scan." }, 503);
+      reason = "Scan complete.";
+      saved = true;
+    }
+    const finished = await admin.from("occupancy_settings").update({ active_run: null, run_started_at: null, client_status: reason, last_seen_at: now })
+      .eq("venue_id",venueId).eq("active_run",input.runId);
+    return finished.error ? json({ error: "Could not release scan." }, 503) : json({ saved });
+  }
+  const safe = await safety(admin, s, input.localReady, input.localReason, input.ecammUuid);
+  const reason = "reason" in safe ? safe.reason : null;
+  if (input.operation === "guard") {
+    const permitted = !reason && s.active_run === input.runId && s.updated_at === input.revision && age(s.run_started_at) < RUN_TTL_MS;
+    // Fail closed if telemetry or configuration changes, including master-disable.
+    const updated = await admin.from("occupancy_settings").update({ last_seen_at: now, client_status: permitted ? "Scanning wide shots…" : reason || "Scan authorization expired." }).eq("venue_id",venueId);
+    return json({ allowed: permitted && !updated.error, reason: permitted && !updated.error ? null : reason || "Scan authorization expired." });
+  }
+
+  // Recover a crashed client; never resume its partially completed scan.
+  if (s.active_run) {
+    if (age(s.run_started_at) >= RUN_TTL_MS) {
+      await admin.from("occupancy_settings").update({ active_run: null, run_started_at: null, client_status: "Previous scan timed out.", last_seen_at: now }).eq("venue_id",venueId).eq("active_run",s.active_run);
+      return json({ run: null, reason: "Previous scan timed out." });
+    }
+    return json({ run: null, reason: "Scan already running." });
+  }
+  const requested = age(s.request_at) < REQUEST_TTL_MS;
+  const due = s.automatic && age(s.last_started_at) >= s.interval_minutes * 60_000;
+  if (reason || !requested && !due) {
+    const clearRequest = s.request_at && (reason || !requested);
+    const updated = await admin.from("occupancy_settings").update({ last_seen_at: now, client_status: reason || "Ready for scan.", ...(clearRequest ? { request_at: null } : {}) })
+      .eq("venue_id",venueId).eq("updated_at",s.updated_at).is("active_run",null);
+    return updated.error ? json({ error: "Could not update status." },503) : json({ run: null, reason });
+  }
+  if ("reason" in safe) return json({ run: null });
+  const runId = randomUUID();
+  const claimed = await admin.from("occupancy_settings").update({ active_run: runId, run_started_at: now, last_started_at: now, request_at: null, last_seen_at: now, client_status: "Starting wide-shot scan…" })
+    .eq("venue_id",venueId).eq("updated_at",s.updated_at).is("active_run",null).select("active_run").maybeSingle();
+  if (claimed.error) return json({ error: "Could not claim scan." },503);
+  if (!claimed.data) return json({ run: null });
+  return json({ run: { id: runId, revision: s.updated_at, ...safe } });
+}

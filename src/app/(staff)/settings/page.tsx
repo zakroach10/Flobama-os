@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { OccupancySettingsCard } from "@/components/occupancy/occupancy-settings-card";
 import { getStaffContext } from "@/lib/auth/staff";
 import { SettingsForms } from "@/components/settings/settings-forms";
 import { WebsiteEmbedCard } from "@/components/settings/website-embed-card";
@@ -117,6 +118,7 @@ export default async function SettingsPage() {
   const runnerAlerts = canManageAlerts
     ? await loadRunnerAlertSettings(supabase, context.venue.id)
     : null;
+  const occupancy = canManageAlerts ? await supabase.from("occupancy_settings").select("enabled").eq("venue_id",context.venue.id).maybeSingle() : null;
   let mcpStatus: McpAccessCardStatus = {
     configured: false,
     last4: null,
@@ -147,6 +149,7 @@ export default async function SettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Settings</h1>
         <p className="text-muted-foreground">Account, roles, and venue defaults for this staff workspace.</p>
       </div>
+      {occupancy ? <OccupancySettingsCard enabled={occupancy.data?.enabled ?? false} available={!occupancy.error} /> : null}
       {runnerAlerts ? (
         <RunnerAlertsCard
           key={`${runnerAlerts.enabled}:${runnerAlerts.webhookUrls}`}
