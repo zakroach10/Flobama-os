@@ -13,6 +13,19 @@ export function localEcammIdle(state, now=Date.now()) {
     !/resume/i.test(state.info?.pauseButtonLabel||"") && typeof state.uuid==="string" && state.uuid.length>0;
 }
 
+export async function localEcammStatus(config, now = Date.now()) {
+  if (process.platform !== "darwin") return {localReady:false,localReason:"Requires macOS."};
+  try {
+    await access(config.nativePath, constants.X_OK);
+    const port=Number(config.runnerPort??4173);
+    if(!Number.isInteger(port)||port<1||port>65535)throw Error("Invalid Local Runner port");
+    const res=await fetch(`http://127.0.0.1:${port}/api/ecamm/status`,{signal:AbortSignal.timeout(700),redirect:"error"});
+    const state=res.ok?(await res.json()).ecamm:null;
+    if(!localEcammIdle(state,Date.now()))return {localReady:false,localReason:"Local Ecamm status is active, stale, or unverified."};
+    return {localReady:true,ecammUuid:state.uuid};
+  }catch{return {localReady:false,localReason:"Native helper or Ecamm Local Runner unavailable."};}
+}
+
 export async function localInterlock(config, now = Date.now()) {
   if (process.platform !== "darwin") return { localReady:false, localReason:"Requires macOS." };
   try {
@@ -21,14 +34,8 @@ export async function localInterlock(config, now = Date.now()) {
     const until = Date.parse(arm.armedUntil);
     if (arm.externalControllersIsolated !== true || !Number.isFinite(until) || until <= now || until-now > MAX_ARM_MS)
       return { localReady:false,localReason:"Local arming expired or external PTZ controllers not isolated." };
-    // Inspect the existing Local Runner on loopback in addition to the cloud heartbeat.
-    // Never send its full diagnostic payload or credentials upstream.
-    const port=Number(config.runnerPort??4173);
-    if(!Number.isInteger(port)||port<1||port>65535) throw Error("Invalid Local Runner port");
-    const res=await fetch(`http://127.0.0.1:${port}/api/ecamm/status`,{signal:AbortSignal.timeout(700),redirect:"error"});
-    const state=res.ok?(await res.json()).ecamm:null;
-    if(!localEcammIdle(state)) return {localReady:false,localReason:"Local Ecamm status is active, stale, or unverified."};
-    return {localReady:true,ecammUuid:state.uuid};
+    // Local production status must be verified in addition to the arm file.
+    return await localEcammStatus(config,now);
   } catch { return { localReady:false,localReason:"Native helper, local arming file, or Ecamm Local Runner unavailable." }; }
 }
 

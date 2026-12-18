@@ -160,8 +160,9 @@ static FrameResult countPeople(Receiver& recv,double left,double right) {
   std::stable_sort(frames.begin(),frames.end(),[](const FrameResult& a,const FrameResult& b){return a.count<b.count;});
   return frames[1]; // The displayed dots and count are from the same median frame.
 }
-static void printResult(const FrameResult& result) {
+static void printResult(const FrameResult& result, long long capturedAtMs=0) {
   NSMutableDictionary* reply = [@{@"count":@(result.count)} mutableCopy];
+  if (capturedAtMs>0) reply[@"capturedAtMs"]=@(capturedAtMs);
   if (!result.jpeg.empty()) {
     NSMutableArray* detections = [NSMutableArray array];
     for (const auto& dot : result.detections)
@@ -172,12 +173,39 @@ static void printResult(const FrameResult& result) {
   NSData* json = [NSJSONSerialization dataWithJSONObject:reply options:0 error:nullptr];
   if (!json) throw std::runtime_error("Unable to encode local result");
   std::cout.write(static_cast<const char*>(json.bytes),json.length);
-  std::cout<<'\n';
+  std::cout<<'\n'<<std::flush;
+}
+// Continuous passive receiver. It never invokes any PTZ send/recall API.
+// The parent controls authorization by starting/stopping this process.
+static void streamPeople(Receiver& recv, int fps) {
+  auto nextFrame=Clock::now();
+  auto lastVideo=Clock::now();
+  const auto interval=std::chrono::milliseconds(1000/fps);
+  for (;;) {
+    @autoreleasepool {
+      NDIlib_video_frame_v2_t frame{};
+      auto type=NDIlib_recv_capture_v3(recv.ptr,&frame,nullptr,nullptr,200);
+      if (type!=NDIlib_frame_type_video) {
+        if (Clock::now()-lastVideo>std::chrono::seconds(5)) throw std::runtime_error("NDI video signal unavailable");
+        continue;
+      }
+      lastVideo=Clock::now();
+      try {
+        if (Clock::now()>=nextFrame) {
+          nextFrame=Clock::now()+interval;
+          const long long capturedAtMs=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+          FrameResult result=analyze(frame,0,1);
+          if (!result.jpeg.empty()) printResult(result,capturedAtMs);
+        }
+      } catch (...) { NDIlib_recv_free_video_v2(recv.ptr,&frame); throw; }
+      NDIlib_recv_free_video_v2(recv.ptr,&frame);
+    }
+  }
 }
 int main(int argc,const char* argv[]) {
   @autoreleasepool {
     try {
-      if (argc<3) throw std::runtime_error("Usage: occupancy-native recall <source> <preset> | count <source> <left> <right>");
+      if (argc<3) throw std::runtime_error("Usage: occupancy-native recall <source> <preset> | count <source> <left> <right> | live <source> <fps>");
       const std::string action=argv[1], sourceName=argv[2];
       if (action=="recall" && argc==4) {
         size_t used=0;
@@ -190,6 +218,11 @@ int main(int argc,const char* argv[]) {
         if (!std::isfinite(left)||!std::isfinite(right)||left<0||right>1||left>=right) throw std::runtime_error("Invalid count boundaries");
         Runtime runtime; Receiver recv(discover(sourceName));
         printResult(countPeople(recv,left,right));
+      } else if (action=="live" && argc==4) {
+        size_t used=0;
+        int fps=std::stoi(argv[3],&used);
+        if (used!=strlen(argv[3]) || fps<2 || fps>8) throw std::runtime_error("Invalid live preview rate");
+        Runtime runtime; Receiver recv(discover(sourceName)); streamPeople(recv,fps);
       } else throw std::runtime_error("Invalid operation");
       return 0;
     } catch (const std::exception& error) { std::cerr<<error.what()<<"\n"; return 1; }

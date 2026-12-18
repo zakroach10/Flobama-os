@@ -4,8 +4,8 @@
 <key>CFBundleName</key><string>FloBama Occupancy</string>
 <key>CFBundleDisplayName</key><string>FloBama Occupancy</string>
 <key>CFBundleIdentifier</key><string>com.flobama.occupancy.desktop</string>
-<key>CFBundleVersion</key><string>0.2.0</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>0.3.0</string>
+<key>CFBundleShortVersionString</key><string>0.3.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>occupancy-launcher</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>

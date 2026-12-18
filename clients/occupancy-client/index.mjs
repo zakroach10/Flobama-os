@@ -3,8 +3,9 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { localInterlock, createApi, nativeCommand, performScan } from "./lib.mjs";
+import { localInterlock, localEcammStatus, createApi, nativeCommand, performScan } from "./lib.mjs";
 import { startLocalUi } from "./local-ui.mjs";
+import { createLiveMonitor } from "./live-monitor.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
 const configFile=resolve(process.argv[2] || `${homedir()}/Library/Application Support/FloBamaOccupancy/config.json`);
@@ -40,17 +41,32 @@ const disarm=async(message="Local scans disabled.")=>{
 };
 let lastPoll=0;
 const api=async payload=>{const result=await requestApi(payload);lastPoll=Date.now();connected=true;return result};
+const monitor=createLiveMonitor({
+  nativePath:config.nativePath,remoteRequest:payload=>requestApi(payload),
+  checkLocal:()=>localEcammStatus(config),isWindowOpen:()=>Date.now()-uiSeenAt<=10000&&!shutdown.signal.aborted,
+});
+const monitoringTimers=[
+  setInterval(()=>monitor.reconcile(),250),
+  setInterval(()=>void monitor.checkLocalNow(),550),
+  setInterval(()=>void monitor.checkCloudNow(),650),
+];
 const state=()=>({
   connected:connected&&Date.now()-lastPoll<10000,scanning,ready:ready&&Date.now()-uiSeenAt<=10000,
-  armed:Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil,total,completedAt,status,reason,previewState,
+  armed:Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil,total,completedAt,status,reason,previewState,monitor:monitor.state(),
+  runningTotal:scanning?frames.reduce((sum,frame)=>sum+frame.count,0):null,
   frames:frames.map(({preview,...frame})=>({...frame,hasImage:Boolean(preview),detections:preview?.detections??[]})),
 });
 const ui=await startLocalUi({
   configDir,state,onSeen:()=>{uiSeenAt=Date.now()},
   frameById:id=>frames.find(f=>f.id===id)?.preview,
+  liveFrame:after=>monitor.frame(after),
   async onControl(input){
     if(!input||typeof input!=="object")return {ok:false,message:"Invalid operation."};
     if(input.action==="disarm")return disarm();
+    if(input.action==="liveStart"){monitor.setRequested(true);return {ok:true,message:"Starting passive live AI after Ecamm is verified idle."};}
+    if(input.action==="liveStop"){monitor.setRequested(false);return {ok:true,message:"Live AI stopped."};}
+    if(input.action==="liveSelect")return monitor.select(input.key)?{ok:true,message:"Live camera selected."}:{ok:false,message:"Choose a registered camera after the current scan finishes."};
+    if(input.action==="liveRate")return monitor.setRate(input.fps)?{ok:true,message:"Analysis rate updated."}:{ok:false,message:"Choose 2, 5, or 8 updates per second."};
     if(input.action==="arm"){
       if(process.platform!=="darwin"||Date.now()-uiSeenAt>10000||scanning||
          input.confirmation!=="ISOLATED"||!Number.isInteger(input.hours)||input.hours<1||input.hours>8)
@@ -73,6 +89,7 @@ const ui=await startLocalUi({
         next={...config,apiBase:address.origin,token:input.token};
       }catch{return {ok:false,message:"Enter the HTTPS FloBama OS address and a valid client token."};}
       await disarm("Local scans disabled during reconnection.");
+      monitor.reset();
       try{
         const nextApi=createApi(next);
         await nextApi({operation:"poll",localReady:false,localReason:"Desktop token reconnection."});
@@ -111,11 +128,22 @@ try{
       status=ready?"Ready to scan":"Paused";
       if(response.run){
         scanning=true;ready=false;frames=[];previewState="";reason="";status="Starting scan";
+        monitor.setScan(response.run);
         activeController=new AbortController();
         const stop=()=>activeController?.abort(shutdown.signal.reason);
         shutdown.signal.addEventListener("abort",stop,{once:true});
         if(shutdown.signal.aborted)stop();
-        const result=await performScan(response.run,{api,interlock:local,native:nativeCommand(config),signal:activeController.signal,
+        const nativeFallback=nativeCommand(config);
+        const result=await performScan(response.run,{api,interlock:local,signal:activeController.signal,
+          // Use the continuous Vision receiver for fresh zone captures whenever it
+          // is showing this scan camera, avoiding duplicate analysis pipelines.
+          native:async(args,signal,beforeMove)=>{
+            if(args[0]==="count"){
+              if(monitor.canCount(args[1]))return monitor.countZone(args[1],Number(args[2]),Number(args[3]),signal);
+              return monitor.withFallbackCount(()=>nativeFallback(args,signal,beforeMove));
+            }
+            return nativeFallback(args,signal,beforeMove);
+          },
           onProgress(event){
             if(event.type==="moving")status="Moving to "+event.label;
             else if(event.type==="analyzing")status="Analyzing "+event.label;
@@ -126,7 +154,7 @@ try{
           }
         });
         shutdown.signal.removeEventListener("abort",stop);
-        activeController=null;scanning=false;
+        activeController=null;scanning=false;monitor.setScan(null);
         if(result.ok){
           total=result.counts.reduce((sum,c)=>sum+c.count,0);completedAt=new Date().toISOString();status="Scan complete";
           previewState="Completed scan · confirmed by FloBama OS.";
@@ -136,11 +164,13 @@ try{
       }
     }catch(error){
       connected=false;ready=false;status="Connection unavailable";
+      if(scanning&&!activeController){scanning=false;monitor.setScan(null);}
       reason=String(error?.message||"Client unavailable").slice(0,180);
     }
     if(!shutdown.signal.aborted)await delay(1800,undefined,{signal:shutdown.signal}).catch(()=>{});
   }
 }finally{
+  monitoringTimers.forEach(clearInterval);monitor.close();
   await disarm("Client stopped.");
   await ui.close();
 }

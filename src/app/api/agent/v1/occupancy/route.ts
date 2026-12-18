@@ -14,6 +14,7 @@ type Settings = Database["public"]["Tables"]["occupancy_settings"]["Row"];
 const statusSchema = z.object({ localReady: z.boolean(), localReason: z.string().max(180).optional(), ecammUuid: z.string().min(1).max(100).optional() });
 const schema = z.discriminatedUnion("operation", [
   statusSchema.extend({ operation: z.literal("poll"), manual: z.boolean().optional() }),
+  z.object({ operation: z.literal("monitor"), sourceKey: z.string().min(1).max(256).optional(), ecammUuid: z.string().min(1).max(100).optional() }),
   statusSchema.extend({ operation: z.literal("guard"), runId: z.string().uuid(), revision: z.string() }),
   z.object({ operation: z.literal("finish"), runId: z.string().uuid(), revision: z.string(), counts: z.array(countSchema).min(2).max(3).optional(), error: z.string().max(180).optional() }),
 ]);
@@ -47,7 +48,35 @@ async function safety(admin: Admin, s: Settings, localReady: boolean, localReaso
   }
   const c = camera.data;
   if (!c?.connection_target || c.protocol !== "ndi_ptz" || c.is_program_output || c.is_simulated || hidden.data) return { reason: "Selected physical NDI camera is unavailable." };
-  return { source: c.connection_target, zones: zones.data, returnPreset: s.return_preset };
+  return { source: c.connection_target, sourceKey: s.camera_source_key, zones: zones.data, returnPreset: s.return_preset };
+}
+
+// A passive preview is separate from permission to move a camera. It is scoped
+// to registered physical NDI cameras and requires verified idle Ecamm.
+async function monitor(admin: Admin, s: Settings, sourceKey?: string, ecammUuid?: string) {
+  const [sources, hidden, ecamm] = await Promise.all([
+    admin.from("camera_sources").select("source_key,title,connection_target")
+      .eq("venue_id",s.venue_id).eq("protocol","ndi_ptz").eq("is_simulated",false).eq("is_program_output",false).order("title"),
+    admin.from("camera_hidden_sources").select("source_key").eq("venue_id",s.venue_id),
+    admin.from("production_device_status").select("device_id,ecamm_client_uuid,last_success_at,reported_at,last_error,endpoint_status,button_label,pause_button_label").eq("venue_id",s.venue_id),
+  ]);
+  if(sources.error||hidden.error||ecamm.error) return {allowed:false,cameras:[],reason:"Preview telemetry unavailable."};
+  const hiddenKeys=new Set((hidden.data??[]).map(row=>row.source_key));
+  const eligible=(sources.data??[]).filter(row=>row.connection_target&&!hiddenKeys.has(row.source_key));
+  // Ambiguous source names or keys are excluded, rather than choosing arbitrarily.
+  const physical=eligible.filter(row=>eligible.filter(other=>other.source_key===row.source_key).length===1&&eligible.filter(other=>other.connection_target===row.connection_target).length===1);
+  const cameras=physical.map(row=>({key:row.source_key,title:row.title}));
+  const selected=physical.find(row=>row.source_key===(sourceKey??s.camera_source_key))??(!sourceKey?physical[0]:undefined);
+  const common={cameras,sourceKey:selected?.source_key??null};
+  if(!selected) return {...common,allowed:false,reason:"Choose an available physical NDI camera."};
+  // During an active scan, the passive monitor can only show the configured scan camera.
+  if(s.active_run&&selected.source_key!==s.camera_source_key) return {...common,allowed:false,reason:"Preview is restricted to the scan camera during an active scan."};
+  const matching=(ecamm.data??[]).filter(row=>row.ecamm_client_uuid===ecammUuid&&(!s.ecamm_device_id||row.device_id===s.ecamm_device_id));
+  if(!ecammUuid||matching.length!==1||!ecammIsIdle(matching[0])||
+    (ecamm.data??[]).some(row=>row.device_id!==matching[0].device_id&&age(row.reported_at)<=8000&&!ecammIsIdle(row))) {
+    return {...common,allowed:false,reason:"Live AI paused: Ecamm is recording, streaming, or idle status is unverified."};
+  }
+  return {...common,allowed:true,source:selected.connection_target,reason:null};
 }
 
 export async function POST(request: Request) {
@@ -68,6 +97,8 @@ export async function POST(request: Request) {
   if (settings.error || !settings.data) return json({ error: "Occupancy settings unavailable." }, 503);
   const s = settings.data;
   const now = new Date().toISOString();
+
+  if (input.operation === "monitor") return json(await monitor(admin,s,input.sourceKey,input.ecammUuid));
 
   if (input.operation === "finish") {
     if (s.active_run !== input.runId) return json({ error: "Run no longer active." }, 409);
