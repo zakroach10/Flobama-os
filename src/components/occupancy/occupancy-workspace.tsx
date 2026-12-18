@@ -60,7 +60,10 @@ export function OccupancyWorkspace({settings,history,cameras,ecamm,zones,canConf
       <div><Link href="/cameras" className="text-sm text-muted-foreground">← Cameras</Link>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">Live occupancy</h1>
       <p className="text-sm text-muted-foreground">Wide-shot attendance estimates from the dedicated local Mac client.</p></div>
-      <button type="button" className={primaryClass} disabled={pending||!settings?.enabled||!online||!!settings.active_run} onClick={()=>run(requestOccupancyScan)}>Scan now</button>
+      <div className="flex flex-wrap gap-2">
+        {canConfigure&&<a href="/downloads/FloBama-Occupancy-Client.zip" download="FloBama-Occupancy-Client.zip" className={buttonClass}>Download macOS Client (.zip)</a>}
+        <button type="button" className={primaryClass} disabled={pending||!settings?.enabled||!online||!!settings.active_run} onClick={()=>run(requestOccupancyScan)}>Scan now</button>
+      </div>
     </header>
     <section className="grid gap-4 sm:grid-cols-3">
       <div className="rounded-xl border bg-card p-5"><div className="text-sm text-muted-foreground">Latest estimate</div><div className="mt-2 text-4xl font-semibold tabular-nums">{latest?.total??"—"}</div><div className="mt-2 text-xs text-muted-foreground">{latest ? `${stale?"Stale · ":""}${new Date(latest.captured_at).toLocaleString()}`:"No completed scans"}</div></div>
@@ -98,7 +101,9 @@ export function OccupancyWorkspace({settings,history,cameras,ecamm,zones,canConf
     </section>}
     {canConfigure&&<section className="space-y-3 rounded-xl border bg-card p-5">
       <h2 className="text-lg font-semibold">Dedicated Mac client</h2>
-      <p className="text-sm text-muted-foreground">Install clients/occupancy-client on the Mac Studio. Generate a one-time credential to connect it; generating a new credential revokes the previous one and disables scans.</p>
+      <p className="text-sm text-muted-foreground">Download the source-based macOS installer above onto the Mac Studio. Install Node.js 20+, Xcode Command Line Tools, and the <a href="https://ndi.video/for-developers/ndi-sdk/" target="_blank" rel="noreferrer" className="underline underline-offset-2">NDI SDK for Apple</a>, then unzip the package and run the included macOS installer in Terminal.</p>
+      <pre className="overflow-x-auto rounded-md border bg-muted p-3 text-xs"><code>{"cd ~/Downloads/FloBama-Occupancy-Client\nbash macos/install.sh"}</code></pre>
+      <p className="text-sm text-muted-foreground">Enter this FloBama OS site URL and the one-time client credential when prompted. Generating a new credential revokes the previous one and disables scans. The installed client starts disarmed.</p>
       <button type="button" className={buttonClass} disabled={pending} onClick={()=>run(createOccupancyClientToken)}>Generate / rotate client token</button>
       {token&&<div className="space-y-2"><label className="text-sm">Copy this token now; it will not be shown again<input readOnly value={token} className={inputClass}/></label><button type="button" className={buttonClass} onClick={()=>void navigator.clipboard.writeText(token).then(()=>setMessage("Token copied.")).catch(()=>setMessage("Select and copy the token manually."))}>Copy token</button></div>}
     </section>}
