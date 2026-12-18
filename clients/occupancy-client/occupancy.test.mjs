@@ -102,3 +102,46 @@ test("local runner outage is distinct from missing helper and active recording",
  const active=await localEcammStatus(config,{...options,fetcher:async()=>new Response(JSON.stringify({ecamm:{connected:true,lastSuccessAt:new Date().toISOString(),info:{buttonLabel:"Stop Recording"},broadcast:{active:true}}}))});
  assert.equal(active.ecammActive,true);assert.equal(active.localReady,false);
 });
+
+test("manual pause is explicit, expires, and does not require an Ecamm runner",async()=>{
+  const {localInterlock,OPERATOR_SCAN_MODE}=await import("./lib.mjs");
+  const now=Date.now(); const arm={externalControllersIsolated:true,armedUntil:new Date(now+3600000).toISOString()};
+  const run=(a,helper=async()=>{})=>localInterlock({interlockPath:"unused",nativePath:"unused"},now,{
+    platform:"darwin",readArm:async()=>JSON.stringify(a),checkHelper:helper,
+  });
+  assert.equal((await run(arm)).localReady,false,"old arm records cannot authorize the new mode");
+  const next={...arm,scanMode:OPERATOR_SCAN_MODE};
+  assert.deepEqual(await run(next),{localReady:true,scanMode:OPERATOR_SCAN_MODE});
+  assert.equal((await run({...next,armedUntil:new Date(now).toISOString()})).localReady,false);
+  assert.equal((await run(next,async()=>{throw Error("missing")})).localReady,false);
+});
+
+test("six ordered close-up zones settle, count once each, and then return",async()=>{
+  const f=fixture();const zones=Array.from({length:6},(_,i)=>({label:"Area "+(i+1),preset:i+21,left:0.15,right:0.85}));
+  const result=await performScan({...plan,zones},f.env);
+  assert.equal(result.ok,true);
+  assert.deepEqual(f.moves.filter(x=>x[0]==="recall").map(x=>Number(x[2])),[21,22,23,24,25,26,9]);
+  assert.deepEqual(f.finishes[0].counts,zones.map(z=>({label:z.label,count:5})));
+});
+
+test("all zones validate before the first move",async()=>{
+  const f=fixture();const bad={...plan,zones:[plan.zones[0],{...plan.zones[1],preset:100}]};
+  assert.equal((await performScan(bad,f.env)).ok,false);assert.deepEqual(f.moves,[]);
+});
+
+test("manual Disable Scans aborts before any subsequent movement or publishing a total",async()=>{
+  const f=fixture();const controller=new AbortController();
+  const result=await performScan(plan,{...f.env,signal:controller.signal,onProgress(event){if(event.type==="frame")controller.abort(new Error("Scans disabled"));}});
+  assert.equal(result.ok,false);
+  assert.deepEqual(f.moves.map(m=>m[0]),["recall","count"]);
+  assert.ok(!f.finishes[0].counts);
+});
+
+test("retained room subtotal is independent of people leaving the current camera view",async()=>{
+  const {sweepSubtotal}=await import("./lib.mjs");
+  const retained=[{label:"Front",count:12},{label:"Back",count:8}];
+  assert.equal(sweepSubtotal(retained,"scanning"),20);
+  assert.equal(sweepSubtotal(retained,"complete"),20);
+  assert.equal(sweepSubtotal(retained,"interrupted"),20,"partial counts remain visible but not published");
+  assert.equal(sweepSubtotal([],"idle"),null);
+});

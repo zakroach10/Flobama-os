@@ -27,15 +27,12 @@ export async function saveOccupancySettings(input: unknown) {
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid configuration." };
   const s = parsed.data;
   if (s.enabled && !s.calibrated) return { ok: false, message: "Confirm zone boundaries and preset calibration before enabling." };
-  const [camera, ecamm] = await Promise.all([
-    g.admin.from("camera_sources").select("id").eq("venue_id", g.venueId).eq("source_key", s.sourceKey)
-      .eq("protocol", "ndi_ptz").eq("is_program_output", false).eq("is_simulated", false).maybeSingle(),
-    g.admin.from("production_device_status").select("device_id").eq("venue_id", g.venueId).eq("device_id", s.ecammDeviceId).maybeSingle(),
-  ]);
-  if (camera.error || !camera.data || ecamm.error || !ecamm.data) return { ok: false, message: "Select a physical NDI camera and an existing Ecamm runner from this venue." };
+  const camera = await g.admin.from("camera_sources").select("id").eq("venue_id", g.venueId).eq("source_key", s.sourceKey)
+    .eq("protocol", "ndi_ptz").eq("is_program_output", false).eq("is_simulated", false).maybeSingle();
+  if (camera.error || !camera.data) return { ok: false, message: "Select a physical NDI camera from this venue." };
   const { error } = await g.admin.from("occupancy_settings").upsert({
     venue_id: g.venueId, enabled: s.enabled, automatic: s.automatic, interval_minutes: s.intervalMinutes,
-    camera_source_key: s.sourceKey, ecamm_device_id: s.ecammDeviceId, presets: s.zones, return_preset: s.returnPreset,
+    camera_source_key: s.sourceKey, presets: s.zones, return_preset: s.returnPreset,
     calibrated: s.calibrated, request_at: null, updated_at: new Date().toISOString(),
   });
   if (error) return { ok: false, message: "Settings not saved. Apply the occupancy migration." };

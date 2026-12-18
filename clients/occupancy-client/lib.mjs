@@ -3,6 +3,8 @@ import { promisify } from "node:util";
 import { readFile, access, constants } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 const runFile = promisify(execFile);
+export const OPERATOR_SCAN_MODE="operator-pause";
+export const MAX_SCAN_ZONES=6;
 const MAX_ARM_MS = 8*60*60*1000;
 export function localEcammIdle(state, now=Date.now()) {
   const elapsed=now-Date.parse(state?.lastSuccessAt);
@@ -13,14 +15,14 @@ export function localEcammIdle(state, now=Date.now()) {
     !/resume/i.test(state.info?.pauseButtonLabel||"") && typeof state.uuid==="string" && state.uuid.length>0;
 }
 
-// Passive NDI never issues PTZ commands. Missing Ecamm information blocks every
-// movement, but is not a reason to hide the read-only camera image.
+// Standalone passive NDI does not issue PTZ commands. This status is not
+// used to grant movement for a locally armed operator-pause scan.
 export function classifyEcamm(state,now=Date.now()){
   const elapsed=now-Date.parse(state?.lastSuccessAt);
   const fresh=state?.connected===true&&!state.lastError&&elapsed>=-1000&&elapsed<=4000;
   const labels=String(state?.info?.buttonLabel||"")+" "+String(state?.info?.pauseButtonLabel||"");
   const active=fresh&&(state.broadcast?.active===true||/\b(?:stop|end|pause|resume) (?:record(?:ing)?|stream(?:ing)?|broadcast(?:ing)?|live)\b/i.test(labels)||/\bresume\b/i.test(state?.info?.pauseButtonLabel||""));
-  if(active)return {localReady:false,ecammActive:true,localReason:"Ecamm is recording or streaming. Scans and live AI are paused."};
+  if(active)return {localReady:false,ecammActive:true,localReason:"Ecamm is recording or streaming. Standalone Live AI is paused."};
   if(localEcammIdle(state,now))return {localReady:true,ecammActive:false,ecammUuid:state.uuid,localReason:"Ecamm verified idle."};
   return {localReady:false,ecammActive:false,localReason:"Ecamm idle status is unverified. Open Ecamm and approve FloBama OS remote control."};
 }
@@ -35,20 +37,20 @@ export async function localEcammStatus(config,{platform=process.platform,checkHe
     if(!res.ok)return {helperReady:true,localReady:false,localReason:`Ecamm Local Runner returned HTTP ${res.status} on port ${port}. Update or reopen Local Runner.`};
     const state=(await res.json()).ecamm;
     return {helperReady:true,...classifyEcamm(state,now())};
-  }catch{return {helperReady:true,localReady:false,localReason:`Ecamm Local Runner unreachable on port ${port}. Open it on this Mac to enable PTZ scans.`};}
+  }catch{return {helperReady:true,localReady:false,localReason:`Ecamm Local Runner unreachable on port ${port}. Check the Runner if you need Ecamm connection status.`};}
 }
 
-export async function localInterlock(config, now = Date.now()) {
-  if(process.platform!=="darwin")return {localReady:false,localReason:"Requires macOS."};
+export async function localInterlock(config, now = Date.now(), {platform=process.platform,readArm=readFile,checkHelper=access}={}) {
+  if(platform!=="darwin")return {localReady:false,localReason:"Requires macOS."};
   let arm;
-  try{arm=JSON.parse(await readFile(config.interlockPath,"utf8"));}
+  try{arm=JSON.parse(await readArm(config.interlockPath,"utf8"));}
   catch{return {localReady:false,localReason:"Local PTZ scans are disabled. Enable Local Scans only after setup."};}
   const until=Date.parse(arm.armedUntil);
-  if(arm.externalControllersIsolated!==true||!Number.isFinite(until)||until<=now||until-now>MAX_ARM_MS)
+  if(arm?.scanMode!==OPERATOR_SCAN_MODE||arm.externalControllersIsolated!==true||!Number.isFinite(until)||until<=now||until-now>MAX_ARM_MS)
     return {localReady:false,localReason:"Local arming expired or external PTZ controllers not isolated."};
-  const result=await localEcammStatus(config);
-  // Validate only recognized fields before they are included in safety requests.
-  return {localReady:result.localReady,localReason:result.localReason,...(result.ecammUuid?{ecammUuid:result.ecammUuid}:{})};
+  try{await checkHelper(config.nativePath,constants.X_OK);}
+  catch{return {localReady:false,localReason:"NDI helper missing or not executable. Check Connection & Logs."};}
+  return {localReady:true,scanMode:OPERATOR_SCAN_MODE};
 }
 
 // Only fixed diagnostic strings are exposed to the UI/logs; never include tokens,
@@ -134,6 +136,12 @@ export function nativeCommand(config) {
   };
 }
 
+// This is a snapshot estimate, not a rolling count of people entering the venue.
+export function sweepSubtotal(frames, state) {
+  if(state==="idle"||(!frames.length&&state!=="scanning"))return null;
+  return frames.reduce((sum,frame)=>sum+frame.count,0);
+}
+
 export async function performScan(run, { api, interlock, native, wait = delay, guardIntervalMs=400, signal, onProgress=()=>{} }) {
   const flags = () => ({runId:run.id,revision:run.revision});
   const check = async () => {
@@ -172,11 +180,13 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
   };
   const counts=[];
   try {
-    if (!Array.isArray(run.zones)||run.zones.length<2||run.zones.length>3||!run.source||
-      !Number.isInteger(run.returnPreset)) throw new Error("Invalid wide-shot plan");
+    if (!Array.isArray(run.zones)||run.zones.length<2||run.zones.length>MAX_SCAN_ZONES||!run.source||
+      !Number.isInteger(run.returnPreset)||run.returnPreset<0||run.returnPreset>99||
+      new Set(run.zones.map(zone=>zone?.preset)).size!==run.zones.length||
+      !run.zones.every(zone=>zone&&typeof zone.label==="string"&&zone.label.trim()&&Number.isInteger(zone.preset)&&zone.preset>=0&&zone.preset<=99&&Number.isFinite(zone.left)&&Number.isFinite(zone.right)&&zone.left>=0&&zone.right<=1&&zone.left<zone.right))
+      throw new Error("Invalid room-sweep plan");
     for (const zone of run.zones) {
       onProgress({type:"moving",label:zone.label});
-      if (!Number.isInteger(zone.preset) || !(zone.left>=0&&zone.right<=1&&zone.left<zone.right)) throw new Error("Invalid zone");
       await guarded(async sig => {
         const result = await native(["recall",run.source,String(zone.preset)],sig,check);
         if(result.ok!==true) throw new Error("Camera preset rejected");
@@ -195,6 +205,7 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
       if(result.ok!==true) throw new Error("Return preset rejected");
     });
     await guarded(sig=>wait(3000,undefined,{signal:sig}));
+    signal?.throwIfAborted();
     const finished=await api({operation:"finish",...flags(),counts});
     if(finished.saved!==true) throw new Error("Server did not accept completed scan");
     return {ok:true,counts};

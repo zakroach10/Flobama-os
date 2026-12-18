@@ -171,7 +171,7 @@ body.wall-dashboard{overflow:hidden}
 <p class="nav-label">Production</p>
 <button class="nav" data-module="production">Production</button><button class="nav" data-module="cameras">Cameras</button><button class="nav" data-page="occupancy">Occupancy</button>
 <p class="nav-label">System</p><button class="nav" data-page="settings">Settings</button><button class="nav" data-module="admin">Venue Administration</button>
-</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.5.9</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
+</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.6.0</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
 <div id="globalMessage" role="status"></div>
 <section class="armform" id="updateform"><h2>App updates</h2><p id="updateStatus">Check the production release for a newer version.</p><div class="actions"><button class="button primary" id="checkUpdate">Check for Updates</button><button class="button primary" id="installUpdate" hidden>Install &amp; Restart</button><button class="button" id="closeUpdate">Close</button></div><p class="hint">Updates are downloaded from FloBama OS, verified, and installed only after your approval. Scans remain disabled after restarting.</p></section>
 <section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p><label>Ecamm Local Runner port <input id="runnerPort" type="number" min="1" max="65535" value="4173"></label><button class="button" id="saveRunner">Save Runner Port</button></section>
@@ -253,9 +253,10 @@ body.wall-dashboard{overflow:hidden}
 <div class="module-banner panel"><div><h2>Local occupancy analysis</h2><p id="occupancySummary">Checking module status…</p></div><button class="button" id="toggleOccupancy">Enable Occupancy</button></div>
 <div id="occupancyContent">
 <div class="actions" style="margin-bottom:14px"><button class="button" id="reconnect">Pair / Reconnect</button><button class="button" id="arm">Enable Local Scans</button><button class="button danger" id="disarm">Disable Scans</button><button class="button primary" id="scan">Scan Now</button></div>
+<p class="hint" style="margin:0 0 14px">Use <strong>Disable Scans</strong> before recording or going live. Ecamm won’t pause these scans.</p>
 <div class="notice" id="notice"></div>
-<section class="armform" id="armform"><h2>Arm the local camera scanner</h2><p>Only enable this after testing the presets and confirming that any third-party or physical PTZ controllers are isolated. FloBama OS must also have scans enabled, and Ecamm must be idle.</p>
-<label><input type="checkbox" id="confirmed"> I verified that external PTZ controllers are isolated and the scan setup is safe.</label>
+<section class="armform" id="armform"><h2>Arm the local camera scanner</h2><p>Only enable this after testing the presets and confirming that any third-party or physical PTZ controllers are isolated. FloBama OS must also have scans enabled, and you must disable scans before recording or going live. Ecamm will not pause scans for you.</p>
+<label><input type="checkbox" id="confirmed"> I verified the presets and isolated external PTZ controls. I’ll disable scans before recording or going live.</label>
 <label>Arm duration <input id="hours" type="number" min="1" max="8" value="1"> hours</label><div class="actions"><button class="button primary" id="confirm">Enable</button><button class="button" id="cancel">Cancel</button></div></section>
 <section class="armform" id="reconnectform"><h2>Reconnect to FloBama OS</h2><p>Use a fresh token from the FloBama OS Occupancy dashboard if the existing connection fails. This disarms scanning.</p>
 <label>FloBama OS address <input id="apiBase" type="url" value="https://flobama-os.vercel.app" autocomplete="off"></label>
@@ -263,22 +264,22 @@ body.wall-dashboard{overflow:hidden}
 <div class="actions"><button class="button primary" id="saveConnection">Connect</button><button class="button" id="cancelConnect">Cancel</button></div></section>
 <div class="stats">
 <section class="stat"><small>Live visible people</small><div class="numeral live-number" id="liveCount">—</div><p class="hint" id="liveMeta">Start Live AI</p></section>
-<section class="stat"><small>Current room scan subtotal</small><div class="numeral running" id="runningTotal">—</div><p class="hint" id="runningMeta">Completed zones only</p></section>
+<section class="stat"><small>Room sweep count</small><div class="numeral running" id="runningTotal">—</div><p class="hint" id="runningMeta">Completed zones stay counted after panning</p></section>
 <section class="stat"><small>Last full-room estimate</small><div class="numeral" id="total">—</div><p class="hint" id="completed">No completed scans</p></section>
 <section class="stat"><small>Client status</small><div class="status" id="status">Connecting…</div><p class="hint" id="reason"></p><p class="hint">PTZ: <strong id="local">Disabled</strong> · <span id="expiry">Arm only when safe</span></p></section>
 </div>
 <div id="message" role="status"></div>
 <div class="live-controls"><div class="fields"><label>NDI source <select id="liveCamera"><option value="">Looking for cameras…</option></select></label><label>AI refresh <select id="liveRate"><option value="2">2 fps · Low</option><option value="5" selected>5 fps · Balanced</option><option value="8">8 fps · Fast</option></select></label></div><div class="actions"><button id="liveStart" class="button primary">Start Live AI</button><button id="liveStop" class="button">Stop Live AI</button></div></div>
-<p class="hint" id="liveReason">Live AI is read-only. PTZ scans require verified idle Ecamm and no active camera control. Known recording pauses live AI.</p>
-<div class="view-tabs"><button class="active" id="liveTab">Live camera</button><button id="zonesTab">Wide-shot snapshots</button></div>
+<p class="hint" id="liveReason">Live AI is read-only. Scans use calibrated pan-and-zoom presets. Use Disable Scans before recording or going live.</p>
+<div class="view-tabs"><button class="active" id="liveTab">Live camera</button><button id="zonesTab">Zone snapshots</button></div>
 <div class="layout"><section class="panel">
 <div id="liveView"><div class="view-title"><h2>Live AI monitor</h2><span id="liveBadge" class="live-badge">STOPPED</span></div>
 <div class="live-stage"><p id="livePlaceholder" class="live-placeholder">Select a registered NDI camera and click Start Live AI. Person detections and their current camera count will appear on the live image.</p><canvas id="liveCanvas" hidden></canvas><div class="live-label" id="liveLabel" hidden>● LIVE</div></div>
 <div class="caption"><span id="liveFrameTime">No live frame</span><span><i class="key"></i>Visible person detection</span></div>
 <p class="hint">Dots update with the genuine NDI image. The live count is not added frame-by-frame to the room subtotal.</p></div>
-<div id="snapshotView" hidden><h2 id="frameTitle">Camera analysis</h2><div id="viewer" class="viewer"><div class="placeholder" id="empty">The actual NDI image and AI detections appear here when a wide-shot scan runs.</div><div id="imagewrap" class="imagewrap" hidden><img id="frame" alt="Locally analyzed wide-shot camera frame"><div class="analysis-layer" id="layer"></div></div></div>
+<div id="snapshotView" hidden><h2 id="frameTitle">Camera analysis</h2><div id="viewer" class="viewer"><div class="placeholder" id="empty">The actual NDI image and AI detections appear here when a room scan runs.</div><div id="imagewrap" class="imagewrap" hidden><img id="frame" alt="Locally analyzed room-zone camera frame"><div class="analysis-layer" id="layer"></div></div></div>
 <div class="caption"><span id="frameTime">No image captured</span><div class="legend"><span><i class="key"></i>Counted</span><span><i class="key gray"></i>Outside zone</span></div></div></div></section>
-<aside class="panel"><h2>Wide-shot zones</h2><div id="zones"><p class="hint">Captured zones will appear during scans.</p></div><p id="partial" class="hint"></p><p class="hint">Completed zone counts stay here as the camera moves. Select a zone to inspect its actual median-count frame. Orange lines identify the counting area; outside-zone detections do not contribute to the room subtotal.</p></aside></div>
+<aside class="panel"><h2>Pan-and-zoom zones</h2><div id="zones"><p class="hint">Captured zones will appear during scans.</p></div><p id="partial" class="hint"></p><p class="hint">Zone counts stay in the sweep after people leave the shot. This estimates occupancy across the room, not entries or exits. Select a zone to inspect its median-count frame. Orange lines identify the counting area; outside-zone detections do not contribute to the room subtotal.</p></aside></div>
 <footer>Images and detection positions stay on this Mac and are discarded on client restart. Only anonymous counts are sent to FloBama OS. Closing the app disables local scan authorization; estimates are not official occupancy or fire-code counts.</footer>
 </div></section></main></div>
 <script>
@@ -500,7 +501,7 @@ function renderUpdate(u){
 }
 function diagnostics(){
  const c=current?.connection;
- return ["FloBama OS v"+(current?.update?.current||"0.5.9"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
+ return ["FloBama OS v"+(current?.update?.current||"0.6.0"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");
@@ -536,8 +537,8 @@ $("arm").onclick=()=>{$("armform").classList.add("open");$("confirmed").checked=
 $("cancel").onclick=()=>$("armform").classList.remove("open");
 $("confirm").onclick=()=>{
  const hours=Number($("hours").value);
- if(!$("confirmed").checked||!Number.isInteger(hours)||hours<1||hours>8){text("message","Confirm isolation and choose 1–8 hours.");return;}
- $("armform").classList.remove("open");control("arm",{confirmation:"ISOLATED",hours});
+ if(!$("confirmed").checked||!Number.isInteger(hours)||hours<1||hours>8){text("message","Confirm manual pause and controller isolation and choose 1–8 hours.");return;}
+ $("armform").classList.remove("open");control("arm",{confirmation:"OPERATOR_PAUSE",hours});
 };
 $("disarm").onclick=()=>{$("armform").classList.remove("open");control("disarm")};
 $("scan").onclick=()=>control("scan");
@@ -597,7 +598,7 @@ function renderMonitor(m){
  }
  if(liveSelected!==m.selectedKey){liveSelected=m.selectedKey;clearLive("Connecting to selected camera…");}
  $("liveCamera").value=m.selectedKey||"";$("liveRate").value=String(m.fps);
- text("liveReason",(m.reason||"")+(m.localReason&&!m.ecammReady?" · "+m.localReason:""));text("liveBadge",m.active?"LIVE AI":m.requested?"PAUSED":"STOPPED");
+ text("liveReason",(m.reason||"")+(m.localReason&&!m.ecammReady&&!m.scanCamera?" · "+m.localReason:""));text("liveBadge",m.active?"LIVE AI":m.requested?"PAUSED":"STOPPED");
  $("liveBadge").classList.toggle("on",m.active);
  if(!m.active)clearLive(m.reason||"Select a camera and start Live AI.");
 }
@@ -635,7 +636,8 @@ function render(s){
  const previous=current;current=s;renderDesktop(s);
  if(s.scanning&&!previous?.scanning)showLive(true);
  renderMonitor(s.monitor);renderUpdate(s.update);
- text("runningTotal",s.runningTotal??"—");text("runningMeta",s.scanning?s.frames.length+" zone(s) retained so far":"Completed zones only");
+ text("runningTotal",s.runningTotal??"—");const coverage=s.frames.length+" "+(s.frames.length===1?"zone":"zones")+" retained";
+ text("runningMeta",s.sweepState==="scanning"?s.frames.length+" of "+s.sweepZones+" zones counted · in progress":s.sweepState==="complete"?coverage+" · completed":s.sweepState==="interrupted"?coverage+" · partial, not saved":"Completed zones stay counted after panning");
  text("total",s.total??"—");text("completed",s.completedAt?new Date(s.completedAt).toLocaleString():"No completed scans");
  text("local",s.armed?"Armed":"Disabled");text("expiry",s.armedUntil?"Until "+new Date(s.armedUntil).toLocaleTimeString():"Arm only when safe");
  text("status",s.connection?.connecting?"Connecting…":!s.occupancy.enabled?"Module disabled":s.connected?s.status:"FloBama OS disconnected");text("reason",s.reason||"");if($("diagnosticsform").classList.contains("open"))text("diagnosticSummary",diagnostics());

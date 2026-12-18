@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const OCCUPANCY_MIGRATION = "20261217000079_occupancy.sql";
 export const RUN_TTL_MS = 90_000;
+export const MAX_SCAN_ZONES = 6;
+export const OPERATOR_SCAN_MODE = "operator-pause" as const;
 export const REQUEST_TTL_MS = 20_000;
 export const ECAMM_FRESH_MS = 8_000;
 export const zoneSchema = z.object({
@@ -10,7 +12,7 @@ export const zoneSchema = z.object({
   left: z.number().min(0).max(1),
   right: z.number().min(0).max(1),
 }).refine((zone) => zone.left < zone.right, "The left boundary must precede the right boundary.");
-export const presetsSchema = z.array(zoneSchema).min(2).max(3)
+export const presetsSchema = z.array(zoneSchema).min(2).max(MAX_SCAN_ZONES)
   .refine((zones) => new Set(zones.map((zone) => zone.preset)).size === zones.length, "Use distinct presets.")
   .refine((zones) => new Set(zones.map((zone) => zone.label.toLowerCase())).size === zones.length, "Use distinct zone names.");
 export const settingsSchema = z.object({
@@ -18,7 +20,6 @@ export const settingsSchema = z.object({
   automatic: z.boolean(),
   intervalMinutes: z.number().int().min(1).max(60),
   sourceKey: z.string().trim().min(1).max(160),
-  ecammDeviceId: z.string().uuid(),
   zones: presetsSchema,
   returnPreset: z.number().int().min(0).max(99),
   calibrated: z.boolean(),

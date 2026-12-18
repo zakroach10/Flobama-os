@@ -3,7 +3,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { localInterlock, localEcammStatus, createApi, connectionError, nativeCommand, performScan } from "./lib.mjs";
+import { localInterlock, localEcammStatus, OPERATOR_SCAN_MODE, createApi, connectionError, nativeCommand, performScan, sweepSubtotal } from "./lib.mjs";
 import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
 import { createUpdater } from "./updater.mjs";
@@ -38,7 +38,7 @@ const saveSettings=async patch=>{const saved={...raw,...patch};await writeFile(c
 let requestApi=createApi(config);
 const shutdown=new AbortController();
 let activeController=null,manualQueued=false,uiSeenAt=0,serial=0,armedUntil=null;
-let frames=[],total=null,completedAt=null,scanning=false,connected=false,ready=false;
+let frames=[],total=null,completedAt=null,sweepState="idle",sweepZones=0,scanning=false,connected=false,ready=false;
 let status=enabled?"Connecting…":"Disabled",reason=enabled?"Local scans are disabled.":"Occupancy is optional. Enable it in Settings.",previewState="";
 let lastConnectionError="", lastErrorAt=0, reconnecting=false, connectionGeneration=0, updating=false;
 const installedVersion=(await readFile(resolve(here,"VERSION"),"utf8")).trim();
@@ -87,7 +87,7 @@ void refreshRunner();
 let lastAuthorizedActor=null;
 const clearAuthorizationState=async(message)=>{
   connectionGeneration++;connected=false;lastPoll=0;
-  await disarm(message);monitor.reset();frames=[];total=null;completedAt=null;previewState="";
+  await disarm(message);monitor.reset();frames=[];total=null;completedAt=null;sweepState="idle";sweepZones=0;previewState="";
 };
 const monitoringTimers=[
   setInterval(()=>{if(lastAuthorizedActor&&!desktop.active()){desktop.clear();lastAuthorizedActor=null;void clearAuthorizationState("Staff permission check expired. Sign in or reconnect.");}},500),
@@ -107,7 +107,7 @@ const state=()=>{const actor=desktop.active(),camera=cameraAccess();return {
   update:updater.state(),runnerPort:config.runnerPort,updating,
   connection:{address:url.protocol==='https:'?new URL(config.apiBase).origin:"Local test",error:camera?lastConnectionError:"",lastSuccess:camera&&lastPoll?new Date(lastPoll).toISOString():null,connecting:reconnecting},
   armed:camera&&Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil:camera?armedUntil:null,total:camera?total:null,completedAt:camera?completedAt:null,status:camera?status:"Restricted",reason:camera?reason:"Camera access is not available.",previewState:camera?previewState:"",monitor:camera?monitor.state():null,
-  runningTotal:camera&&scanning?frames.reduce((sum,frame)=>sum+frame.count,0):null,
+  sweepState:camera?sweepState:"idle",sweepZones:camera?sweepZones:0,runningTotal:camera?sweepSubtotal(frames,sweepState):null,
   frames:camera?frames.map(({preview,...frame})=>({...frame,hasImage:Boolean(preview),detections:preview?.detections??[]})):[],
 }};
 const ui=await startLocalUi({
@@ -232,22 +232,22 @@ const ui=await startLocalUi({
       const saved={...raw,apiBase:config.apiBase,token:config.token,nativePath:config.nativePath,interlockPath:config.interlockPath,runnerPort:input.port};
       await writeFile(configFile+".tmp",JSON.stringify(saved,null,2),{mode:0o600});
       await rename(configFile+".tmp",configFile);Object.assign(raw,saved);config.runnerPort=input.port;runner=null;void refreshRunner();
-      return {ok:true,message:"Local Runner port saved. Start Live AI again; scans require verified idle Ecamm."};
+      return {ok:true,message:"Local Runner port saved. Start Live AI again if needed."};
     }
-    if(input.action==="liveStart"){monitor.setRequested(true);return {ok:true,message:"Starting read-only live AI. PTZ movement requires verified idle Ecamm."};}
+    if(input.action==="liveStart"){monitor.setRequested(true);return {ok:true,message:"Starting read-only Live AI. This does not move the camera."};}
     if(input.action==="liveStop"){monitor.setRequested(false);return {ok:true,message:"Live AI stopped."};}
     if(input.action==="liveSelect")return monitor.select(input.key)?{ok:true,message:"Live camera selected."}:{ok:false,message:"Choose a registered camera after the current scan finishes."};
     if(input.action==="liveRate")return monitor.setRate(input.fps)?{ok:true,message:"Analysis rate updated."}:{ok:false,message:"Choose 2, 5, or 8 updates per second."};
     if(input.action==="arm"){
       if(process.platform!=="darwin"||Date.now()-uiSeenAt>10000||scanning||
-         input.confirmation!=="ISOLATED"||!Number.isInteger(input.hours)||input.hours<1||input.hours>8)
-        return {ok:false,message:"Confirm external controller isolation on this Mac and select 1–8 hours."};
+         input.confirmation!=="OPERATOR_PAUSE"||!Number.isInteger(input.hours)||input.hours<1||input.hours>8)
+        return {ok:false,message:"Confirm manual pause and controller isolation, then choose 1–8 hours."};
       const expires=new Date(Date.now()+input.hours*3600000).toISOString();
       const temp=config.interlockPath+".tmp";
-      await writeFile(temp,JSON.stringify({externalControllersIsolated:true,armedUntil:expires}),{mode:0o600});
+      await writeFile(temp,JSON.stringify({scanMode:OPERATOR_SCAN_MODE,externalControllersIsolated:true,armedUntil:expires}),{mode:0o600});
       await rename(temp,config.interlockPath);
       armedUntil=expires;
-      reason="Armed locally; waiting for Ecamm and server authorization.";
+      reason="Armed locally. Disable Scans before recording or going live.";
       return {ok:true,message:reason};
     }
     if(input.action==="reconnect"){
@@ -282,7 +282,7 @@ const ui=await startLocalUi({
     }
     if(input.action==="scan"){
       if(scanning||manualQueued||!(await local()).localReady||!ready)
-        return {ok:false,message:"Scan blocked: enable local scans, verify Ecamm, and check FloBama OS settings."};
+        return {ok:false,message:"Scan blocked: enable local scans and check the camera and zone settings."};
       manualQueued=true;
       return {ok:true,message:"Manual scan requested. The server must authorize the camera movement."};
     }
@@ -311,7 +311,11 @@ try{
       reason=response.reason||safety.localReason||"";
       status=ready?"Ready to scan":"Paused";
       if(response.run){
-        scanning=true;ready=false;frames=[];previewState="";reason="";status="Starting scan";
+        if(response.run.scanMode!==OPERATOR_SCAN_MODE){
+          await api({operation:"finish",runId:response.run.id,revision:response.run.revision,error:"Server does not support operator-pause scans. Update FloBama OS."}).catch(()=>{});
+          ready=false;status="Paused";reason="Waiting for the server’s operator-pause scan support.";continue;
+        }
+        scanning=true;sweepState="scanning";sweepZones=Array.isArray(response.run.zones)?Math.min(6,response.run.zones.length):0;ready=false;frames=[];previewState="";reason="";status="Starting scan";
         monitor.setScan(response.run);
         activeController=new AbortController();
         const stop=()=>activeController?.abort(shutdown.signal.reason);
@@ -323,14 +327,17 @@ try{
           // is showing this scan camera, avoiding duplicate analysis pipelines.
           native:async(args,signal,beforeMove)=>{
             if(args[0]==="count"){
-              if(monitor.canCount(args[1]))return monitor.countZone(args[1],Number(args[2]),Number(args[3]),signal);
+              if(monitor.canCount(args[1])){
+                try{return await monitor.countZone(args[1],Number(args[2]),Number(args[3]),signal);}
+                catch{signal?.throwIfAborted();await local().then(state=>{if(!state.localReady)throw Error(state.localReason||"Scans disabled.");});}
+              }
               return monitor.withFallbackCount(()=>nativeFallback(args,signal,beforeMove));
             }
             return nativeFallback(args,signal,beforeMove);
           },
           onProgress(event){
-            if(event.type==="moving")status="Moving to "+event.label;
-            else if(event.type==="analyzing")status="Analyzing "+event.label;
+            if(event.type==="moving")status="Panning and zooming to "+event.label+" ("+(frames.length+1)+"/"+sweepZones+")";
+            else if(event.type==="analyzing")status="Counting "+event.label+" ("+(frames.length+1)+"/"+sweepZones+")";
             else if(event.type==="frame"){
               frames.push({id:++serial,label:event.label,count:event.count,preview:event.preview,left:event.left,right:event.right,time:new Date().toISOString()});
               status=event.label+" counted";
@@ -340,16 +347,17 @@ try{
         shutdown.signal.removeEventListener("abort",stop);
         activeController=null;scanning=false;monitor.setScan(null);
         if(result.ok){
+          sweepState="complete";
           total=result.counts.reduce((sum,c)=>sum+c.count,0);completedAt=new Date().toISOString();status="Scan complete";
           previewState="Completed scan · confirmed by FloBama OS.";
         }else{
-          status="Scan canceled";reason=result.reason;previewState="Interrupted scan · displayed frames are partial and were not saved as a total.";
+          sweepState="interrupted";status="Scan canceled";reason=result.reason;previewState="Interrupted scan · displayed frames are partial and were not saved as a total.";
         }
       }
     }catch(error){
       if(generation!==connectionGeneration||reconnecting||updating)continue;
       connected=false;ready=false;status="Connection unavailable";
-      if(scanning&&!activeController){scanning=false;monitor.setScan(null);}
+      if(scanning&&!activeController){scanning=false;sweepState="interrupted";monitor.setScan(null);}
       reason=recordConnectionError(error);
     }
     if(!shutdown.signal.aborted)await delay(1800,undefined,{signal:shutdown.signal}).catch(()=>{});

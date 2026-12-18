@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { validPreview, connectionError } from "./lib.mjs";
+import { validPreview, connectionError, OPERATOR_SCAN_MODE } from "./lib.mjs";
 
 const LOCAL_TTL=1800, CLOUD_TTL=4500, FRAME_TTL=2500;
 const MAX_LINE=1500000;
@@ -47,9 +47,10 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
   const demand=()=>requested||Boolean(scan&&scanPreview);
   const localFresh=()=>local&&now()-local.at<LOCAL_TTL;
   const freshLocal=()=>localFresh()&&local.localReady;
-  const localAllows=()=>localFresh()&&local.helperReady===true&&!local.ecammActive&&(!scan||freshLocal());
+  const manualScan=()=>scan?.scanMode===OPERATOR_SCAN_MODE&&Boolean(scan.runId&&scan.revision);
+  const localAllows=()=>localFresh()&&local.helperReady===true&&(manualScan()||!local.ecammActive&&(!scan||freshLocal()));
   const allowed=()=>isWindowOpen()&&demand()&&!fallbackHold&&localAllows()&&cloud?.allowed&&now()-cloud.at<CLOUD_TTL&&
-    cloud.sourceKey===key()&&(!scan||cloud.ecammUuid===local.ecammUuid&&cloud.source===scan.source&&cloud.passive===false);
+    cloud.sourceKey===key()&&(!scan||cloud.source===scan.source&&cloud.passive===false&&(manualScan()?cloud.runId===scan.runId:cloud.ecammUuid===local.ecammUuid));
   function halt(message) {
     const previous=worker;worker=null;latest=null;
     if(previous)previous.stop();
@@ -72,10 +73,10 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
     return true;
   }
   function setScan(run) {
-    const before=key(),wasScanning=Boolean(scan);
-    scan=run?.sourceKey&&run?.source?{sourceKey:run.sourceKey,source:run.source}:null;
+    const before=key(),wasScanning=Boolean(scan),previousRun=scan?.runId;
+    scan=run?.sourceKey&&run?.source?{sourceKey:run.sourceKey,source:run.source,scanMode:run.scanMode,runId:run.id,revision:run.revision}:null;
     scanPreview=Boolean(scan);
-    if(before!==key()||Boolean(scan)!==wasScanning||scan&&cloud?.source!==scan.source)invalidate("Switching live monitor to scan camera…");
+    if(before!==key()||Boolean(scan)!==wasScanning||scan?.runId!==previousRun||scan&&cloud?.source!==scan.source)invalidate("Switching live monitor to scan camera…");
     else if(!demand())halt("Live AI stopped.");
   }
   function reset() {
@@ -107,7 +108,7 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
         const receivedAt=now();
         // Delayed frames must not be presented as live or used in a room scan.
         if(data.capturedAtMs>receivedAt+1000||receivedAt-data.capturedAtMs>FRAME_TTL)return;
-        latest={id:++serial,receivedAt,...data};reason=freshLocal()?"Live · read-only preview":"Live · read-only. PTZ scans require verified idle Ecamm.";
+        latest={id:++serial,receivedAt,...data};reason=manualScan()?"Live · room scan preview":"Live · read-only preview";
       },onExit(message){
         if(worker!==handle)return;
         worker=null;latest=null;retryAt=now()+2500;reason=message.slice(0,180);
@@ -128,16 +129,16 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
   async function checkCloudNow(){
     if(cloudBusy||!isWindowOpen()||now()-lastCloudAttempt<(demand()?1800:5000))return;
     cloudBusy=true;lastCloudAttempt=now();
-    const g=generation,desired=key(),uuid=freshLocal()?local.ecammUuid:undefined,passive=!scan;
+    const g=generation,desired=key(),manual=manualScan(),runId=manual?scan.runId:undefined,uuid=!manual&&freshLocal()?local.ecammUuid:undefined,passive=!scan;
     try{
-      const result=await remoteRequest({operation:"monitor",passive,...(desired?{sourceKey:desired}:{}),...(uuid?{ecammUuid:uuid}:{})});
+      const result=await remoteRequest({operation:"monitor",passive,...(desired?{sourceKey:desired}:{}),...(uuid?{ecammUuid:uuid}:{}),...(manual?{scanMode:OPERATOR_SCAN_MODE,runId,revision:scan.revision}:{})});
       if(g!==generation)return;
       cameras=Array.isArray(result.cameras)?result.cameras.filter(c=>typeof c.key==="string"&&typeof c.title==="string"):[];
       if(!scan&&selected&&cameras.length&&!cameras.some(c=>c.key===selected)){
         selected=null;requested=false;invalidate("Selected camera is no longer registered. Choose a camera again.");return;
       }
       if(!scan&&!selected&&cameras.some(c=>c.key===result.sourceKey))selected=result.sourceKey;
-      cloud={...result,allowed:result.allowed===true&&typeof result.source==="string"&&(passive||Boolean(uuid)),at:now(),ecammUuid:uuid,passive};
+      cloud={...result,allowed:result.allowed===true&&typeof result.source==="string"&&(passive||manual||Boolean(uuid)),at:now(),ecammUuid:uuid,passive,runId};
     }catch(error){if(g===generation)cloud={allowed:false,at:now(),reason:connectionError(error)};}
     finally{cloudBusy=false;reconcile();}
   }

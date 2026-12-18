@@ -13,7 +13,7 @@ function fixture(){
       requests.push(payload);
       if(cloudFail)throw Error("offline");
       const sourceKey=payload.sourceKey||"a";
-      return {allowed:cloudAllowed&&(payload.passive===true||!!payload.ecammUuid),sourceKey,source:"NDI-"+sourceKey,cameras:[{key:"a",title:"Room"},{key:"b",title:"Bar"}],reason:cloudAllowed?null:"Ecamm active"};
+      return {allowed:cloudAllowed&&(payload.passive===true||!!payload.ecammUuid||payload.scanMode==="operator-pause"&&!!payload.runId&&!!payload.revision),sourceKey,source:"NDI-"+sourceKey,cameras:[{key:"a",title:"Room"},{key:"b",title:"Bar"}],reason:cloudAllowed?null:"Ecamm active"};
     },
     startNative:options=>{const worker={...options,stopped:false,stop(){this.stopped=true}};workers.push(worker);return worker},
   });
@@ -97,4 +97,16 @@ test("stationary live NDI works with missing Local Runner but scan preview stays
 test("missing native helper is not mistaken for an Ecamm-only problem",async()=>{
  const f=fixture();f.setUnknown(true);f.setHelper(false);await start(f);
  assert.equal(f.workers.length,0);assert.equal(f.monitor.state().helperReady,false);
+});
+
+test("manual scan preview with recording telemetry is scoped to the current run",async()=>{
+  const f=fixture();f.setIdle(false);
+  f.monitor.setScan({sourceKey:"a",source:"NDI-a",id:"current-run",revision:"r1",scanMode:"operator-pause"});
+  await f.monitor.checkLocalNow();await f.monitor.checkCloudNow();
+  assert.equal(f.monitor.state().active,true);
+  assert.deepEqual(f.requests.at(-1),{operation:"monitor",passive:false,sourceKey:"a",scanMode:"operator-pause",runId:"current-run",revision:"r1"});
+  const worker=f.workers.at(-1);
+  f.monitor.setScan(null);assert.equal(worker.stopped,true);
+  f.monitor.setRequested(true);await f.monitor.checkLocalNow();await f.monitor.checkCloudNow();
+  assert.equal(f.monitor.state().active,false,"standalone Live AI still has its own recording pause");
 });

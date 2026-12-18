@@ -15,3 +15,10 @@ describe("occupancy production guard",()=>{
     expect(presetsSchema.safeParse([a,{label:"Bar",preset:2,left:0.9,right:0.1}]).success).toBe(false);
   });
 });
+
+it("supports up to six close-up coverage zones with unique presets",()=>{
+  const six=Array.from({length:6},(_,i)=>({label:"Area "+i,preset:i+20,left:0.1,right:0.94}));
+  expect(presetsSchema.safeParse(six).success).toBe(true);
+  expect(presetsSchema.safeParse([...six,{...six[0],label:"Extra",preset:40}]).success).toBe(false);
+  expect(presetsSchema.safeParse([...six.slice(0,5),{...six[5],preset:six[0].preset}]).success).toBe(false);
+});
