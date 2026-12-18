@@ -23,7 +23,7 @@ if bash "$SRC/native/build.sh" --check; then
 else
   echo "NDI SDK not installed; occupancy can be set up later."
 fi
-xcrun swiftc -framework AppKit -framework WebKit "$SRC/macos/ui.swift" -o "$staging/desktop-ui"
+xcrun swiftc -framework AppKit -framework WebKit -framework Security "$SRC/macos/ui.swift" -o "$staging/desktop-ui"
 if [[ "${1:-}" == "--configure" ]]; then
   umask 077
   read -r -p "FloBama OS HTTPS address: " BASE
@@ -41,7 +41,7 @@ fi
 # Upgrade/fresh installation always stops and disarms before replacing files.
 rm -f "$APP/armed.json" "$APP/ui.json"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$APP/client/"
+cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$SRC/venue-ui.js" "$APP/client/"
 cp "$SRC/macos/arm.mjs" "$APP/client/macos/"
 if [[ -x "$staging/occupancy-native" ]]; then
   cp "$staging/occupancy-native" "$APP/client/native/occupancy-native"
@@ -49,9 +49,10 @@ else
   rm -f "$APP/client/native/occupancy-native"
 fi
 WINDOW="$APP/FloBama Occupancy Window.app/Contents"
-mkdir -p "$WINDOW/MacOS"
+mkdir -p "$WINDOW/MacOS" "$WINDOW/Resources"
 cp "$staging/desktop-ui" "$WINDOW/MacOS/desktop-ui"
 cp "$SRC/macos/WindowInfo.plist" "$WINDOW/Info.plist"
+cp "$SRC/macos/AppIcon.icns" "$WINDOW/Resources/AppIcon.icns"
 /usr/bin/codesign --force --sign - "$APP/FloBama Occupancy Window.app"
 if [[ -f "$staging/config.json" ]]; then mv "$staging/config.json" "$APP/config.json"; fi
 "$NODE" - "$APP" <<'JS'

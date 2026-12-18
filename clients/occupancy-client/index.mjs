@@ -10,7 +10,7 @@ import { createUpdater } from "./updater.mjs";
 import { readWallQueue,readWallImage } from "./wall-queue.mjs";
 import { readRunnerSetup,saveRunnerSetup,runnerPortInUse } from "./runner-setup.mjs";
 import { createDesktopAuthorization, DESKTOP_ORIGIN } from "./desktop-session.mjs";
-import { CLOUD_MODULES, occupancyEnabled, readRunnerStatus } from "./venue-desktop.mjs";
+import { occupancyEnabled, readRunnerStatus } from "./venue-desktop.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
 const configFile=resolve(process.argv[2] || `${homedir()}/Library/Application Support/FloBamaOccupancy/config.json`);
@@ -115,6 +115,7 @@ const ui=await startLocalUi({
   async onControl(input){
     if(!input||typeof input!=="object")return {ok:false,message:"Invalid operation."};
     if(input.action==="disarm")return disarm();
+    if(input.action==="leaveOccupancy"){await disarm("Occupancy closed; scans disabled.");monitor.reset();return {ok:true};}
     if(input.action==="desktopLock"){
       desktop.clear();lastAuthorizedActor=null;await clearAuthorizationState("Desktop signed out or locked.");return {ok:true};
     }
@@ -165,12 +166,7 @@ const ui=await startLocalUi({
       }catch(error){return {ok:false,message:String(error.message).slice(0,220)};}
     }
     if(input.action==="runnerPort"&&!actor.localSettings)return {ok:false,message:"Administrator Settings access is required."};
-    if(input.action==="openModule"){
-      if(!Object.hasOwn(CLOUD_MODULES,input.module)||!actor.modules.includes(input.module))return {ok:false,message:"Unknown venue module."};
-      if(scanning||reconnecting)return {ok:false,message:"Disable scans and wait for the camera to stop before opening venue controls."};
-      await disarm("Occupancy disarmed while opening venue controls.");monitor.reset();
-      return {ok:true,module:input.module,message:"Opening venue controls."};
-    }
+    if(input.action==="openModule")return {ok:false,message:"Venue controls now run entirely inside the desktop app. Update FloBama OS."};
     if(input.action==="occupancyToggle"){
       if(scanning||reconnecting||typeof input.enabled!=="boolean")return {ok:false,message:"Stop the current scan before changing modules."};
       if(input.enabled&&!/^[A-Za-z0-9_-]{43}$/.test(config.token))return {ok:false,message:"Pair Occupancy with a client token first."};

@@ -1,0 +1,25 @@
+name: macOS desktop checks
+on:
+  pull_request:
+    paths:
+      - 'clients/occupancy-client/**'
+      - 'scripts/build-occupancy-app.mjs'
+      - 'public/downloads/**'
+      - '.github/workflows/desktop-mac-check.yml'
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native window
+        run: |
+          MACOSX_DEPLOYMENT_TARGET=12.0 xcrun swiftc -framework AppKit -framework WebKit -framework Security clients/occupancy-client/macos/ui.swift -o "$RUNNER_TEMP/flobama-ui"
+          plutil -lint clients/occupancy-client/macos/Info.plist clients/occupancy-client/macos/WindowInfo.plist
+      - name: Verify desktop archives
+        run: |
+          unzip -tq public/downloads/FloBama-OS-Mac.zip
+          unzip -tq public/downloads/FloBama-Occupancy-Client.zip
+          node --test clients/occupancy-client/*.test.mjs

@@ -16,8 +16,8 @@ try{
   const resources=path.join(contents,"Resources","client");
   const cli=path.join(staging,"FloBama-Occupancy-Client");
   // Explicit allowlist: no config, secrets, captured images, SDK, caches or build products.
-  const files=["VERSION","README.md","package.json","config.example.json","index.mjs","desktop-session.mjs","runner-setup.mjs","wall-queue.mjs","venue-desktop.mjs","lib.mjs","live-monitor.mjs","updater.mjs","local-ui.mjs","local-ui.html",
-    "macos/install.sh","macos/launcher.sh","macos/uninstall.sh","macos/arm.mjs","macos/ui.swift","macos/WindowInfo.plist","native/build.sh","native/occupancy.mm"];
+  const files=["VERSION","README.md","package.json","config.example.json","index.mjs","desktop-session.mjs","runner-setup.mjs","wall-queue.mjs","venue-desktop.mjs","lib.mjs","live-monitor.mjs","updater.mjs","local-ui.mjs","local-ui.html","venue-ui.js",
+    "macos/install.sh","macos/launcher.sh","macos/uninstall.sh","macos/arm.mjs","macos/ui.swift","macos/WindowInfo.plist","macos/AppIcon.icns","native/build.sh","native/occupancy.mm"];
   for(const target of [resources,cli]){
     for(const name of files){
       const dest=path.join(target,name);await mkdir(path.dirname(dest),{recursive:true});await cp(path.join(source,name),dest);
@@ -26,6 +26,7 @@ try{
   }
   await mkdir(path.join(contents,"MacOS"),{recursive:true});
   await cp(path.join(source,"macos","Info.plist"),path.join(contents,"Info.plist"));
+  await cp(path.join(source,"macos","AppIcon.icns"),path.join(contents,"Resources","AppIcon.icns"));
   await cp(path.join(source,"macos","launcher.sh"),path.join(contents,"MacOS","occupancy-launcher"));
   await chmod(path.join(contents,"MacOS","occupancy-launcher"),0o755);
   await cp(path.join(source,"README.md"),path.join(staging,"Read Me.md"));
