@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { readBearerToken } from "@/lib/cameras/agent-auth";
-import { ecammIsActive, ecammIsIdle, presetsSchema, countSchema, REQUEST_TTL_MS, RUN_TTL_MS, MAX_SCAN_ZONES, OPERATOR_SCAN_MODE } from "@/lib/occupancy/schema";
+import { ecammIsActive, ecammIsIdle, presetsSchema, countSchema, REQUEST_TTL_MS, RUN_TTL_MS, MAX_SCAN_ZONES, OPERATOR_SCAN_MODE, zoneSchema } from "@/lib/occupancy/schema";
 import type { Database } from "@/lib/database.types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -127,7 +127,12 @@ export async function POST(request: Request) {
     }
     const camera=await cameraForControl(admin,s);
     if ("reason" in camera) return json({allowed:false,reason:camera.reason});
-    return json({allowed:true,...camera});
+    const teachPlan = z.array(zoneSchema).max(MAX_SCAN_ZONES).safeParse(s.presets);
+    return json({allowed:true,...camera,
+      revision:s.updated_at,
+      configuredSlots:teachPlan.success?teachPlan.data.map(zone=>zone.preset):null,
+      protectedSlots:teachPlan.success?[...teachPlan.data.map(zone=>zone.preset),...(s.return_preset==null?[]:[s.return_preset])]:null,
+    });
   }
   if (input.operation === "monitor") {
     const operatorRun = input.scanMode === OPERATOR_SCAN_MODE;

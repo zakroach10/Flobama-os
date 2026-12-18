@@ -28,6 +28,7 @@ export const settingsSchema = z.object({
   zones: presetsSchema,
   returnPreset: z.number().int().min(0).max(99),
   calibrated: z.boolean(),
+  expectedRevision: z.string().datetime({offset:true}).optional(),
 });
 export const countSchema = z.object({ label: z.string().min(1).max(40), count: z.number().int().min(0).max(600) });
 export type Zone = z.infer<typeof zoneSchema>;
@@ -64,4 +65,33 @@ export function ecammIsActive(row: {
   return live?.connected===true&&(live.broadcast?.active===true||
     /\b(?:stop|end|pause|resume) (?:record(?:ing)?|stream(?:ing)?|broadcast(?:ing)?|live)\b/i.test(row.button_label??"")||
     /\bresume\b/i.test(row.pause_button_label??""));
+}
+
+export const taughtZonesSchema = z.array(z.object({
+  preset: z.number().int().min(0).max(99),
+  label: z.string().trim().min(1).max(40),
+})).min(1).max(MAX_SCAN_ZONES)
+  .refine(zones=>new Set(zones.map(z=>z.preset)).size===zones.length, "Use distinct camera slots.");
+
+export function parseTaughtZones(input: unknown): Array<{preset:number;label:string}> {
+  if(typeof input!=="string"||input.length>2000)return [];
+  try {
+    const result=taughtZonesSchema.safeParse(JSON.parse(input));
+    return result.success?result.data:[];
+  } catch { return []; }
+}
+
+export function addTaughtZones(existing: Zone[], captured: Array<{preset:number;label:string}>): Zone[] {
+  const next=[...existing];
+  for(const zone of captured){
+    if(next.some(z=>z.preset===zone.preset))continue;
+    const seed=zone.label;
+    let label=seed;
+    for(let n=2;next.some(z=>z.label.toLowerCase()===label.toLowerCase());n++){
+      const suffix=` (${n})`;
+      label=seed.slice(0,40-suffix.length)+suffix;
+    }
+    next.push({preset:zone.preset,label,left:0,right:1});
+  }
+  return next;
 }

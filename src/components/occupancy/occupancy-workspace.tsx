@@ -5,15 +5,15 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createOccupancyClientToken, disableOccupancy, requestOccupancyScan, saveOccupancySettings } from "@/actions/occupancy";
 import type { Database } from "@/lib/database.types";
-import { MAX_SCAN_ZONES, type Zone } from "@/lib/occupancy/schema";
+import { MAX_SCAN_ZONES, addTaughtZones, type Zone } from "@/lib/occupancy/schema";
 type Settings = Database["public"]["Tables"]["occupancy_settings"]["Row"];
 type Scan = Database["public"]["Tables"]["occupancy_scans"]["Row"];
 const inputClass="w-full rounded-md border bg-background px-3 py-2 text-sm";
 const buttonClass="rounded-md border px-3 py-2 text-sm font-medium disabled:opacity-40";
 const primaryClass="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-40";
 
-export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,draftPreset}:{
-  settings: Settings|null; history:Scan[]; zones:Zone[]; canConfigure:boolean; draftPreset?:number|null;
+export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,draftPreset,taught=[]}:{
+  settings: Settings|null; history:Scan[]; zones:Zone[]; canConfigure:boolean; draftPreset?:number|null; taught?:Array<{preset:number;label:string}>;
   cameras:{source_key:string; title:string; connection_target:string|null}[];
 }) {
   const router=useRouter();
@@ -26,8 +26,19 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,
   const [source,setSource]=useState(settings?.camera_source_key??"");
   const [home,setHome]=useState(settings?.return_preset??1);
   const [calibrated,setCalibrated]=useState(settings?.calibrated??false);
-  const [shots,setShots]=useState<Zone[]>(zones.length?zones:[{label:"Zone 1",preset:1,left:0,right:1},{label:"Zone 2",preset:2,left:0,right:1}]);
+  const [shots,setShots]=useState<Zone[]>(zones.length||taught.length?zones:[{label:"Zone 1",preset:1,left:0,right:1},{label:"Zone 2",preset:2,left:0,right:1}]);
   const [draftHandled,setDraftHandled]=useState(false);
+  const [taughtApplied,setTaughtApplied]=useState(false);
+  const [loadedRevision]=useState(settings?.updated_at);
+  const canUseTaught=source===settings?.camera_source_key&&!settings?.enabled;
+  const newTaught=taught.filter(z=>!shots.some(old=>old.preset===z.preset));
+  function useTaught(replace:boolean){
+    if(!canUseTaught||taughtApplied||!newTaught.length)return;
+    if(replace&&(taught.length<2||!window.confirm("Replace the scan zone list with these captured views? This does not erase any camera presets.")))return;
+    const next=addTaughtZones(replace?[]:shots,replace?taught:newTaught);
+    if(next.length>MAX_SCAN_ZONES)return;
+    setShots(next);setEnabled(false);setCalibrated(false);setTaughtApplied(true);
+  }
   const existingDraft=shots.findIndex(z=>z.preset===draftPreset);
   function useCameraSlot() {
     if(draftPreset==null)return;
@@ -67,7 +78,7 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,
     setShots(old=>old.map((shot,i)=>i===index?{...shot,...patch}:shot));setCalibrated(false);
   }
   function save() {
-    run(()=>saveOccupancySettings({enabled,automatic,intervalMinutes:interval,sourceKey:source,zones:shots,returnPreset:home,calibrated}));
+    run(()=>saveOccupancySettings({enabled,automatic,intervalMinutes:interval,sourceKey:source,zones:shots,returnPreset:home,calibrated,...(taughtApplied?{expectedRevision:loadedRevision}:{})}));
   }
   return <div className="mx-auto max-w-5xl space-y-6">
     <header className="flex flex-wrap items-start justify-between gap-4">
@@ -89,7 +100,7 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,
     {canConfigure&&<section className="space-y-5 rounded-xl border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Scan settings</h2><button type="button" className={buttonClass} disabled={pending||!settings?.enabled} onClick={()=>{setEnabled(false);run(disableOccupancy);}}>Disable all scans</button></div>
       <div className="flex flex-wrap gap-5 text-sm">
-        <label className="flex gap-2"><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> Enable scans</label>
+        <label className="flex gap-2"><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)} disabled={taughtApplied}/> Enable scans</label>
         <label className="flex gap-2"><input type="checkbox" checked={automatic} onChange={e=>setAutomatic(e.target.checked)}/> Automatic scans</label>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -99,6 +110,16 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,
       <div className="space-y-3">
         <h3 className="font-medium">Two to six calibrated pan-and-zoom presets</h3>
         <p className="text-xs text-muted-foreground">Save pan, tilt, and optical zoom together for each room zone. Use closer presets for distant seating so people are large enough for detection. List zones in sweep order. Each physical area belongs to one zone; the count boundaries below are percentages of that saved view’s width.</p>
+        {canUseTaught&&newTaught.length>0&&!taughtApplied&&<div className="space-y-2 rounded-md border p-3 text-sm">
+          <p className="font-medium">Captured in Camera Setup, in this order</p>
+          <ol className="list-decimal pl-5">{newTaught.map(z=><li key={z.preset}>{z.label}</li>)}</ol>
+          <p className="text-muted-foreground">Check coverage, screen exclusions, and the safe return view before saving. Scans stay off until you enable them separately.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={buttonClass} disabled={shots.length+newTaught.length>MAX_SCAN_ZONES} onClick={()=>useTaught(false)}>Add captured zones</button>
+            <button type="button" className={buttonClass} disabled={taught.length<2||shots.length===0} onClick={()=>useTaught(true)}>Replace zone list</button>
+          </div>
+        </div>}
+        {taughtApplied&&<p className="text-sm">Review boundaries and TV/projector exclusions, then save the new sweep. To enable scans, reopen this page after saving.</p>}
         {draftPreset!=null&&!draftHandled&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
           <span>Camera Setup selected preset {draftPreset}. {existingDraft>=0?`It already belongs to ${shots[existingDraft].label}. Verify its boundaries again after reframing.`:"Add it as a draft zone, then review and save settings."}</span>
           <button type="button" className={buttonClass} onClick={useCameraSlot} disabled={existingDraft<0&&shots.length>=MAX_SCAN_ZONES}>{existingDraft>=0?"Review existing zone":"Add as a scan zone"}</button>

@@ -163,6 +163,18 @@ body.wall-dashboard{overflow:hidden}
 @media(max-height:620px){.wall-dashboard .studio-stage{min-height:78px}.wall-dashboard .studio-inline-picker{min-height:87px}.wall-dashboard .studio-right .studio-artists{max-height:27vh}}
 @media(max-width:700px){.wall-dashboard .shell{display:flex;flex-direction:column}.wall-dashboard .sidebar{flex:none;padding:4px 8px;height:auto}.wall-dashboard .sidebar .brand{display:none}.wall-dashboard main{flex:1;height:auto;padding:6px 8px}}
 .wall-dashboard .studio-inline-picker:has(.has-cue-preview){min-height:148px}
+#setupMessage{color:#ffcf9d;font-size:12px}
+#cameraLayout.teaching-open{grid-template-columns:minmax(0,1fr) minmax(280px,360px);align-items:start}
+@media(max-width:930px){#cameraLayout.teaching-open{grid-template-columns:1fr}}
+#calibrationPanel .venue-field:has(input[type=number]){width:118px}
+#calibrationPanel .button{padding:7px 9px}
+#cameraStick{width:116px;height:116px;border:1px solid #596579;border-radius:50%;position:relative;touch-action:none;user-select:none;background:radial-gradient(circle,#283749,#111820);flex:none;color:#e5effc;outline-offset:4px}
+#cameraStick[aria-disabled="true"]{opacity:.45}
+#cameraStick .stick-nub{position:absolute;left:50%;top:50%;width:35px;height:35px;margin:-17.5px;border:1px solid #8cbbf3;border-radius:50%;background:#4378af;pointer-events:none}
+#cameraStick .stick-arrow{position:absolute;pointer-events:none;font-size:13px}
+#teachList{margin:8px 0;padding-left:24px}
+#teachList li{margin-bottom:4px}
+#teachList button{margin-left:10px}
 </style></head><body><div class="shell"><aside class="sidebar">
 <div class="brand"><div class="logo">F</div><div><h1>FloBama OS</h1><p class="sub">Venue desktop</p></div></div>
 <button class="nav active" data-page="dashboard">Overview</button>
@@ -171,7 +183,7 @@ body.wall-dashboard{overflow:hidden}
 <p class="nav-label">Production</p>
 <button class="nav" data-module="production">Production</button><button class="nav" data-module="cameras">Cameras</button><button class="nav" data-page="occupancy">Occupancy</button>
 <p class="nav-label">System</p><button class="nav" data-page="settings">Settings</button><button class="nav" data-module="admin">Venue Administration</button>
-</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.6.1</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
+</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.6.2</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
 <div id="globalMessage" role="status"></div>
 <section class="armform" id="updateform"><h2>App updates</h2><p id="updateStatus">Check the production release for a newer version.</p><div class="actions"><button class="button primary" id="checkUpdate">Check for Updates</button><button class="button primary" id="installUpdate" hidden>Install &amp; Restart</button><button class="button" id="closeUpdate">Close</button></div><p class="hint">Updates are downloaded from FloBama OS, verified, and installed only after your approval. Scans remain disabled after restarting.</p></section>
 <section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p><label>Ecamm Local Runner port <input id="runnerPort" type="number" min="1" max="65535" value="4173"></label><button class="button" id="saveRunner">Save Runner Port</button></section>
@@ -255,16 +267,7 @@ body.wall-dashboard{overflow:hidden}
 <div class="actions" style="margin-bottom:14px"><button class="button" id="reconnect">Pair / Reconnect</button><button class="button" id="arm">Enable Local Scans</button><button class="button danger" id="disarm">Disable Scans</button><button class="button primary" id="scan">Scan Now</button><button class="button" id="calibration">Camera Setup</button></div>
 <p class="hint" style="margin:0 0 14px">Use <strong>Disable Scans</strong> before recording or going live. Ecamm won’t pause these scans.</p>
 <div class="notice" id="notice"></div>
-<section class="panel" id="calibrationPanel" hidden style="margin-bottom:14px">
-  <h2>Set up scan zones</h2>
-  <p class="hint">Off-show only. Open the zone editor, click Disable all scans, then start Camera Setup here. Keep other PTZ controllers idle. Use short moves while watching Live Camera.</p>
-  <div class="actions" style="margin-top:10px"><button class="button" id="zoneEditor">Open zone editor</button><button class="button primary" id="calibrationStart">Start Camera Setup</button><button class="button" id="calibrationEnd">End setup</button></div>
-  <div id="calibrationControls" hidden>
-    <div class="actions" style="margin-top:12px"><button class="button" data-adjust="left">Pan left</button><button class="button" data-adjust="right">Pan right</button><button class="button" data-adjust="up">Tilt up</button><button class="button" data-adjust="down">Tilt down</button><button class="button" data-adjust="zoomout">Zoom out</button><button class="button" data-adjust="zoomin">Zoom in</button></div>
-    <div class="actions" style="margin-top:12px"><label class="venue-field"><span>Preset slot (0–99)</span><input class="venue-input" id="calibrationSlot" type="number" min="0" max="99" placeholder="Slot"></label><button class="button" id="recallSlot">Recall preset</button><button class="button" id="saveSlot">Save current framing</button><button class="button" id="draftZone">Use slot in zone editor</button></div>
-    <p class="hint">Use a free slot for a new zone. Saving overwrites the chosen camera preset. Check the shot again before re-enabling scans.</p>
-  </div>
-</section>
+
 <section class="armform" id="armform"><h2>Arm the local camera scanner</h2><p>Only enable this after testing the presets and confirming that any third-party or physical PTZ controllers are isolated. FloBama OS must also have scans enabled, and you must disable scans before recording or going live. Ecamm will not pause scans for you.</p>
 <label><input type="checkbox" id="confirmed"> I verified the presets and isolated external PTZ controls. I’ll disable scans before recording or going live.</label>
 <label>Arm duration <input id="hours" type="number" min="1" max="8" value="1"> hours</label><div class="actions"><button class="button primary" id="confirm">Enable</button><button class="button" id="cancel">Cancel</button></div></section>
@@ -282,14 +285,45 @@ body.wall-dashboard{overflow:hidden}
 <div class="live-controls"><div class="fields"><label>NDI source <select id="liveCamera"><option value="">Looking for cameras…</option></select></label><label>AI refresh <select id="liveRate"><option value="2">2 fps · Low</option><option value="5" selected>5 fps · Balanced</option><option value="8">8 fps · Fast</option></select></label></div><div class="actions"><button id="liveStart" class="button primary">Start Live AI</button><button id="liveStop" class="button">Stop Live AI</button></div></div>
 <p class="hint" id="liveReason">Live AI is read-only. Scans use calibrated pan-and-zoom presets. Use Disable Scans before recording or going live.</p>
 <div class="view-tabs"><button class="active" id="liveTab">Live camera</button><button id="zonesTab">Zone snapshots</button></div>
-<div class="layout"><section class="panel">
+<div class="layout" id="cameraLayout"><section class="panel">
 <div id="liveView"><div class="view-title"><h2>Live AI monitor</h2><span id="liveBadge" class="live-badge">STOPPED</span></div>
 <div class="live-stage"><p id="livePlaceholder" class="live-placeholder">Select a registered NDI camera and click Start Live AI. Person detections and their current camera count will appear on the live image.</p><canvas id="liveCanvas" hidden></canvas><div class="live-label" id="liveLabel" hidden>● LIVE</div></div>
 <div class="caption"><span id="liveFrameTime">No live frame</span><span><i class="key"></i>Visible person detection</span></div>
 <p class="hint">Dots update with the genuine NDI image. The live count is not added frame-by-frame to the room subtotal.</p></div>
 <div id="snapshotView" hidden><h2 id="frameTitle">Camera analysis</h2><div id="viewer" class="viewer"><div class="placeholder" id="empty">The actual NDI image and AI detections appear here when a room scan runs.</div><div id="imagewrap" class="imagewrap" hidden><img id="frame" alt="Locally analyzed room-zone camera frame"><div class="analysis-layer" id="layer"></div></div></div>
 <div class="caption"><span id="frameTime">No image captured</span><div class="legend"><span><i class="key"></i>Counted</span><span><i class="key gray"></i>Outside zone</span></div></div></div></section>
-<aside class="panel"><h2>Pan-and-zoom zones</h2><div id="zones"><p class="hint">Captured zones will appear during scans.</p></div><p id="partial" class="hint"></p><p class="hint">Zone counts stay in the sweep after people leave the shot. This estimates occupancy across the room, not entries or exits. Select a zone to inspect its median-count frame. Orange lines identify the counting area; blue boxes exclude projector and TV pictures.</p></aside></div>
+<aside class="panel" id="calibrationPanel" hidden>
+  <h2>Set up scan zones</h2><div id="setupMessage" role="status"></div>
+  <p class="hint">Off-show only. Open the zone editor, click Disable all scans, then start Camera Setup here. Keep other PTZ controllers idle. Use short moves while watching Live Camera.</p>
+  <div class="actions" style="margin-top:10px"><button class="button" id="zoneEditor">Open zone editor</button><button class="button primary" id="calibrationStart">Start Camera Setup</button><button class="button" id="calibrationEnd">End setup</button><button class="button" id="reviewTeach" hidden>Review captured zones</button></div>
+  <div id="calibrationControls" hidden>
+    <div class="actions" style="margin-top:12px;align-items:center">
+      <div id="cameraStick" tabindex="0" role="group" aria-label="Camera joystick. Drag or hold the arrow keys to aim. Release to stop requesting moves." aria-disabled="true">
+        <span class="stick-arrow" style="left:52px;top:5px">↑</span><span class="stick-arrow" style="left:52px;bottom:5px">↓</span>
+        <span class="stick-arrow" style="left:6px;top:48px">←</span><span class="stick-arrow" style="right:6px;top:48px">→</span><span class="stick-nub" aria-hidden="true"></span>
+      </div>
+      <div><p class="hint">Drag to pan or tilt. Release to stop. Arrow keys also work.</p>
+      <div class="actions" style="margin-top:6px"><button class="button" data-adjust="zoomout">Zoom out</button><button class="button" data-adjust="zoomin">Zoom in</button></div></div>
+    </div>
+    <div id="teaching" style="margin-top:12px">
+      <h3>Teach the sweep</h3>
+      <p class="hint">Reserve known-empty camera slots once, then aim and save each zone. The camera cannot tell FloBama OS what is already in a slot.</p>
+      <div class="actions" style="margin-top:8px">
+        <label class="venue-field"><span>First unused slot (0–99)</span><input class="venue-input" type="number" min="0" max="99" id="teachFirst"></label>
+        <label class="venue-field"><span>Number of slots (1–6)</span><input class="venue-input" type="number" min="1" max="6" value="6" id="teachCount"></label>
+        <button class="button" id="reserveTeach">Reserve slots</button>
+      </div>
+      <div class="actions" style="margin-top:8px"><label class="venue-field"><span>Zone name (optional)</span><input class="venue-input" type="text" maxlength="40" id="teachName" placeholder="e.g. Back tables"></label>
+      <button class="button primary" id="teachSave">Save current view as zone</button></div>
+      <p class="hint" id="teachStatus" aria-live="polite"></p>
+      <ol id="teachList"></ol>
+    </div>
+    <details style="margin-top:12px"><summary>Manual camera presets</summary>
+    <div class="actions" style="margin-top:8px"><label class="venue-field"><span>Preset slot (0–99)</span><input class="venue-input" id="calibrationSlot" type="number" min="0" max="99" placeholder="Slot"></label><button class="button" id="recallSlot">Recall preset</button><button class="button" id="saveSlot">Save current framing</button><button class="button" id="draftZone">Use slot in zone editor</button></div></details>
+
+  </div>
+</aside>
+<aside class="panel" id="zoneSummary"><h2>Pan-and-zoom zones</h2><div id="zones"><p class="hint">Captured zones will appear during scans.</p></div><p id="partial" class="hint"></p><p class="hint">Zone counts stay in the sweep after people leave the shot. This estimates occupancy across the room, not entries or exits. Select a zone to inspect its median-count frame. Orange lines identify the counting area; blue boxes exclude projector and TV pictures.</p></aside></div>
 <footer>Images and detection positions stay on this Mac and are discarded on client restart. Only anonymous counts are sent to FloBama OS. Closing the app disables local scan authorization; estimates are not official occupancy or fire-code counts.</footer>
 </div></section></main></div>
 <script>
@@ -298,6 +332,7 @@ let activePage="dashboard",initialPageChosen=false;
 let current=null,selected=null,rendered=null,inFlight=false,liveId=0,liveGeneration=0,cameraSignature="",liveSelected=null,liveMode=true;
 function leaveOccupancy(next){
  if(activePage!=="occupancy"||next==="occupancy")return;
+ endJoystick();
  void fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"leaveOccupancy"})}).catch(()=>text("globalMessage","Cannot reach Occupancy. Verify scans are disabled before moving cameras."));
 }
 function showPage(page){
@@ -496,7 +531,7 @@ function renderWall(w){
  if(next)focus.append(wallCard(next,"SCHEDULED NEXT",next.duration+" sec · "+deliveryLabel(next)));}
  w.items.forEach((item,i)=>queue.append(wallCard(item,i===w.current?"CURRENT SCHEDULE SLOT":"Slot "+(i+1),item.duration+" sec · "+deliveryLabel(item),i===w.current)));
 }
-function text(id,value){$(id).textContent=value}
+function text(id,value){$(id).textContent=value;if(id==="message")$("setupMessage").textContent=value}
 $("updates").onclick=()=>{$("updateform").classList.add("open");renderUpdate(current?.update)};
 $("closeUpdate").onclick=()=>$("updateform").classList.remove("open");
 $("checkUpdate").onclick=()=>control("updateCheck");
@@ -511,7 +546,7 @@ function renderUpdate(u){
 }
 function diagnostics(){
  const c=current?.connection;
- return ["FloBama OS v"+(current?.update?.current||"0.6.1"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
+ return ["FloBama OS v"+(current?.update?.current||"0.6.2"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");
@@ -529,8 +564,9 @@ $("copyDiagnostics").onclick=async()=>{
 };
 async function control(action,extra={}){
   if(inFlight)return;
-  text("globalMessage","");$("message").textContent="";inFlight=true;refreshButtons();
+  text("globalMessage","");text("message","");inFlight=true;refreshButtons();
   try{const res=await fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});const data=await res.json();text("message",data.message||data.error||"");if(activePage!=="occupancy"||action.startsWith("update")||action==="runnerPort")text("globalMessage",data.message||data.error||"");
+  if(data.ok&&action==="teachZone")$("teachName").value="";
   if(data.ok&&data.runnerSetup)fillRunnerSetup(data.runnerSetup);
   if(action==="runnerOpen")text("runnerSetupStatus",data.message||data.error||"Could not start Local Runner.");
   if(data.ok&&data.restart){
@@ -544,10 +580,90 @@ $("reconnect").onclick=()=>{$("reconnectform").classList.add("open");$("clientTo
 $("cancelConnect").onclick=()=>{$("reconnectform").classList.remove("open");$("clientToken").value=""};
 $("saveConnection").onclick=()=>{const token=$("clientToken").value.trim();$("clientToken").value="";$("reconnectform").classList.remove("open");control("reconnect",{apiBase:$("apiBase").value.trim(),token})};
 const setupSlot=()=>{const val=$("calibrationSlot").value.trim(),preset=Number(val);if(!val||!Number.isInteger(preset)||preset<0||preset>99){text("message","Enter a preset slot between 0 and 99.");return null}return preset};
-$("calibration").onclick=()=>{$("calibrationPanel").hidden=!$("calibrationPanel").hidden};
+const stick=$("cameraStick"), nub=stick.querySelector(".stick-nub");
+let pointer=null, keyHeld=null, joy=null, joyDirection=null;
+function joyRequest(action,extra) {
+ return fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})})
+  .then(r=>r.json()).catch(()=>({ok:false,message:"Could not reach the local client."}));
+}
+function endJoystick(){
+ const active=joy;joy=null;joyDirection=null;keyHeld=null;pointer=null;
+ nub.style.transform="";
+ if(active)void joyRequest("stopJoystick",{gesture:active});
+}
+async function driveJoystick(id){
+ const start=await joyRequest("startJoystick",{gesture:id});
+ if(joy!==id){await joyRequest("stopJoystick",{gesture:id});return;}
+ if(!start.ok){endJoystick();return;}
+ while(joy===id&&current?.calibration?.open&&!document.hidden&&activePage==="occupancy"){
+   if(joyDirection){
+     const result=await joyRequest("moveCalibration",{gesture:id,direction:joyDirection});
+     if(joy!==id)return;
+     if(!result.ok){text("message",result.message||"Camera adjustment unavailable.");break;}
+   }
+   await new Promise(resolve=>setTimeout(resolve,55));
+ }
+ if(joy===id)endJoystick();
+}
+function startJoystick(){
+ if(joy||inFlight||!current?.calibration?.open||current.calibration.busy)return false;
+ joy=crypto.randomUUID();void driveJoystick(joy);refreshButtons();return true;
+}
+function aimStick(x,y){
+ const scale=Math.min(1,34/Math.max(1,Math.hypot(x,y)));x*=scale;y*=scale;
+ nub.style.transform="translate("+x+"px,"+y+"px)";
+ joyDirection=Math.hypot(x,y)<11?null:Math.abs(x)>=Math.abs(y)?(x<0?"left":"right"):(y<0?"up":"down");
+}
+function pointStick(e){
+ const r=stick.getBoundingClientRect();aimStick(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);
+}
+stick.onpointerdown=e=>{if(e.button!==0||!startJoystick())return;pointer=e.pointerId;stick.setPointerCapture(pointer);pointStick(e);};
+stick.onpointermove=e=>{if(e.pointerId===pointer)pointStick(e);};
+stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===pointer){endJoystick();refreshButtons();}};
+stick.onkeydown=e=>{
+ const arrows={ArrowLeft:[-34,0],ArrowRight:[34,0],ArrowUp:[0,-34],ArrowDown:[0,34]};
+ if(!arrows[e.key])return;e.preventDefault();
+ if(!keyHeld&&startJoystick()){keyHeld=e.key;aimStick(...arrows[e.key]);}
+};
+stick.onkeyup=e=>{if(e.key===keyHeld){endJoystick();refreshButtons();}};
+stick.onblur=()=>{endJoystick();refreshButtons();};
+window.addEventListener("blur",()=>{endJoystick();refreshButtons();});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){endJoystick();refreshButtons();}});
+$("reserveTeach").onclick=()=>{
+ const first=$("teachFirst").valueAsNumber,count=$("teachCount").valueAsNumber;
+ if(!Number.isInteger(first)||first<0||!Number.isInteger(count)||count<1||count>6||first+count>100){text("message","Enter a valid first slot and range of 1–6.");return;}
+ if(confirm("Confirm camera slots "+first+"–"+(first+count-1)+" are unused. Saving a view writes to the camera and can overwrite an existing preset if the slot is not empty."))
+   void control("reserveTeachingSlots",{first,count,confirmation:"UNUSED_SLOTS"});
+};
+$("teachSave").onclick=()=>control("teachZone",{label:$("teachName").value});
+$("reviewTeach").onclick=()=>control("openZoneEditor",{taught:true});
+let teachListKey="";
+function renderTeaching(setup){
+ const zones=setup?.taught??[],key=JSON.stringify(zones);
+ $("reviewTeach").hidden=!zones.length;
+ $("reviewTeach").disabled=inFlight||!!joy;
+ $("teachSave").disabled=inFlight||!!joy||!setup?.open||!!setup?.busy||setup.nextSlot==null;
+ text("teachStatus",setup?.nextSlot!=null?"Ready to save the next zone.":setup?.pool?"No free slots left in this range. Review the captured zones.":"Reserve empty slots to start capturing views.");
+ if(key!==teachListKey){
+   teachListKey=key;
+   $("teachList").replaceChildren(...zones.map(z=>{
+     const li=document.createElement("li");li.textContent=z.label;
+     const b=document.createElement("button");b.className="button";b.textContent="Recall";b.setAttribute("aria-label","Recall "+z.label);b.onclick=()=>control("recallCalibration",{preset:z.preset});li.append(b);return li;
+   }));
+ }
+}
+$("calibration").onclick=()=>{
+ if(current?.calibration?.open){$("calibrationPanel").scrollIntoView({block:"nearest"});return;}
+ endJoystick();
+ const open=$("calibrationPanel").hidden;
+ $("calibrationPanel").hidden=!open;
+ $("zoneSummary").hidden=open;
+ $("cameraLayout").classList.toggle("teaching-open",open);
+ if(open){showLive(true);$("calibrationPanel").scrollIntoView({block:"nearest"});}
+};
 $("zoneEditor").onclick=()=>control("openZoneEditor");
 $("calibrationStart").onclick=()=>{if(confirm("Is the camera off-show, with no recording or stream and no other PTZ controllers in use?")){showLive(true);control("beginCalibration",{confirmation:"OFF_SHOW"});}};
-$("calibrationEnd").onclick=()=>control("endCalibration");
+$("calibrationEnd").onclick=()=>{endJoystick();control("endCalibration");};
 for(const b of $("calibrationControls").querySelectorAll("[data-adjust]"))b.onclick=()=>control("moveCalibration",{direction:b.dataset.adjust});
 $("recallSlot").onclick=()=>{const preset=setupSlot();if(preset!=null)control("recallCalibration",{preset})};
 $("saveSlot").onclick=()=>{const preset=setupSlot();if(preset!=null&&confirm("Save this framing into camera preset "+preset+"? This overwrites whatever is currently in that slot."))control("saveCalibration",{preset,confirmPreset:preset})};
@@ -559,7 +675,7 @@ $("confirm").onclick=()=>{
  if(!$("confirmed").checked||!Number.isInteger(hours)||hours<1||hours>8){text("message","Confirm manual pause and controller isolation and choose 1–8 hours.");return;}
  $("armform").classList.remove("open");control("arm",{confirmation:"OPERATOR_PAUSE",hours});
 };
-$("disarm").onclick=()=>{$("armform").classList.remove("open");control("disarm")};
+$("disarm").onclick=()=>{endJoystick();$("armform").classList.remove("open");control("disarm")};
 $("scan").onclick=()=>control("scan");
 $("liveStart").onclick=()=>{showLive(true);control("liveStart")};
 $("liveStop").onclick=()=>{clearLive("Live AI stopped.");control("liveStop")};
@@ -575,7 +691,10 @@ function refreshButtons(){
  $("calibrationControls").hidden=!setup?.open;
  $("calibrationStart").disabled=inFlight||!setup||!!setup.open||!!setup.busy||!!current?.armed||!!current?.scanning;
  $("calibrationEnd").disabled=inFlight||!setup?.open;
- for(const b of $("calibrationControls").querySelectorAll("button"))b.disabled=inFlight||!setup?.open||!!setup?.busy;
+ if(joy&&(!setup?.open||activePage!=="occupancy"))endJoystick();
+ renderTeaching(setup);
+ stick.setAttribute("aria-disabled",String(!setup?.open||inFlight));
+ for(const b of $("calibrationControls").querySelectorAll("button"))if(b.id!=="teachSave")b.disabled=inFlight||!!joy||!setup?.open||!!setup?.busy;
  $("arm").disabled||=!!setup?.open||!!setup?.busy;
  $("reconnect").disabled=inFlight||!current||current.scanning||!!setup?.open;
  $("disarm").disabled=inFlight||!current;

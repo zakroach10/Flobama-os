@@ -30,12 +30,20 @@ export async function saveOccupancySettings(input: unknown) {
   const camera = await g.admin.from("camera_sources").select("id").eq("venue_id", g.venueId).eq("source_key", s.sourceKey)
     .eq("protocol", "ndi_ptz").eq("is_program_output", false).eq("is_simulated", false).maybeSingle();
   if (camera.error || !camera.data) return { ok: false, message: "Select a physical NDI camera from this venue." };
-  const { error } = await g.admin.from("occupancy_settings").upsert({
+  const patch = {
     venue_id: g.venueId, enabled: s.enabled, automatic: s.automatic, interval_minutes: s.intervalMinutes,
     camera_source_key: s.sourceKey, presets: s.zones, return_preset: s.returnPreset,
     calibrated: s.calibrated, request_at: null, updated_at: new Date().toISOString(),
-  });
-  if (error) return { ok: false, message: "Settings not saved. Apply the occupancy migration." };
+  };
+  if(s.expectedRevision){
+    if(s.enabled)return {ok:false,message:"Save the new zone list before enabling scans."};
+    const result=await g.admin.from("occupancy_settings").update(patch).eq("venue_id",g.venueId)
+      .eq("camera_source_key",s.sourceKey).eq("updated_at",s.expectedRevision).eq("enabled",false).is("active_run",null).select("venue_id").maybeSingle();
+    if(result.error||!result.data)return {ok:false,message:"The scan settings changed. Reopen the captured zones and review again."};
+  }else{
+    const {error}=await g.admin.from("occupancy_settings").upsert(patch);
+    if(error)return {ok:false,message:"Settings not saved. Apply the occupancy migration."};
+  }
   refreshed();
   return { ok: true, message: "Occupancy settings saved." };
 }

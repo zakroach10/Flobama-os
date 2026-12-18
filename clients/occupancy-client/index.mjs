@@ -5,7 +5,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { localInterlock, localEcammStatus, OPERATOR_SCAN_MODE, createApi, connectionError, nativeCommand, performScan, sweepSubtotal } from "./lib.mjs";
+import { localInterlock, localEcammStatus, OPERATOR_SCAN_MODE, createApi, connectionError, nativeCommand, performScan, sweepSubtotal, nextTeachingSlot, cleanTaughtZones } from "./lib.mjs";
 import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
 import { createUpdater } from "./updater.mjs";
@@ -40,6 +40,9 @@ const saveSettings=async patch=>{const saved={...raw,...patch};await writeFile(c
 let requestApi=createApi(config);
 const shutdown=new AbortController();
 let calibrationUntil=0,calibrationEpoch=0,calibrationBusy=false,lastCalibrationSource=null;
+let teachingPool=null, teachingProtected=null, lastCalibrationTarget=null, joystickSession=null;
+const taughtZones=()=>lastCalibrationSource&&raw.teachingDraft?.camera===lastCalibrationSource&&raw.teachingDraft?.target===lastCalibrationTarget
+  ?cleanTaughtZones(raw.teachingDraft.zones):[];
 let activeController=null,manualQueued=false,uiSeenAt=0,serial=0,armedUntil=null;
 let frames=[],total=null,completedAt=null,sweepState="idle",sweepZones=0,scanning=false,connected=false,ready=false;
 let status=enabled?"Connecting…":"Disabled",reason=enabled?"Local scans are disabled.":"Occupancy is optional. Enable it in Settings.",previewState="";
@@ -67,7 +70,7 @@ const local=async()=>{
   return localInterlock(config);
 };
 const disarm=async(message="Local scans disabled.")=>{
-  calibrationUntil=0;calibrationEpoch++;lastCalibrationSource=null;monitor.setCalibrationKey(null);
+  calibrationUntil=0;calibrationEpoch++;teachingPool=null;joystickSession=null;lastCalibrationSource=null;lastCalibrationTarget=null;monitor.setCalibrationKey(null);
   manualQueued=false;
   armedUntil=null;
   ready=false;
@@ -111,7 +114,7 @@ const state=()=>{const actor=desktop.active(),camera=cameraAccess();return {
   update:updater.state(),runnerPort:config.runnerPort,updating,
   connection:{address:url.protocol==='https:'?new URL(config.apiBase).origin:"Local test",error:camera?lastConnectionError:"",lastSuccess:camera&&lastPoll?new Date(lastPoll).toISOString():null,connecting:reconnecting},
   armed:camera&&Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil:camera?armedUntil:null,total:camera?total:null,completedAt:camera?completedAt:null,status:camera?status:"Restricted",reason:camera?reason:"Camera access is not available.",previewState:camera?previewState:"",monitor:camera?monitor.state():null,
-  calibration:camera&&actor?.configureOccupancy?{open:calibrationUntil>Date.now(),busy:calibrationBusy}:null,
+  calibration:camera&&actor?.configureOccupancy?{open:calibrationUntil>Date.now(),busy:calibrationBusy,taught:taughtZones(),pool:teachingPool,nextSlot:nextTeachingSlot(teachingPool,teachingProtected,taughtZones())}:null,
   sweepState:camera?sweepState:"idle",sweepZones:camera?sweepZones:0,runningTotal:camera?sweepSubtotal(frames,sweepState):null,
   frames:camera?frames.map(({preview,...frame})=>({...frame,hasImage:Boolean(preview),detections:preview?.detections??[]})):[],
 }};
@@ -174,16 +177,25 @@ const ui=await startLocalUi({
     if(input.action==="openZoneEditor"){
       if(!actor.configureOccupancy||!cameraAccess()||process.platform!=="darwin")return {ok:false,message:"Occupancy administrator access required."};
       const target=new URL("/cameras/occupancy",DESKTOP_ORIGIN);
-      if(lastCalibrationSource&&Number.isInteger(input.preset)&&input.preset>=0&&input.preset<=99){
+      if(input.taught===true){
+        const zones=taughtZones();
+        if(!zones.length)return {ok:false,message:"Save a zone before opening the review."};
+        target.searchParams.set("camera",lastCalibrationSource);
+        target.searchParams.set("taught",JSON.stringify(zones));
+      }else if(lastCalibrationSource&&Number.isInteger(input.preset)&&input.preset>=0&&input.preset<=99){
         target.searchParams.set("camera",lastCalibrationSource);
         target.searchParams.set("preset",String(input.preset));
       }
       try{await promisify(execFile)("/usr/bin/open",[target.href],{timeout:3000});return {ok:true,message:"Zone editor opened in your browser."};}
       catch{return {ok:false,message:"Open Cameras → Live Occupancy in your browser."};}
     }
-    if(["beginCalibration","endCalibration","moveCalibration","saveCalibration","recallCalibration"].includes(input.action)){
+    if(["beginCalibration","endCalibration","moveCalibration","saveCalibration","recallCalibration","reserveTeachingSlots","teachZone","startJoystick","stopJoystick"].includes(input.action)){
       if(!actor.configureOccupancy||!cameraAccess()||process.platform!=="darwin")return {ok:false,message:"Occupancy administrator access required on the Mac."};
-      if(input.action==="endCalibration"){calibrationUntil=0;calibrationEpoch++;monitor.setCalibrationKey(null);return {ok:true,message:"Camera adjustment ended. Scans remain disabled."};}
+      if(input.action==="stopJoystick"){
+        if(joystickSession===input.gesture)joystickSession=null;
+        return {ok:true};
+      }
+      if(input.action==="endCalibration"){calibrationUntil=0;calibrationEpoch++;teachingPool=null;joystickSession=null;monitor.setCalibrationKey(null);return {ok:true,message:"Camera adjustment ended. Scans remain disabled."};}
       if(!enabled||!helperAvailable||Date.now()-uiSeenAt>10000||scanning||armedUntil||reconnecting||calibrationBusy)return {ok:false,message:"Stop scans and verify the NDI helper before adjusting the camera."};
       const generation=calibrationEpoch;
       const authorized=()=>calibrationEpoch===generation&&cameraAccess()&&desktop.active()?.userId===actor.userId&&desktop.active()?.configureOccupancy===true&&
@@ -197,6 +209,11 @@ const ui=await startLocalUi({
       };
       if(input.action==="beginCalibration"&&input.confirmation!=="OFF_SHOW")return {ok:false,message:"Confirm the camera is off-show and other controllers are isolated."};
       if(input.action!=="beginCalibration"&&calibrationUntil<=Date.now())return {ok:false,message:"Open Camera Setup again."};
+      if(input.action==="startJoystick"){
+        if(!/^[0-9a-f-]{36}$/.test(input.gesture??""))return {ok:false};
+        joystickSession=input.gesture;
+        return {ok:true};
+      }
       if(input.action==="moveCalibration"&&!["left","right","up","down","zoomin","zoomout"].includes(input.direction))return {ok:false,message:"Choose a camera adjustment."};
       if(["saveCalibration","recallCalibration"].includes(input.action)&&(!Number.isInteger(input.preset)||input.preset<0||input.preset>99))return {ok:false,message:"Enter a preset slot from 0 to 99."};
       if(input.action==="saveCalibration"&&input.confirmPreset!==input.preset)return {ok:false,message:"Confirm the exact slot before saving."};
@@ -205,19 +222,46 @@ const ui=await startLocalUi({
         const target=await permit();
         if(input.action==="beginCalibration"){
           calibrationUntil=Date.now()+600000;
-          lastCalibrationSource=target.sourceKey;
+          lastCalibrationSource=target.sourceKey;lastCalibrationTarget=target.source;
+          teachingPool=null;teachingProtected=target.protectedSlots;joystickSession=null;
+          const previous=taughtZones();
+          if(previous.length&&previous.every(z=>target.configuredSlots?.includes(z.preset)))await saveSettings({teachingDraft:null});
           monitor.setCalibrationKey(target.sourceKey);monitor.setRequested(true);
           return {ok:true,message:"Camera Setup ready. Use short adjustments while watching the live view."};
         }
-        if(target.sourceKey!==lastCalibrationSource)throw Error("Scan camera changed; reopen Camera Setup.");
-        const verb=input.action==="moveCalibration"?"nudge":input.action==="saveCalibration"?"store":"recall";
-        const args=[verb,target.source,String(verb==="nudge"?input.direction:input.preset)];
+        if(target.sourceKey!==lastCalibrationSource||target.source!==lastCalibrationTarget)throw Error("Scan camera changed; reopen Camera Setup.");
+        teachingProtected=target.protectedSlots;
+        if(input.action==="reserveTeachingSlots"){
+          const pool={first:input.first,count:input.count};
+          if(input.confirmation!=="UNUSED_SLOTS"||nextTeachingSlot(pool,teachingProtected,taughtZones())==null)
+            throw Error("Choose an unused range of 1–6 slots that does not include an existing scan or return preset.");
+          teachingPool=pool;
+          return {ok:true,message:"Slots reserved for this setup. Aim the camera and save each view."};
+        }
+        const teaching=input.action==="teachZone", drafts=taughtZones();
+        const preset=teaching?nextTeachingSlot(teachingPool,teachingProtected,drafts):input.preset;
+        if(teaching&&preset==null)throw Error("No free teaching slots remain. Review your captured zones.");
+        if(input.action==="saveCalibration"&&drafts.some(z=>z.preset===preset))throw Error("This slot belongs to a captured zone. Review it before changing the framing.");
+        let label=typeof input.label==="string"?input.label.trim().slice(0,40):"";
+        if(!label){let n=1;while(drafts.some(z=>z.label.toLowerCase()==="zone "+n))n++;label="Zone "+n;}
+        if(teaching&&drafts.some(z=>z.label.toLowerCase()===label.toLowerCase()))throw Error("Choose a different zone name.");
+        const gesture=input.gesture;
+        if(gesture!==undefined&&joystickSession!==gesture)throw Error("Joystick released.");
+        const verb=input.action==="moveCalibration"?"nudge":(teaching||input.action==="saveCalibration")?"store":"recall";
+        const args=[verb,target.source,String(verb==="nudge"?input.direction:preset)];
         const out=await nativeCommand(config)(args,undefined,async()=>{
           if(calibrationUntil<=Date.now())throw Error("Camera setup ended.");
           const next=await permit();
           if(calibrationUntil<=Date.now()||next.source!==target.source||next.sourceKey!==target.sourceKey)throw Error("Setup ended or the camera changed.");
+          if(gesture!==undefined&&joystickSession!==gesture)throw Error("Joystick released.");
+          if(teaching&&(next.revision!==target.revision||nextTeachingSlot(teachingPool,next.protectedSlots,drafts)!==preset))
+            throw Error("Scan settings changed; review the reserved slots again.");
         });
         if(out.ok!==true)throw Error("Camera did not accept the command.");
+        if(teaching){
+          await saveSettings({teachingDraft:{camera:target.sourceKey,target:target.source,zones:[...drafts,{preset,label}]}});
+          return {ok:true,message:label+" captured. Recall it to verify the framing, or aim and save the next zone."};
+        }
         return {ok:true,message:verb==="store"?"Preset "+input.preset+" save sent. Recall it to verify before adding the zone.":verb==="recall"?"Preset recall sent; verify the picture.":"Adjustment sent. Check the live picture."};
       }catch(error){return {ok:false,message:(error instanceof Error?error.message:"Camera setup unavailable.").slice(0,180)};}
       finally{calibrationBusy=false;}

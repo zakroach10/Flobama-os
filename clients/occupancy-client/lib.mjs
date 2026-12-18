@@ -236,3 +236,27 @@ export function validPreview(preview,count) {
   if(detections.length!==preview.detections.length || detections.filter(p=>p.counted).length!==count) return null;
   return {jpeg:preview.jpeg,width:preview.width,height:preview.height,detections:detections.map(p=>({x:p.x,y:p.y,counted:p.counted}))};
 }
+
+// NDI cannot enumerate what a camera has stored. An operator must designate
+// an unused range; never consume slots already assigned in the scan plan.
+export function nextTeachingSlot(pool,protectedSlots,drafts) {
+  if(!pool||!Number.isInteger(pool.first)||!Number.isInteger(pool.count)||
+    pool.first<0||pool.count<1||pool.count>6||pool.first+pool.count>100)return null;
+  if(!Array.isArray(protectedSlots)||!protectedSlots.every(v=>Number.isInteger(v)&&v>=0&&v<=99)||
+    !Array.isArray(drafts)||drafts.length>=6)return null;
+  const available=Array.from({length:pool.count},(_,i)=>pool.first+i);
+  if(available.some(slot=>protectedSlots.includes(slot)))return null;
+  return available.find(slot=>!drafts.some(zone=>zone.preset===slot))??null;
+}
+
+export function cleanTaughtZones(value) {
+  if(!Array.isArray(value))return [];
+  const zones=[];
+  for(const z of value){
+    if(zones.length===6)break;
+    if(!z||!Number.isInteger(z.preset)||z.preset<0||z.preset>99||
+      typeof z.label!=="string"||!z.label.trim()||z.label.length>40||zones.some(p=>p.preset===z.preset))continue;
+    zones.push({preset:z.preset,label:z.label.trim()});
+  }
+  return zones;
+}
