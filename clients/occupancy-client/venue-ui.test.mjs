@@ -98,3 +98,19 @@ test("canceling a wall confirmation sends no request",async()=>{
  await find(nodes.get("venueBody"),"Run Ad Roll").onclick();
  assert.equal(calls.length,2,"only initial reads occur");
 });
+
+test("lazy cue thumbnail is mounted before load and falls back to the available still",async()=>{
+ const {nodes,calls,window}=fixture();
+ const scene={id:"art",title:"Test cue",kind:"media",artist_id:"artist",media_kind:"image",
+  preview_url:"https://example.com/still.png",asset_url:"https://example.com/actual.png"};
+ window.venueUI.open("wall");calls[0].resolve({...response("House"),scenes:[scene]});await tick();
+ calls[1].resolve({ok:true,listings:[]});await tick();
+ const frame=nodes.get("studioInlinePicker").querySelector(".visual-card").firstChild;
+ const [placeholder,img]=frame.children;
+ assert.equal(placeholder.textContent,"IMAGE");
+ assert.equal(img.loading,"lazy");
+ assert.equal(img.src,scene.preview_url);
+ img.onerror();assert.equal(img.src,scene.asset_url);
+ img.onload();assert.deepEqual(frame.children,[img]);
+ assert.equal(calls.length,2);
+});

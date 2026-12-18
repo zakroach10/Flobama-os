@@ -18,7 +18,70 @@
  const duration=()=>choose([[5,"5 minutes"],[15,"15 minutes"],[30,"30 minutes"],["tonight","Tonight"]],"15");
  const durationValue=e=>e.value==="tonight"?e.value:Number(e.value);
  const safeUrl=url=>{try{const u=new URL(url);return u.protocol==="https:"&&!u.username&&!u.password?u.href:null}catch{return null}};
- const thumb=(url,label)=>{const frame=div("venue-thumb",element("span","media-placeholder",label||"MEDIA"));const src=safeUrl(url);if(src){const img=element("img");img.alt=label||"Visual preview";img.loading="lazy";img.referrerPolicy="no-referrer";img.onload=()=>frame.replaceChildren(img);img.onerror=()=>{};img.src=src;}return frame};
+ // A lazy image must be attached and laid out before WebKit will request it.
+ const thumb=(url,label,fallback,alternate)=>{
+  const placeholder=element("span","media-placeholder",label||"MEDIA");
+  const frame=div("venue-thumb",placeholder);
+  const src=safeUrl(url);
+  if(!src){fallback?.(frame);return frame}
+  const img=element("img");img.alt="";img.className="thumb-pending";
+  img.loading="lazy";img.referrerPolicy="no-referrer";
+  img.onload=()=>{img.className="";frame.replaceChildren(img)};
+  img.onerror=()=>{const next=safeUrl(alternate);if(next&&img.src!==next){img.src=next;return}frame.replaceChildren(placeholder);fallback?.(frame)};
+  frame.append(img);img.src=src;
+  return frame;
+ };
+ const sceneAsset=s=>safeUrl(s?.asset_url)||safeUrl(s?.public_url);
+ let frameObserver=null,frameLoads=0;
+ const frameQueue=[], frameCache=new Map(),framePending=new Map(),frameJobs=new WeakMap();
+ function drainFrames(){
+  while(frameLoads<2&&frameQueue.length){
+   const {frame,src}=frameQueue.shift();
+   if(!frame.isConnected)continue;
+   const paint=still=>{if(still&&frame.isConnected){const canvas=element("canvas");canvas.width=still.width;canvas.height=still.height;canvas.getContext("2d").drawImage(still,0,0);frame.replaceChildren(canvas)}};
+   if(frameCache.has(src)){paint(frameCache.get(src));continue}
+   const pending=framePending.get(src);if(pending){pending.push(paint);continue}
+   framePending.set(src,[paint]);frameLoads++;
+   const video=element("video");video.muted=true;video.playsInline=true;video.preload="auto";
+   const done=(still)=>{
+    clearTimeout(timer);video.onloadeddata=video.onerror=null;video.removeAttribute("src");video.load();
+    if(frameCache.size>=96)frameCache.delete(frameCache.keys().next().value);
+    frameCache.set(src,still);
+    const callbacks=framePending.get(src)||[];framePending.delete(src);frameLoads--;
+    for(const callback of callbacks)callback(still);
+    drainFrames();
+   };
+   const timer=setTimeout(()=>done(null),8000);
+   video.onloadeddata=()=>{
+    if(!video.videoWidth||!video.videoHeight){done(null);return}
+    const canvas=element("canvas");canvas.width=Math.min(320,video.videoWidth);canvas.height=Math.max(1,Math.round(canvas.width*video.videoHeight/video.videoWidth));
+    try{const ctx=canvas.getContext("2d");if(!ctx){done(null);return}ctx.drawImage(video,0,0,canvas.width,canvas.height)}catch{done(null);return}
+    done(canvas);
+   };
+   video.onerror=()=>done(null);video.src=src;
+  }
+ }
+ function queueFrame(frame,src){
+  if(typeof IntersectionObserver!=="function")return;
+  frameJobs.set(frame,src);
+  frameObserver??=new IntersectionObserver(entries=>{
+   for(const entry of entries){
+    if(!entry.isIntersecting)continue;
+    frameObserver?.unobserve(entry.target);
+    const src=frameJobs.get(entry.target);if(src)frameQueue.push({frame:entry.target,src});
+   }
+   drainFrames();
+  });
+  frameObserver.observe(frame);
+ }
+ function sceneThumb(scene,label,videoFrame=false){
+  const src=sceneAsset(scene);
+  if(scene?.kind==="media"&&scene.media_kind==="video"){
+   return thumb(scene.preview_url,label,src&&videoFrame?frame=>queueFrame(frame,src):null);
+  }
+  const still=safeUrl(scene?.preview_url);
+  return thumb(still||src,label,null,src);
+ }
  const note=(message,kind="info")=>{status.textContent=message;status.dataset.kind=kind;};
  const canUse=key=>current?.desktop?.modules?.includes(key)===true;
  const bridge=async(key,operation,input={})=>{
@@ -320,7 +383,7 @@
     (current?.runner?.obsConnected&&current.runner.programScene?" · OBS: "+current.runner.programScene:"");
  }
  function studioRow(scene,title,detail,actions=[]){
-  return div("studio-row",thumb(scene?.preview_url,scene?.kind==="obs"?"OBS":scene?.media_kind==="video"?"VIDEO":"MEDIA"),
+  return div("studio-row",sceneThumb(scene,scene?.kind==="obs"?"OBS":scene?.media_kind==="video"?"VIDEO":"MEDIA"),
    div("studio-row-copy",element("strong","",title),element("small","hint",detail)),div("actions",...actions));
  }
  function studioTake(s,label="Take"){
@@ -513,24 +576,27 @@
    const chosen=(data.scenes||[]).find(scene=>scene.id===selected?.id&&includes(scene));
    if(embedded){preview.hidden=!chosen;layout.classList.toggle("has-cue-preview",Boolean(chosen));}
    if(!chosen){if(!embedded)preview.append(small("Select a cue to preview it. This never changes the wall."));return}
-   const videoSrc=chosen.media_kind==="video"?safeUrl(chosen.asset_url):null;
-   let visual=thumb(chosen.preview_url,chosen.kind==="obs"?"OBS SCENE":chosen.media_kind==="video"?"VIDEO":"VISUAL");
-   if(videoSrc){
-    const video=element("video","studio-cue-video");
-    video.controls=true;video.muted=true;video.playsInline=true;video.preload="metadata";
-    if(safeUrl(chosen.preview_url))video.poster=safeUrl(chosen.preview_url);
-    video.setAttribute("aria-label","Preview "+chosen.title);
-    video.src=videoSrc;visual=video;
-   }
+   const videoSrc=chosen.kind==="media"&&chosen.media_kind==="video"?sceneAsset(chosen):null;
+   const still=()=>sceneThumb(chosen,chosen.kind==="obs"?"OBS SCENE":chosen.media_kind==="video"?"VIDEO":"VISUAL");
    const content=chosen.kind==="obs"
     ? small(chosen.preview_url?"Stored scene still.":"This OBS scene has no stored still. Use OBS to verify its picture.")
-    : small(videoSrc?"Video preview is muted and does not play on the wall.":chosen.preview_url?"Media still. Not a live feed.":"No stored still for this upload.");
-   preview.append(div("studio-bin-frame",visual),
+    : small(videoSrc?"Video preview is muted and does not play on the wall.":chosen.preview_url||sceneAsset(chosen)?"Media still. Not a live feed.":"No stored still for this upload.");
+   const frame=div("studio-bin-frame");
+   if(videoSrc){
+    const video=element("video","studio-cue-video");
+    video.controls=true;video.muted=true;video.playsInline=true;video.preload="auto";
+    if(safeUrl(chosen.preview_url))video.poster=safeUrl(chosen.preview_url);
+    video.setAttribute("aria-label","Preview "+chosen.title);
+    video.onerror=()=>{frame.replaceChildren(still());content.textContent="Could not play the video preview.";};
+    frame.append(video);video.src=videoSrc;
+   }else frame.append(still());
+   preview.append(frame,
     div("studio-preview-meta",element("strong","",chosen.title),...(chosen.obs_scene_name?[small("OBS scene: "+chosen.obs_scene_name)]:[]),content),
     div("actions",...(embedded?[]:[button("Preview below live player",()=>wallTab("live"))]),studioTake(chosen,"Take to wall")));
   };
   const draw=()=>{
    libraryQuery=search.value;
+   for(const node of gallery.querySelectorAll?.(".venue-thumb")||[])frameObserver?.unobserve(node);
    gallery.replaceChildren();
    const q=libraryQuery.trim().toLowerCase();
    const candidates=(data.scenes||[]).filter(s=>includes(s)&&[s.title,s.obs_scene_name].some(v=>String(v||"").toLowerCase().includes(q)));
@@ -539,7 +605,7 @@
     const b=button("",()=>{selected=s;gallery.querySelectorAll("button").forEach(e=>{const active=e.dataset.id===s.id;e.classList.toggle("selected",active);e.setAttribute("aria-pressed",String(active))});setPreview();updateManualCue()});
     b.className="visual-card"+(selected?.id===s.id?" selected":"");
     b.dataset.id=s.id;b.setAttribute("aria-pressed",String(selected?.id===s.id));
-    b.append(thumb(s.preview_url,s.kind==="obs"?"OBS SCENE":s.media_kind==="video"?"VIDEO":"IMAGE"),
+    b.append(sceneThumb(s,s.kind==="obs"?"OBS SCENE":s.media_kind==="video"?"VIDEO":"IMAGE",true),
      div("venue-cue-meta",element("strong","",s.title),element("small","",s.obs_scene_name||label)));
     gallery.append(b)
    }
@@ -771,6 +837,7 @@
   const list=div("venue-list");for(const scene of data?.scenes||[]){const e=button("Switch scene",()=>command("scene",{id:scene.id},"Switch Ecamm scene to "+(scene.label||scene.id)+"?"));e.disabled=!data?.canControl;list.append(div("venue-list-row",element("strong","",scene.label||scene.id),e))}body.append(list)
  }
  function render(){
+  frameObserver?.disconnect();frameQueue.length=0;
   body.replaceChildren();
   switch(module){
    case "wall":studioPanel();break;
