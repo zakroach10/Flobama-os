@@ -1,0 +1,12 @@
+# FloBama OS 0.4.2 candidate QA
+
+**Scope:** Dec. 18, 2026, after published Thursday show hours. Checked the candidate on Zak’s personal Mac Studio (Mac14,13, arm64, macOS 27.0 build 26A428; local OBS 30.2.0, not running). Do not use FloBama computers for this pass. The production OBS configurations, runner, stream, recording and LED wall output were not modified. No camera was armed or moved.
+
+| Check | Evidence and outcome |
+| --- | --- |
+| Candidate provenance | PR #159, commit `350b34e3cedb6062c14d5226e2083985130c2933`, client version 0.4.2. Vercel check passed; macOS CI compiled Swift and checked the archives. |
+| Local Mac install | Compiled the AppKit window locally. Both ZIPs passed integrity checks. Installed a separate copy in the user’s Applications folder and verified the installed signed window and disarmed startup. The optional NDI SDK was not installed. This is not a venue runner install. |
+| Offline regression | 36 Node client tests passed; TypeScript passed. After installing the Local Runner’s locked dependencies in the QA checkout without running the runner, Vitest: 585 passed, one skipped, all 79 files passed. The previous full run could not load two Ecamm suites without those dependencies. The cookie test incorrectly expected an explicit delete (Max-Age=0) to be changed to a 400-day cookie; updated the test to preserve expiration and exercise sign-out semantics without changing runtime code. |
+| Offline control coverage | Tests cover allowed visual selection and TAKE payload, timer actions, upload validation, and role checks. Added a Server Station check that unavailable tools make no bridge calls, and a playlist edit test that confirms editing does not activate the playlist. Mocked checks are not proof of real storage, timer output, runner or LED wall. |
+| Native sign-in and restart | Pending user sign-in on the Mac and UI-control approval if prompted. No credentials used by QA. Verify same account after quit/relaunch; verify an authorized limited account and sign-out/revocation in a test account. |
+| Production wall, media and venue state | No output commands were sent. Require a venue operator to confirm no performance, recording, or stream is active and independently observe the physical wall while commands come from Zak’s Mac. Capture prior state first and restore it after a known safe test visual. Verify actual playlist, timer, and upload operations only with disposable test entries in an approved window. Do not pair a second runner. |
