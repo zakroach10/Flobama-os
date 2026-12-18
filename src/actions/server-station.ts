@@ -24,6 +24,7 @@ import {
   getLedWallProtection,
 } from "@/lib/server-station/overrides";
 import { parseYoutubeVideoUrl, youtubeWallEndsAt } from "@/lib/screens/youtube";
+import { endTriviaSession } from "@/lib/trivia/runtime";
 import {
   LED_YOUTUBE_WALL_SQL,
   SERVER_STATION_UPLOAD_LIBRARY_SQL,
@@ -269,6 +270,8 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
     if (error) return { ok: false, message: sqlMessage(error.message) };
     const { error: overrideError } = await db.from("led_wall_overrides").delete().eq("venue_id",gate.venueId);
     if (overrideError) return {ok:false,message:"House rotation was saved, but the old override could not be cleared. Refresh state."};
+    // Preserve the manager/admin house-reset behavior for interactive trivia.
+    if (gate.staffContext && gate.actor.role !== "server") await endTriviaSession(db, gate.venueId);
     await writeServerStationAudit(db, {
       venueId: gate.venueId,
       actor: gate.actor,
