@@ -1,4 +1,6 @@
 import {test} from "node:test";
+import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
 import assert from "node:assert/strict";
 import {createDesktopAuthorization,DESKTOP_ORIGIN} from "./desktop-session.mjs";
 import {readRunnerSetup,saveRunnerSetup} from "./runner-setup.mjs";
@@ -47,4 +49,31 @@ test("runner setup stores returned device secret privately without returning it 
     assert.equal(await readFile(path,"utf8"),old);
     assert.equal((await readRunnerSetup(path)).paired,true);
   }finally{await rm(dir,{recursive:true,force:true})}
+});
+
+test("desktopAuthorize passes only validated Runner configuration permission to the native host", async()=>{
+  // Exercise the real endpoint branch without starting a LAN service.
+  const source=readFileSync(new URL("./index.mjs",import.meta.url),"utf8");
+  const branch=source.split('if(input.action==="desktopAuthorize"){')[1]?.split('if(input.action==="updateCheck")')[0];
+  assert.ok(branch);
+  const admin={...operator,userId:"admin-1",role:"admin",modules:["wall"],configureRunner:true};
+  const fixtures=new Map([["valid-admin-grant-12345",admin],["valid-server-grant-1234",operator]]);
+  const desktop=createDesktopAuthorization({now:()=>1000,fetcher:async(_url,{body})=>{
+    const actor=fixtures.get(JSON.parse(body).grant);
+    return actor?Response.json({actor,expiresAt:121000}):new Response("",{status:401});
+  }});
+  const authorize=runInNewContext("(async input=>{"+branch+")",{
+    desktop,clearAuthorizationState:async()=>{},refreshWall:async()=>{},lastAuthorizedActor:null
+  });
+  const req=grant=>authorize({grant,role:"admin",configureRunner:true});
+  const allowed=await req("valid-admin-grant-12345");
+  assert.equal(allowed.ok,true);
+  assert.equal(allowed.actor.configureRunner,true);
+  assert.equal("userId" in allowed.actor,false);
+  const restricted=await req("valid-server-grant-1234");
+  assert.equal(restricted.ok,true);
+  assert.equal(restricted.actor.configureRunner,false);
+  const unverified=await req("invalid-server-grant-1234");
+  assert.equal(unverified.ok,false);
+  assert.equal(unverified.actor,undefined);
 });

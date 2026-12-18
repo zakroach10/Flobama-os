@@ -128,7 +128,8 @@ const ui=await startLocalUi({
       if(!before||before.userId!==actor.userId||before.occupancy!==actor.occupancy||before.configureOccupancy!==actor.configureOccupancy)await clearAuthorizationState("Staff account or permissions changed. Scans disabled.");
       if(desktop.active()?.userId!==actor.userId)return {ok:false,message:"Staff authorization changed."};
       lastAuthorizedActor=actor.userId;void refreshWall();
-      return {ok:true,actor:{name:actor.name,role:actor.role,modules:actor.modules,occupancy:actor.occupancy}};
+      // The native host needs the same validated Runner permission as the Settings UI.
+      return {ok:true,actor:{name:actor.name,role:actor.role,modules:actor.modules,occupancy:actor.occupancy,configureRunner:actor.configureRunner}};
     }
     if(input.action==="updateCheck"){
       try{await updater.check();return {ok:true,message:updater.state().message};}
