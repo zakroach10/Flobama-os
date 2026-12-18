@@ -142,6 +142,12 @@ export function sweepSubtotal(frames, state) {
   return frames.reduce((sum,frame)=>sum+frame.count,0);
 }
 
+export function validScreenMasks(masks) {
+  return masks===undefined || Array.isArray(masks)&&masks.length<=8&&masks.every(m=>m&&
+    [m.left,m.top,m.right,m.bottom].every(v=>Number.isFinite(v)&&v>=0&&v<=1)&&m.left<m.right&&m.top<m.bottom);
+}
+export const maskedPoint=(point,masks=[])=>masks.some(m=>point.x>=m.left&&point.x<=m.right&&point.y>=m.top&&point.y<=m.bottom);
+
 export async function performScan(run, { api, interlock, native, wait = delay, guardIntervalMs=400, signal, onProgress=()=>{} }) {
   const flags = () => ({runId:run.id,revision:run.revision});
   const check = async () => {
@@ -183,7 +189,7 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
     if (!Array.isArray(run.zones)||run.zones.length<2||run.zones.length>MAX_SCAN_ZONES||!run.source||
       !Number.isInteger(run.returnPreset)||run.returnPreset<0||run.returnPreset>99||
       new Set(run.zones.map(zone=>zone?.preset)).size!==run.zones.length||
-      !run.zones.every(zone=>zone&&typeof zone.label==="string"&&zone.label.trim()&&Number.isInteger(zone.preset)&&zone.preset>=0&&zone.preset<=99&&Number.isFinite(zone.left)&&Number.isFinite(zone.right)&&zone.left>=0&&zone.right<=1&&zone.left<zone.right))
+      !run.zones.every(zone=>zone&&typeof zone.label==="string"&&zone.label.trim()&&Number.isInteger(zone.preset)&&zone.preset>=0&&zone.preset<=99&&Number.isFinite(zone.left)&&Number.isFinite(zone.right)&&zone.left>=0&&zone.right<=1&&zone.left<zone.right&&validScreenMasks(zone.screenMasks)))
       throw new Error("Invalid room-sweep plan");
     for (const zone of run.zones) {
       onProgress({type:"moving",label:zone.label});
@@ -192,12 +198,12 @@ export async function performScan(run, { api, interlock, native, wait = delay, g
         if(result.ok!==true) throw new Error("Camera preset rejected");
       });
       await guarded(sig => wait(3000,undefined,{signal:sig}));
-      onProgress({type:"analyzing",label:zone.label});
-      const result = await guarded(sig=>native(["count",run.source,String(zone.left),String(zone.right)],sig));
+      onProgress({type:"analyzing",label:zone.label,zone});
+      const result = await guarded(sig=>native(["count",run.source,String(zone.left),String(zone.right),...(zone.screenMasks??[]).flatMap(m=>[m.left,m.top,m.right,m.bottom].map(String))],sig));
       if (!Number.isInteger(result.count)||result.count<0||result.count>600) throw new Error("Invalid person count");
       counts.push({label:zone.label,count:result.count});
       // Preview data is delivered to the local UI only. It never enters the API payload.
-      onProgress({type:"frame",label:zone.label,count:result.count,preview:validPreview(result.preview,result.count),left:zone.left,right:zone.right});
+      onProgress({type:"frame",label:zone.label,count:result.count,preview:validPreview(result.preview,result.count),left:zone.left,right:zone.right,screenMasks:zone.screenMasks??[]});
     }
     onProgress({type:"returning"});
     await guarded(async sig => {

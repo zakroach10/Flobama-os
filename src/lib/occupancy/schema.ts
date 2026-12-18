@@ -6,11 +6,16 @@ export const MAX_SCAN_ZONES = 6;
 export const OPERATOR_SCAN_MODE = "operator-pause" as const;
 export const REQUEST_TTL_MS = 20_000;
 export const ECAMM_FRESH_MS = 8_000;
+const screenMaskSchema = z.object({
+  left: z.number().min(0).max(1), top: z.number().min(0).max(1),
+  right: z.number().min(0).max(1), bottom: z.number().min(0).max(1),
+}).refine(m=>m.left<m.right&&m.top<m.bottom, "Screen masks must have positive width and height.");
 export const zoneSchema = z.object({
   label: z.string().trim().min(1).max(40),
   preset: z.number().int().min(0).max(99),
   left: z.number().min(0).max(1),
   right: z.number().min(0).max(1),
+  screenMasks: z.array(screenMaskSchema).max(8).optional(),
 }).refine((zone) => zone.left < zone.right, "The left boundary must precede the right boundary.");
 export const presetsSchema = z.array(zoneSchema).min(2).max(MAX_SCAN_ZONES)
   .refine((zones) => new Set(zones.map((zone) => zone.preset)).size === zones.length, "Use distinct presets.")

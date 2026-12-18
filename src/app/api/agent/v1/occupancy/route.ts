@@ -30,6 +30,7 @@ async function safety(admin: Admin, s: Settings, localReady: boolean, localReaso
   }
   const now = new Date().toISOString();
   if (!operatorPause && zones.data.length > 3) return { reason: "Update FloBama OS to scan more than three zones." };
+  if (!operatorPause && zones.data.some(zone=>zone.screenMasks?.length)) return { reason: "Update FloBama OS to use screen exclusion zones." };
   const [camera, leases, commands, hidden] = await Promise.all([
     admin.from("camera_sources").select("title,connection_target,protocol,is_program_output,is_simulated")
       .eq("venue_id", s.venue_id).eq("source_key", s.camera_source_key).maybeSingle(),

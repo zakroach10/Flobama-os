@@ -72,6 +72,10 @@ static void recall(Receiver& recv, int preset) {
   // This is a preset recall only; never save/overwrite camera presets.
   if (!NDIlib_recv_ptz_recall_preset(recv.ptr,preset,1.0f)) throw std::runtime_error("NDI preset recall rejected");
 }
+struct ScreenMask { double left, top, right, bottom; };
+static bool onScreen(double x, double y, const std::vector<ScreenMask>& masks) {
+  return std::any_of(masks.begin(), masks.end(), [=](const ScreenMask& m){ return x>=m.left && x<=m.right && y>=m.top && y<=m.bottom; });
+}
 struct Detection { double x, y; bool counted; };
 struct FrameResult {
   int count = 0, width = 0, height = 0;
@@ -103,7 +107,7 @@ static void encodePreview(CVPixelBufferRef buffer, FrameResult& result) {
   CGImageRelease(cg);
 }
 
-static FrameResult analyze(const NDIlib_video_frame_v2_t& frame, double left, double right) {
+static FrameResult analyze(const NDIlib_video_frame_v2_t& frame, double left, double right, const std::vector<ScreenMask>& masks = {}) {
   if (frame.xres < 640 || frame.yres < 360 || frame.xres > 7680 || frame.yres > 4320 ||
       !frame.p_data || frame.line_stride_in_bytes < frame.xres*4 ||
       (frame.FourCC != NDIlib_FourCC_video_type_BGRX && frame.FourCC != NDIlib_FourCC_video_type_BGRA))
@@ -130,7 +134,7 @@ static FrameResult analyze(const NDIlib_video_frame_v2_t& frame, double left, do
     const double x=CGRectGetMidX(person.boundingBox);
     const double y=1.0-CGRectGetMidY(person.boundingBox); // Vision origin is bottom-left.
     if (person.confidence < 0.45 || x<0 || x>1 || y<0 || y>1) continue;
-    const bool counted=x>=left && (x<right || (right==1 && x<=1));
+    const bool counted=x>=left && (x<right || (right==1 && x<=1)) && !onScreen(x,y,masks);
     result.detections.push_back({x,y,counted});
     if (counted) result.count++;
   }
@@ -138,7 +142,7 @@ static FrameResult analyze(const NDIlib_video_frame_v2_t& frame, double left, do
   CVPixelBufferRelease(buffer);
   return result;
 }
-static FrameResult countPeople(Receiver& recv,double left,double right) {
+static FrameResult countPeople(Receiver& recv,double left,double right,const std::vector<ScreenMask>& masks) {
   std::vector<FrameResult> frames;
   auto deadline=Clock::now()+std::chrono::seconds(6);
   auto nextFrame=Clock::now();
@@ -149,7 +153,7 @@ static FrameResult countPeople(Receiver& recv,double left,double right) {
       if (type != NDIlib_frame_type_video) continue;
       try {
         if (Clock::now() >= nextFrame) {
-          frames.push_back(analyze(frame,left,right));
+          frames.push_back(analyze(frame,left,right,masks));
           nextFrame=Clock::now()+std::chrono::milliseconds(250);
         }
       } catch (...) { NDIlib_recv_free_video_v2(recv.ptr,&frame); throw; }
@@ -205,7 +209,7 @@ static void streamPeople(Receiver& recv, int fps) {
 int main(int argc,const char* argv[]) {
   @autoreleasepool {
     try {
-      if (argc<3) throw std::runtime_error("Usage: occupancy-native recall <source> <preset> | count <source> <left> <right> | live <source> <fps>");
+      if (argc<3) throw std::runtime_error("Usage: occupancy-native recall <source> <preset> | count <source> <left> <right> [screen rectangles] | live <source> <fps>");
       const std::string action=argv[1], sourceName=argv[2];
       if (action=="recall" && argc==4) {
         size_t used=0;
@@ -213,11 +217,23 @@ int main(int argc,const char* argv[]) {
         if (used!=strlen(argv[3]) || preset<0 || preset>99) throw std::runtime_error("Invalid preset");
         Runtime runtime; Receiver recv(discover(sourceName)); recall(recv,preset);
         std::cout<<"{\"ok\":true}\n";
-      } else if (action=="count" && argc==5) {
+      } else if (action=="count" && argc>=5 && argc<=37 && (argc-5)%4==0) {
         double left=std::stod(argv[3]),right=std::stod(argv[4]);
         if (!std::isfinite(left)||!std::isfinite(right)||left<0||right>1||left>=right) throw std::runtime_error("Invalid count boundaries");
+        std::vector<ScreenMask> masks;
+        const auto edge=[](const char* value) {
+          size_t used=0;
+          const double n=std::stod(value,&used);
+          if(used!=strlen(value)||!std::isfinite(n)||n<0||n>1)throw std::runtime_error("Invalid screen edge");
+          return n;
+        };
+        for(int i=5;i<argc;i+=4) {
+          const ScreenMask m={edge(argv[i]),edge(argv[i+1]),edge(argv[i+2]),edge(argv[i+3])};
+          if(m.left>=m.right||m.top>=m.bottom)throw std::runtime_error("Invalid screen rectangle");
+          masks.push_back(m);
+        }
         Runtime runtime; Receiver recv(discover(sourceName));
-        printResult(countPeople(recv,left,right));
+        printResult(countPeople(recv,left,right,masks));
       } else if (action=="live" && argc==4) {
         size_t used=0;
         int fps=std::stoi(argv[3],&used);

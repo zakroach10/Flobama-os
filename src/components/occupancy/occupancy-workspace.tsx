@@ -88,6 +88,14 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure}
           <label className="text-xs">Preset ID<input type="number" min="0" max="99" className={inputClass} value={shot.preset} onChange={e=>editShot(i,{preset:Number(e.target.value)})}/></label>
           <label className="text-xs">Count from (%)<input type="number" min="0" max="100" className={inputClass} value={Math.round(shot.left*100)} onChange={e=>editShot(i,{left:Number(e.target.value)/100})}/></label>
           <label className="text-xs">Count to (%)<input type="number" min="0" max="100" className={inputClass} value={Math.round(shot.right*100)} onChange={e=>editShot(i,{right:Number(e.target.value)/100})}/></label>
+          <div className="space-y-2 border-t pt-2 sm:col-span-4">
+            <p className="text-xs text-muted-foreground">Exclude projector and TV pictures. Box edges are percentages of this preset’s whole image, from the top left. Keep boxes tight; a person inside a box won’t count.</p>
+            {(shot.screenMasks??[]).map((mask,j)=><div key={j} className="grid grid-cols-2 items-end gap-2 sm:grid-cols-5">
+              {(["left","top","right","bottom"] as const).map(edge=><label key={edge} className="text-xs capitalize">{edge} (%)<input className={inputClass} type="number" min="0" max="100" value={Math.round(mask[edge]*100)} onChange={e=>editShot(i,{screenMasks:(shot.screenMasks??[]).map((m,k)=>j===k?{...m,[edge]:Number(e.target.value)/100}:m)})}/></label>)}
+              <button type="button" className={buttonClass} onClick={()=>editShot(i,{screenMasks:(shot.screenMasks??[]).filter((_,k)=>j!==k)})}>Remove box</button>
+            </div>)}
+            <button type="button" className={buttonClass} disabled={(shot.screenMasks?.length??0)>=8} onClick={()=>editShot(i,{screenMasks:[...(shot.screenMasks??[]),{left:.35,top:.05,right:.65,bottom:.3}]})}>Add screen exclusion</button>
+          </div>
         </div>)}
         <div className="flex gap-2">
           <button type="button" className={buttonClass} disabled={shots.length>=MAX_SCAN_ZONES} onClick={()=>{setCalibrated(false);setShots(old=>[...old,{label:`Zone ${old.length+1}`,preset:Array.from({length:100},(_,id)=>id).find(id=>id!==home&&!old.some(z=>z.preset===id))??0,left:0,right:1}]);}}>Add zone</button>

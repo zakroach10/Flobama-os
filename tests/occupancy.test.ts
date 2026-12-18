@@ -22,3 +22,10 @@ it("supports up to six close-up coverage zones with unique presets",()=>{
   expect(presetsSchema.safeParse([...six,{...six[0],label:"Extra",preset:40}]).success).toBe(false);
   expect(presetsSchema.safeParse([...six.slice(0,5),{...six[5],preset:six[0].preset}]).success).toBe(false);
 });
+
+it("bounds screen exclusions per saved view",()=>{
+  const m={left:.2,top:.1,right:.4,bottom:.3};
+  const z={label:"Floor",preset:1,left:0,right:1};
+  expect(presetsSchema.safeParse([{...z,screenMasks:[m]},{...z,label:"Bar",preset:2}]).success).toBe(true);
+  expect(presetsSchema.safeParse([{...z,screenMasks:[{...m,top:.8}]},{...z,label:"Bar",preset:2}]).success).toBe(false);
+});

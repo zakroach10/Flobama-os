@@ -110,3 +110,22 @@ test("manual scan preview with recording telemetry is scoped to the current run"
   f.monitor.setRequested(true);await f.monitor.checkLocalNow();await f.monitor.checkCloudNow();
   assert.equal(f.monitor.state().active,false,"standalone Live AI still has its own recording pause");
 });
+
+test("projector and TV detections are removed only within the designated boxes",()=>{
+  const detections=[{x:.12,y:.20,counted:true},{x:.70,y:.19,counted:true},{x:.70,y:.68,counted:true},{x:.52,y:.61,counted:true}];
+  const masks=[{left:.08,top:.12,right:.29,bottom:.33},{left:.64,top:.10,right:.86,bottom:.31}];
+  const filtered=cropLiveFrame({preview:{...image,detections}},0,1,masks);
+  assert.equal(filtered.count,2);
+  assert.deepEqual(filtered.preview.detections.map(p=>p.counted),[false,false,true,true]);
+});
+
+test("sweep shows the live video without a count while moving and filters the settled view",async()=>{
+  const f=fixture();f.monitor.setScan({sourceKey:"a",source:"NDI-a",id:"r",revision:"v",scanMode:"operator-pause"});
+  await f.monitor.checkLocalNow();await f.monitor.checkCloudNow();const worker=f.workers.at(-1);
+  worker.onFrame({count:2,preview:image,capturedAtMs:f.now()});
+  assert.equal(f.monitor.frame(0).frame.count,null);
+  f.advance(100);f.monitor.setScanZone({left:0,right:1,screenMasks:[{left:0,top:0,right:.3,bottom:.5}]});
+  assert.equal(f.monitor.frame(0).frame.count,null,"an earlier position cannot be scored using the new mask");
+  f.advance(100);worker.onFrame({count:2,preview:image,capturedAtMs:f.now()});
+  assert.equal(f.monitor.frame(0).frame.count,1);
+});

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { validPreview, connectionError, OPERATOR_SCAN_MODE } from "./lib.mjs";
+import { validPreview, connectionError, OPERATOR_SCAN_MODE, maskedPoint } from "./lib.mjs";
 
 const LOCAL_TTL=1800, CLOUD_TTL=4500, FRAME_TTL=2500;
 const MAX_LINE=1500000;
@@ -33,14 +33,14 @@ export function startNativeLive({nativePath,source,fps,onFrame,onExit}) {
   return {stop(){stopped=true;child.kill("SIGKILL")}};
 }
 
-export function cropLiveFrame(frame,left,right){
+export function cropLiveFrame(frame,left,right,masks=[]){
   if(!frame?.preview||!(left>=0&&left<right&&right<=1))return null;
-  const detections=frame.preview.detections.map(dot=>({...dot,counted:dot.x>=left&&(dot.x<right||(right===1&&dot.x<=1))}));
+  const detections=frame.preview.detections.map(dot=>({...dot,counted:dot.x>=left&&(dot.x<right||(right===1&&dot.x<=1))&&!maskedPoint(dot,masks)}));
   return {count:detections.filter(dot=>dot.counted).length,preview:{...frame.preview,detections}};
 }
 
 export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowOpen,now=Date.now,startNative=startNativeLive}) {
-  let cameras=[],selected=null,requested=false,scan=null,scanPreview=false,fps=5,serial=0;
+  let cameras=[],selected=null,requested=false,scan=null,scanZone=null,scanZoneAt=0,scanPreview=false,fps=5,serial=0;
   let local=null,cloud=null,worker=null,latest=null,startedAt=0,retryAt=0,generation=0,lastCloudAttempt=0,localBusy=false,cloudBusy=false;
   let reason="Choose a camera and start Live AI.",fallbackHold=false;
   const key=()=>scan?.sourceKey??selected;
@@ -75,12 +75,12 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
   function setScan(run) {
     const before=key(),wasScanning=Boolean(scan),previousRun=scan?.runId;
     scan=run?.sourceKey&&run?.source?{sourceKey:run.sourceKey,source:run.source,scanMode:run.scanMode,runId:run.id,revision:run.revision}:null;
-    scanPreview=Boolean(scan);
+    scanPreview=Boolean(scan);scanZone=null;
     if(before!==key()||Boolean(scan)!==wasScanning||scan?.runId!==previousRun||scan&&cloud?.source!==scan.source)invalidate("Switching live monitor to scan camera…");
     else if(!demand())halt("Live AI stopped.");
   }
   function reset() {
-    requested=false;scanPreview=false;scan=null;selected=null;cameras=[];local=null;
+    requested=false;scanPreview=false;scan=null;scanZone=null;selected=null;cameras=[];local=null;
     invalidate("Reconnect the live monitor.");
   }
   function reconcile(){
@@ -143,16 +143,21 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
     finally{cloudBusy=false;reconcile();}
   }
   const freshFrame=()=>allowed()&&latest&&now()-latest.receivedAt<=FRAME_TTL?latest:null;
+  function setScanZone(zone){scanZone=zone;scanZoneAt=now();}
+  const displayedFrame=()=>{const f=freshFrame();if(!f||!scan)return f;
+    if(!scanZone||f.capturedAtMs<scanZoneAt)return {...f,count:null,preview:{...f.preview,detections:[]}};
+    return {...f,...cropLiveFrame(f,scanZone.left,scanZone.right,scanZone.screenMasks),screenMasks:scanZone.screenMasks??[]};
+  };
   const state=()=>({cameras,selectedKey:key(),scanCamera:Boolean(scan),requested:demand(),fps,active:Boolean(worker&&allowed()),reason,
-    count:freshFrame()?.count??null,time:freshFrame()?.capturedAtMs??null,localReason:local?.localReason??"Checking local safety",helperReady:local?.helperReady??null,ecammReady:!!freshLocal(),ecammActive:!!local?.ecammActive});
+    count:displayedFrame()?.count??null,time:freshFrame()?.capturedAtMs??null,localReason:local?.localReason??"Checking local safety",helperReady:local?.helperReady??null,ecammReady:!!freshLocal(),ecammActive:!!local?.ecammActive});
   const frame=after=>{
-    const value=freshFrame();
+    const value=displayedFrame();
     if(!value)return {active:Boolean(worker&&allowed()),frame:null,reason};
     if(value.id===after)return {active:true,unchanged:true};
     return {active:true,frame:value};
   };
   function canCount(source){return Boolean(worker&&worker.source===source&&freshFrame());}
-  async function countZone(source,left,right,signal){
+  async function countZone(source,left,right,signal,masks=[]){
     const start=now(),samples=[];
     let lastCapture=start,lastId=null;
     while(now()-start<8000&&samples.length<3){
@@ -161,7 +166,7 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
       const f=freshFrame();
       // Only frames captured after this zone's guarded settling period count.
       if(f&&f.id!==lastId&&f.capturedAtMs>=start&&f.capturedAtMs-lastCapture>=250){
-        const sample=cropLiveFrame(f,left,right);
+        const sample=cropLiveFrame(f,left,right,masks);
         if(sample){samples.push(sample);lastCapture=f.capturedAtMs;lastId=f.id;}
       }
       if(samples.length<3)await delay(60,undefined,{signal});
@@ -174,5 +179,5 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
     fallbackHold=true;halt("Using dedicated zone capture…");
     try{return await task()}finally{fallbackHold=false;reconcile()}
   }
-  return {setRequested,select,setRate,setScan,reset,reconcile,checkLocalNow,checkCloudNow,state,frame,canCount,countZone,withFallbackCount,close(){requested=false;scan=null;scanPreview=false;invalidate("Live AI stopped.");}};
+  return {setRequested,select,setRate,setScan,setScanZone,reset,reconcile,checkLocalNow,checkCloudNow,state,frame,canCount,countZone,withFallbackCount,close(){requested=false;scan=null;scanPreview=false;invalidate("Live AI stopped.");}};
 }

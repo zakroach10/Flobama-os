@@ -145,3 +145,16 @@ test("retained room subtotal is independent of people leaving the current camera
   assert.equal(sweepSubtotal(retained,"interrupted"),20,"partial counts remain visible but not published");
   assert.equal(sweepSubtotal([],"idle"),null);
 });
+
+test("room sweep passes screen masks to the three-frame count before saving",async()=>{
+  const f=fixture();
+  const mask={left:.12,top:.03,right:.43,bottom:.4};
+  const zones=[{...plan.zones[0],screenMasks:[mask]},plan.zones[1]];
+  const result=await performScan({...plan,zones},f.env);
+  assert.equal(result.ok,true);
+  assert.deepEqual(f.moves.find(m=>m[0]==="count").slice(4),["0.12","0.03","0.43","0.4"]);
+  assert.equal(Object.hasOwn(f.finishes[0].counts[0],"screenMasks"),false);
+  const blocked=fixture();
+  assert.equal((await performScan({...plan,zones:[{...zones[0],screenMasks:[{...mask,bottom:0}]},zones[1]]},blocked.env)).ok,false);
+  assert.deepEqual(blocked.moves,[]);
+});

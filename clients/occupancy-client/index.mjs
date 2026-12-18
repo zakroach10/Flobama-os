@@ -328,7 +328,7 @@ try{
           native:async(args,signal,beforeMove)=>{
             if(args[0]==="count"){
               if(monitor.canCount(args[1])){
-                try{return await monitor.countZone(args[1],Number(args[2]),Number(args[3]),signal);}
+                try{return await monitor.countZone(args[1],Number(args[2]),Number(args[3]),signal,Array.from({length:(args.length-4)/4},(_,i)=>{const [left,top,right,bottom]=args.slice(4+i*4,8+i*4).map(Number);return {left,top,right,bottom};}));}
                 catch{signal?.throwIfAborted();await local().then(state=>{if(!state.localReady)throw Error(state.localReason||"Scans disabled.");});}
               }
               return monitor.withFallbackCount(()=>nativeFallback(args,signal,beforeMove));
@@ -336,12 +336,12 @@ try{
             return nativeFallback(args,signal,beforeMove);
           },
           onProgress(event){
-            if(event.type==="moving")status="Panning and zooming to "+event.label+" ("+(frames.length+1)+"/"+sweepZones+")";
-            else if(event.type==="analyzing")status="Counting "+event.label+" ("+(frames.length+1)+"/"+sweepZones+")";
+            if(event.type==="moving"){monitor.setScanZone(null);status="Panning and zooming to "+event.label+" ("+(frames.length+1)+"/"+sweepZones+")";}
+            else if(event.type==="analyzing"){monitor.setScanZone(event.zone);status="Counting "+event.label+" ("+(frames.length+1)+"/"+sweepZones+")";}
             else if(event.type==="frame"){
-              frames.push({id:++serial,label:event.label,count:event.count,preview:event.preview,left:event.left,right:event.right,time:new Date().toISOString()});
+              frames.push({id:++serial,label:event.label,count:event.count,preview:event.preview,left:event.left,right:event.right,screenMasks:event.screenMasks,time:new Date().toISOString()});
               status=event.label+" counted";
-            }else if(event.type==="returning")status="Returning camera to safe preset";
+            }else if(event.type==="returning"){monitor.setScanZone(null);status="Returning camera to safe preset";}
           }
         });
         shutdown.signal.removeEventListener("abort",stop);
