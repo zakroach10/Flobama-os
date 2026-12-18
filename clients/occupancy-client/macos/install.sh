@@ -3,31 +3,53 @@ set -euo pipefail
 [[ "$(uname -s)" == Darwin ]] || { echo "macOS only"; exit 1; }
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$HOME/Library/Application Support/FloBamaOccupancy"
-NODE="$(command -v node)"
-[[ -n "$NODE" ]] || { echo "Install Node.js 20+ first"; exit 1; }
-"$NODE" -e 'if(Number(process.versions.node.split(".")[0])<20)process.exit(1)'
-bash "$SRC/native/build.sh"
-mkdir -p "$APP/client" "$APP/logs" "$HOME/Library/LaunchAgents"
-chmod 700 "$APP"
 LABEL="com.flobama.occupancy"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-cp "$SRC/index.mjs" "$SRC/lib.mjs" "$APP/client/"
-mkdir -p "$APP/client/native" "$APP/client/macos"
-cp "$SRC/native/occupancy-native" "$APP/client/native/"
-cp "$SRC/macos/arm.mjs" "$APP/client/macos/"
-# Disarm on every install/update; never silently inherit permission to move cameras.
-rm -f "$APP/armed.json"
-if [[ ! -f "$APP/config.json" ]]; then
+export PATH="$APP/node/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+NODE="${OCCUPANCY_NODE_BIN:-$(command -v node || true)}"
+[[ -x "$NODE" ]] || { echo "Install Node.js 20+ or open the FloBama Occupancy app."; exit 1; }
+"$NODE" -e 'if(Number(process.versions.node.split(".")[0])<20)process.exit(1)'
+mkdir -p "$APP/client/native" "$APP/client/macos" "$APP/logs" "$HOME/Library/LaunchAgents"
+chmod 700 "$APP"
+# Check dependencies before touching the running service.
+xcode-select -p >/dev/null 2>&1 || { echo "Install Apple Command Line Tools first (xcode-select --install)."; exit 1; }
+bash "$SRC/native/build.sh" --check
+staging="$(mktemp -d "$APP/build.XXXXXX")"
+trap 'rm -rf "$staging"' EXIT
+OCCUPANCY_NATIVE_OUTPUT="$staging/occupancy-native" bash "$SRC/native/build.sh"
+xcrun swiftc -framework AppKit -framework WebKit "$SRC/macos/ui.swift" -o "$staging/desktop-ui"
+if [[ ! -f "$APP/config.json" || "${1:-}" == "--configure" ]]; then
   umask 077
-  read -r -p "FloBama OS HTTPS origin: " BASE
+  read -r -p "FloBama OS HTTPS address: " BASE
   read -r -s -p "Independent Occupancy token: " TOKEN; echo
-  # Supply credentials via stdin rather than command-line arguments.
   printf '%s\n%s\n' "$BASE" "$TOKEN" | "$NODE" -e '
-    const fs=require("node:fs");const [apiBase,token]=fs.readFileSync(0,"utf8").split("\n");if(!/^https:\/\//.test(apiBase)||!(/^[A-Za-z0-9_-]{43}$/.test(token)))throw Error("Invalid URL or token");
-    fs.writeFileSync(process.argv[1],JSON.stringify({apiBase,token},null,2),{mode:0o600});' "$APP/config.json"
+    const fs=require("node:fs");
+    const [apiBase,token]=fs.readFileSync(0,"utf8").split("\n");
+    let url;try{url=new URL(apiBase)}catch{throw Error("Invalid HTTPS address")}
+    if(url.protocol!=="https:"||url.username||url.password||!(/^[A-Za-z0-9_-]{43}$/.test(token)))throw Error("Invalid URL or token");
+    fs.writeFileSync(process.argv[1],JSON.stringify({apiBase:url.origin,token},null,2),{mode:0o600});' "$staging/config.json"
   unset TOKEN
 fi
+# Upgrade/fresh installation always stops and disarms before replacing files.
+rm -f "$APP/armed.json" "$APP/ui.json"
+launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+cp "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$APP/client/"
+cp "$SRC/macos/arm.mjs" "$APP/client/macos/"
+cp "$staging/occupancy-native" "$APP/client/native/occupancy-native"
+WINDOW="$APP/FloBama Occupancy Window.app/Contents"
+mkdir -p "$WINDOW/MacOS"
+cp "$staging/desktop-ui" "$WINDOW/MacOS/desktop-ui"
+cp "$SRC/macos/WindowInfo.plist" "$WINDOW/Info.plist"
+/usr/bin/codesign --force --sign - "$APP/FloBama Occupancy Window.app"
+if [[ -f "$staging/config.json" ]]; then mv "$staging/config.json" "$APP/config.json"; fi
+"$NODE" - "$APP" <<'JS'
+const fs=require("node:fs"); const app=process.argv[2], file=app+"/config.json";
+const cfg=JSON.parse(fs.readFileSync(file,"utf8"));
+cfg.nativePath=app+"/client/native/occupancy-native";
+cfg.interlockPath=app+"/armed.json";
+fs.writeFileSync(file+".tmp",JSON.stringify(cfg,null,2),{mode:0o600});
+fs.renameSync(file+".tmp",file);
+JS
 chmod 600 "$APP/config.json"
 "$NODE" - "$NODE" "$APP" "$PLIST" <<'JS'
 const fs=require("node:fs"); const [node,app,plist]=process.argv.slice(2);
@@ -44,5 +66,7 @@ fs.writeFileSync(plist,`<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>`);
 JS
 plutil -lint "$PLIST"
+printf '%s\n' "$NODE" > "$APP/node-path"
+cp "$SRC/VERSION" "$APP/VERSION"
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "Installed independent occupancy client (DISARMED). See README for calibration and arming."
+echo "Installed FloBama Occupancy desktop client (DISARMED)."

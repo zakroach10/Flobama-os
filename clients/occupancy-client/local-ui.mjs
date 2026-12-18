@@ -1,0 +1,60 @@
+import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
+import { readFile, writeFile, rename, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const page = await readFile(fileURLToPath(new URL("./local-ui.html",import.meta.url)),"utf8");
+
+export async function startLocalUi({state,onControl,onSeen,frameById,configDir}) {
+  const secret=randomBytes(32).toString("hex");
+  const root="/"+secret+"/";
+  const server=createServer(async (req,res)=>{
+    const finish=(code,body,type="application/json")=>{
+      res.writeHead(code,{"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
+        "Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
+      res.end(body);
+    };
+    try{
+      const address=server.address();
+      const host="127.0.0.1:"+address.port;
+      if(req.headers.host!==host||!req.url?.startsWith(root))return finish(404,"Not found","text/plain");
+      const path=req.url.slice(root.length);
+      if(req.method==="GET"&&path==="")return finish(200,page,"text/html; charset=utf-8");
+      if(req.method==="GET"&&path==="state"){onSeen();return finish(200,JSON.stringify(state()));}
+      if(req.method==="GET"&&/^frame\/[0-9]+$/.test(path)){
+        const preview=frameById(Number(path.slice(6)));
+        if(!preview)return finish(404,"Not found","text/plain");
+        return finish(200,Buffer.from(preview.jpeg,"base64"),"image/jpeg");
+      }
+      if(req.method==="POST"&&path==="control"){
+        if(req.headers.origin!=="http://"+host||req.headers["content-type"]!=="application/json")return finish(403,JSON.stringify({error:"Local control requires the app window."}));
+        let body="";
+        for await (const chunk of req){
+          body+=chunk.toString();
+          if(body.length>2048)return finish(413,JSON.stringify({error:"Request too large."}));
+        }
+        let payload;
+        try{payload=JSON.parse(body)}catch{return finish(400,JSON.stringify({error:"Invalid request."}));}
+        const result=await onControl(payload);
+        return finish(result.ok?200:409,JSON.stringify(result));
+      }
+      return finish(404,"Not found","text/plain");
+    }catch{
+      return finish(500,JSON.stringify({error:"Local client operation failed."}));
+    }
+  });
+  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+  const port=server.address().port;
+  const url="http://127.0.0.1:"+port+root;
+  const file=join(configDir,"ui.json");
+  const temp=file+"."+process.pid+".tmp";
+  try{
+    await writeFile(temp,JSON.stringify({url,pid:process.pid}),{mode:0o600});
+    await rename(temp,file);
+  }catch(error){server.close();throw error}
+  return {url,async close(){
+    server.close();
+    try{const current=JSON.parse(await readFile(file,"utf8"));if(current.pid===process.pid)await rm(file,{force:true});}catch{}
+  }};
+}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FloBama Occupancy</title>
+<style>
+:root{color-scheme:dark;--bg:#121619;--panel:#1c2328;--line:#303b43;--muted:#9aaab5;--text:#f3f6f8;--orange:#f47c3d;--green:#81e8a5}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px}main{max-width:1500px;margin:0 auto;padding:26px}header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}.brand{display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;border-radius:12px;background:#f47c3d;color:#17191b;font-size:25px;display:grid;place-items:center;font-weight:900}.brand h1{font-size:23px;margin:0}.sub{color:var(--muted);font-size:13px;margin:5px 0 0}.actions{display:flex;gap:8px;flex-wrap:wrap}.button{border:1px solid var(--line);border-radius:8px;color:var(--text);background:#252e35;padding:11px 15px;cursor:pointer;font:inherit;font-weight:600}.primary{background:var(--orange);border-color:var(--orange);color:#16191a}.danger{border-color:#a75b54;color:#ffb4a9}.button:disabled{opacity:.42;cursor:not-allowed}.stats{display:grid;grid-template-columns:1fr 1fr 2fr;gap:12px;margin-bottom:14px}.stat,.panel{border:1px solid var(--line);background:var(--panel);border-radius:11px;padding:16px}.stat small,.eyebrow{color:var(--muted);font-size:12px;font-weight:600}.numeral{font-size:36px;font-variant-numeric:tabular-nums;font-weight:700;margin:8px 0 0}.status{font-size:17px;font-weight:600;margin:10px 0 5px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 272px;gap:14px}.panel h2{font-size:15px;margin:0 0 14px}.viewer{position:relative;width:100%;overflow:hidden;border-radius:8px;background:#0a0e11;min-height:210px;display:grid;place-items:center;aspect-ratio:16/9}.viewer img{width:100%;height:100%;object-fit:contain;display:block}.viewer .placeholder{text-align:center;max-width:75%;color:var(--muted);padding:24px}.imagewrap{position:relative;width:100%;line-height:0}.imagewrap img{display:block;width:100%;height:auto}.analysis-layer{position:absolute;inset:0;pointer-events:none}.boundary{position:absolute;top:0;bottom:0;border-left:2px dashed #f47c3d9c;border-right:2px dashed #f47c3d9c;background:#f47c3d0a}.dot{position:absolute;width:11px;height:11px;background:var(--green);border:1.5px solid #0b2922;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #ffffff90}.dot.excluded{background:#a3abb4;box-shadow:none;opacity:.8}.caption{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:12px;gap:10px}.legend{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.key{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:4px}.key.gray{background:#a3abb4}.zone{width:100%;text-align:left;background:#151b20;padding:11px;border:1px solid var(--line);border-radius:8px;color:var(--text);cursor:pointer;margin-bottom:8px;display:flex;gap:8px;justify-content:space-between;align-items:center}.zone.active{border-color:var(--orange)}.zone span{font-size:13px}.zone strong{font-size:22px}.notice{padding:12px 14px;color:#ffd0a9;background:#35271e;border:1px solid #744e33;border-radius:8px;line-height:1.5;display:none;margin-bottom:14px}.notice.visible{display:block}.hint{margin:12px 0 0;color:var(--muted);font-size:12px;line-height:1.6}.armform{background:#252e35;border:1px solid #52616a;border-radius:12px;max-width:500px;padding:20px;margin-bottom:14px;display:none}.armform.open{display:block}.armform h2{font-size:17px;margin:0 0 8px}.armform p{color:var(--muted);line-height:1.5}.armform label{display:block;margin:12px 0}.armform input[type=url],.armform input[type=password]{display:block;width:100%;margin-top:6px;padding:9px;background:#121619;border:1px solid var(--line);border-radius:6px;color:var(--text)}.armform input[type=number]{padding:8px;background:#121619;border:1px solid var(--line);border-radius:6px;color:var(--text);width:70px}#message{margin:10px 0;color:#ffcf9d;min-height:18px}footer{margin-top:16px;color:var(--muted);font-size:12px;line-height:1.6}@media(max-width:820px){main{padding:16px}.layout{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.stats .stat:last-child{grid-column:1/-1}}
+</style></head><body><main>
+<header><div class="brand"><div class="logo">F</div><div><h1>FloBama Occupancy</h1><p class="sub">Local NDI camera analysis</p></div></div><div class="actions"><button class="button" id="reconnect">Reconnect</button><button class="button" id="arm">Enable Local Scans</button><button class="button danger" id="disarm">Disable Scans</button><button class="button primary" id="scan">Scan Now</button></div></header>
+<div class="notice" id="notice"></div>
+<section class="armform" id="armform"><h2>Arm the local camera scanner</h2><p>Only enable this after testing the presets and confirming that any third-party or physical PTZ controllers are isolated. FloBama OS must also have scans enabled, and Ecamm must be idle.</p>
+<label><input type="checkbox" id="confirmed"> I verified that external PTZ controllers are isolated and the scan setup is safe.</label>
+<label>Arm duration <input id="hours" type="number" min="1" max="8" value="1"> hours</label><div class="actions"><button class="button primary" id="confirm">Enable</button><button class="button" id="cancel">Cancel</button></div></section>
+<section class="armform" id="reconnectform"><h2>Reconnect to FloBama OS</h2><p>Use a fresh token from the FloBama OS Occupancy dashboard if the existing connection fails. This disarms scanning.</p>
+<label>FloBama OS address <input id="apiBase" type="url" value="https://flobama-os.vercel.app" autocomplete="off"></label>
+<label>Client token <input id="clientToken" type="password" autocomplete="off"></label>
+<div class="actions"><button class="button primary" id="saveConnection">Connect</button><button class="button" id="cancelConnect">Cancel</button></div></section>
+<div class="stats"><section class="stat"><small>Latest completed estimate</small><div class="numeral" id="total">—</div><p class="hint" id="completed">No completed scans</p></section><section class="stat"><small>Local scan control</small><div class="status" id="local">Disabled</div><p class="hint" id="expiry">Arm only when safe</p></section><section class="stat"><small>Client status</small><div class="status" id="status">Connecting…</div><p class="hint" id="reason"></p></section></div>
+<div id="message" role="status"></div>
+<div class="layout"><section class="panel"><h2 id="frameTitle">Camera analysis</h2><div id="viewer" class="viewer"><div class="placeholder" id="empty">The actual NDI image and AI detections appear here when a wide-shot scan runs.</div><div id="imagewrap" class="imagewrap" hidden><img id="frame" alt="Locally analyzed wide-shot camera frame"><div class="analysis-layer" id="layer"></div></div></div>
+<div class="caption"><span id="frameTime">No image captured</span><div class="legend"><span><i class="key"></i>Counted</span><span><i class="key gray"></i>Outside zone</span></div></div></section>
+<aside class="panel"><h2>Wide-shot zones</h2><div id="zones"><p class="hint">Captured zones will appear during scans.</p></div><p id="partial" class="hint"></p><p class="hint">Each zone shows its actual median-count frame. Orange lines identify the counting area, and dots mark the AI’s person detections. Areas outside the zone do not contribute to the total.</p></aside></div>
+<footer>Images and detection positions stay on this Mac and are discarded on client restart. Only anonymous counts are sent to FloBama OS. Closing the app disables local scan authorization; estimates are not official occupancy or fire-code counts.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let current=null,selected=null,rendered=null,inFlight=false;
+function text(id,value){$(id).textContent=value}
+async function control(action,extra={}){
+  $("message").textContent="";inFlight=true;refreshButtons();
+  try{const res=await fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});const data=await res.json();text("message",data.message||data.error||"");}
+  catch{text("message","Could not reach the local client.");}
+  finally{inFlight=false;await poll()}
+}
+$("reconnect").onclick=()=>{$("reconnectform").classList.add("open");$("clientToken").value=""};
+$("cancelConnect").onclick=()=>{$("reconnectform").classList.remove("open");$("clientToken").value=""};
+$("saveConnection").onclick=()=>{const token=$("clientToken").value.trim();$("clientToken").value="";$("reconnectform").classList.remove("open");control("reconnect",{apiBase:$("apiBase").value.trim(),token})};
+$("arm").onclick=()=>{$("armform").classList.add("open");$("confirmed").checked=false};
+$("cancel").onclick=()=>$("armform").classList.remove("open");
+$("confirm").onclick=()=>{
+ const hours=Number($("hours").value);
+ if(!$("confirmed").checked||!Number.isInteger(hours)||hours<1||hours>8){text("message","Confirm isolation and choose 1–8 hours.");return;}
+ $("armform").classList.remove("open");control("arm",{confirmation:"ISOLATED",hours});
+};
+$("disarm").onclick=()=>{$("armform").classList.remove("open");control("disarm")};
+$("scan").onclick=()=>control("scan");
+function refreshButtons(){
+ $("arm").disabled=inFlight||!current||current.scanning||current.armed;
+ $("reconnect").disabled=inFlight||!current||current.scanning;
+ $("disarm").disabled=inFlight||!current;
+ $("scan").disabled=inFlight||!current||!current.connected||!current.ready||current.scanning;
+}
+function renderFrame(f){
+ if(!f){rendered=null;$("imagewrap").hidden=true;$("empty").hidden=false;text("frameTitle","Camera analysis");text("frameTime","No image captured");return}
+ text("frameTitle",f.label+" · "+f.count+" counted");
+ text("frameTime",new Date(f.time).toLocaleTimeString()+" · median frame");
+ if(!f.hasImage){rendered=null;$("imagewrap").hidden=true;$("empty").hidden=false;text("empty","Count received, but an annotated preview was unavailable.");return}
+ if(rendered===f.id)return;
+ rendered=f.id;
+ $("imagewrap").hidden=true;$("empty").hidden=false;text("empty","Loading the analyzed frame…");
+ const image=$("frame");
+ image.onload=()=>{if(rendered===f.id){$("empty").hidden=true;$("imagewrap").hidden=false}};
+ image.onerror=()=>{if(rendered===f.id){$("imagewrap").hidden=true;$("empty").hidden=false;text("empty","The local frame is no longer available.")}};
+ image.src="frame/"+f.id;
+ const layer=$("layer");layer.replaceChildren();
+ const boundary=document.createElement("div");boundary.className="boundary";boundary.style.left=(f.left*100)+"%";boundary.style.width=((f.right-f.left)*100)+"%";layer.appendChild(boundary);
+ for(const p of f.detections){const d=document.createElement("div");d.className="dot"+(p.counted?"":" excluded");d.style.left=(p.x*100)+"%";d.style.top=(p.y*100)+"%";layer.appendChild(d)}
+}
+function render(s){
+ const previous=current;current=s;
+ text("total",s.total??"—");text("completed",s.completedAt?new Date(s.completedAt).toLocaleString():"No completed scans");
+ text("local",s.armed?"Armed":"Disabled");text("expiry",s.armedUntil?"Until "+new Date(s.armedUntil).toLocaleTimeString():"Arm only when safe");
+ text("status",s.connected?s.status:"Client disconnected");text("reason",s.reason||"");
+ $("notice").classList.toggle("visible",!s.ready&&!s.scanning);text("notice",s.reason||"Scan authorization is not ready.");
+ text("partial",s.scanning?"Scan in progress; zone counts are not a final total.":s.previewState||"");
+ if(!s.frames.length){selected=null;rendered=null;renderFrame(null)}
+ else {
+  if(!previous||s.frames.at(-1).id!==previous.frames.at(-1)?.id||!s.frames.some(f=>f.id===selected))selected=s.frames.at(-1).id;
+  renderFrame(s.frames.find(f=>f.id===selected));
+ }
+ const zones=$("zones");zones.replaceChildren();
+ if(!s.frames.length){const p=document.createElement("p");p.className="hint";p.textContent="Captured zones will appear during scans.";zones.appendChild(p)}
+ for(const f of s.frames){const b=document.createElement("button");b.className="zone"+(f.id===selected?" active":"");const name=document.createElement("span");name.textContent=f.label;const n=document.createElement("strong");n.textContent=f.count;b.append(name,n);b.onclick=()=>{selected=f.id;renderFrame(f);zones.querySelectorAll("button").forEach(x=>x.classList.remove("active"));b.classList.add("active")};zones.appendChild(b)}
+ refreshButtons()
+}
+async function poll(){try{const r=await fetch("state",{cache:"no-store"});if(!r.ok)throw Error();render(await r.json())}catch{current=null;text("status","Local client disconnected");refreshButtons()}}
+poll();setInterval(poll,900);
+</script></body></html>

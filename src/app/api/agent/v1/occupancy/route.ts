@@ -13,7 +13,7 @@ type Admin = SupabaseClient<Database>;
 type Settings = Database["public"]["Tables"]["occupancy_settings"]["Row"];
 const statusSchema = z.object({ localReady: z.boolean(), localReason: z.string().max(180).optional(), ecammUuid: z.string().min(1).max(100).optional() });
 const schema = z.discriminatedUnion("operation", [
-  statusSchema.extend({ operation: z.literal("poll") }),
+  statusSchema.extend({ operation: z.literal("poll"), manual: z.boolean().optional() }),
   statusSchema.extend({ operation: z.literal("guard"), runId: z.string().uuid(), revision: z.string() }),
   z.object({ operation: z.literal("finish"), runId: z.string().uuid(), revision: z.string(), counts: z.array(countSchema).min(2).max(3).optional(), error: z.string().max(180).optional() }),
 ]);
@@ -103,7 +103,9 @@ export async function POST(request: Request) {
     }
     return json({ run: null, reason: "Scan already running." });
   }
-  const requested = age(s.request_at) < REQUEST_TTL_MS;
+  // The paired local desktop can request a one-time scan. The same safety
+  // and master-enable gates apply; the token cannot bypass either.
+  const requested = age(s.request_at) < REQUEST_TTL_MS || input.manual === true;
   const due = s.automatic && age(s.last_started_at) >= s.interval_minutes * 60_000;
   if (reason || !requested && !due) {
     const clearRequest = s.request_at && (reason || !requested);
