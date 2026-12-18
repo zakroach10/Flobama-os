@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const OCCUPANCY_MIGRATION = "20261217000079_occupancy.sql";
+export const OCCUPANCY_MIGRATION = "20261218030628_occupancy.sql";
 export const RUN_TTL_MS = 90_000;
 export const REQUEST_TTL_MS = 20_000;
 export const ECAMM_FRESH_MS = 8_000;
