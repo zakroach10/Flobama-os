@@ -1,5 +1,7 @@
 "use server";
 
+import { cookies } from "next/headers";
+import { SERVER_STATION_STAFF_COOKIE } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { loginSchema, passwordResetRequestSchema } from "@/lib/validation/schemas";
@@ -37,6 +39,7 @@ export async function signInAction(formData: FormData): Promise<AuthActionResult
 
   const requested = safeInternalPath(parsed.data.next, "/dashboard");
   const context = await getStaffContext();
+  if (requested === "/desktop") redirect("/desktop");
   if (context.status === "ok") {
     const home = firstMenuHref(context.menus) ?? "/no-menus";
     const menu = menuForPath(requested);
@@ -71,4 +74,11 @@ export async function requestPasswordResetAction(formData: FormData): Promise<Au
     ok: true,
     message: "If that account exists, a reset email is on the way. Check your inbox.",
   };
+}
+
+export async function desktopSignOutAction() {
+  const client = await createServerSupabaseClient();
+  if (client) await client.auth.signOut({ scope: "local" });
+  (await cookies()).delete(SERVER_STATION_STAFF_COOKIE);
+  redirect("/desktop");
 }

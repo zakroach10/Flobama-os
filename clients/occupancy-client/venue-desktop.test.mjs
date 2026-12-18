@@ -53,7 +53,10 @@ test("an unpaired desktop opens without network credentials and rejects hardware
     assert.equal((await control({action:"arm",confirmation:"ISOLATED",hours:1})).ok,false);
     assert.equal((await control({action:"liveStart"})).ok,false);
     assert.equal((await control({action:"occupancyToggle",enabled:true})).ok,false);
-    assert.equal((await control({action:"openModule",module:"upload"})).module,"upload");
+    assert.equal((await control({action:"openModule",module:"upload"})).ok,false);
+    assert.equal((await control({action:"runnerSetupRead"})).ok,false);
+    assert.equal((await control({action:"desktopAuthorize",grant:"fake"})).ok,false);
+    assert.equal(state.desktop,null);
     assert.equal((await control({action:"openModule",module:"../../secret"})).ok,false);
   }finally{child.kill("SIGTERM");await done;await rm(dir,{recursive:true,force:true});}
 });

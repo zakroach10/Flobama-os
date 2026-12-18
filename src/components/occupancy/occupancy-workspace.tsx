@@ -61,7 +61,7 @@ export function OccupancyWorkspace({settings,history,cameras,ecamm,zones,canConf
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">Live occupancy</h1>
       <p className="text-sm text-muted-foreground">Wide-shot attendance estimates from the dedicated local Mac client.</p></div>
       <div className="flex flex-wrap gap-2">
-        {canConfigure&&<a href="/downloads/FloBama-OS-Mac.zip?release=0.4.0" download="FloBama-OS-Mac.zip" className={buttonClass}>Download FloBama OS for Mac 0.4.0 (.zip)</a>}
+        {canConfigure&&<a href="/downloads/FloBama-OS-Mac.zip?release=0.4.1" download="FloBama-OS-Mac.zip" className={buttonClass}>Download FloBama OS for Mac 0.4.1 (.zip)</a>}
         <button type="button" className={primaryClass} disabled={pending||!settings?.enabled||!online||!!settings.active_run} onClick={()=>run(requestOccupancyScan)}>Scan now</button>
       </div>
     </header>

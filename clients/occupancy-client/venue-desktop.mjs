@@ -1,5 +1,5 @@
 export const CLOUD_MODULES=Object.freeze({
-  wall:"/screens",server:"/server",upload:"/server/upload",cameras:"/cameras",
+  wall:"/screens",server:"/server",stationWall:"/server/wall",upload:"/server/upload",cameras:"/cameras",
   production:"/production",events:"/server/events",timer:"/server/timer",message:"/server/message",
   performances:"/server/performances",specials:"/server/specials",birthday:"/server/birthday",
   food:"/server/food-challenge",youtube:"/server/youtube",active:"/server/active",admin:"/settings"

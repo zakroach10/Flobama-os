@@ -11,7 +11,7 @@ export function withPersistentAuthCookieOptions(
   options?: CookieOptions,
 ): CookieOptions {
   const maxAge =
-    typeof options?.maxAge === "number" && options.maxAge > 0
+    typeof options?.maxAge === "number"
       ? options.maxAge
       : AUTH_COOKIE_MAX_AGE_SECONDS;
 

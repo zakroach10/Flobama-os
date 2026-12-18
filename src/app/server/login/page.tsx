@@ -6,6 +6,7 @@ import {
   verifyServerStationStaffCookie,
 } from "@/lib/auth/server-station";
 import { getStaffContext } from "@/lib/auth/staff";
+import { hasMenu } from "@/lib/auth/menus";
 import { canAccessServerStation } from "@/lib/auth/permissions";
 import {
   SERVER_STATION_DEVICE_COOKIE,
@@ -24,17 +25,14 @@ export default async function ServerStationLoginPage({
 }) {
   const params = await searchParams;
   const jar = await cookies();
+  const staff = await getStaffContext();
+  if (staff.status === "ok") {
+    if (canAccessServerStation(staff.role) && hasMenu(staff.menus, "server")) redirect(SERVER_STATION_HOME_PATH);
+    redirect("/access-denied");
+  }
   const staffCookie = jar.get(SERVER_STATION_STAFF_COOKIE)?.value;
   const staffSession = verifyServerStationStaffCookie(staffCookie);
-  if (staffSession.ok) {
-    redirect(SERVER_STATION_HOME_PATH);
-  }
-
-  const staff = await getStaffContext();
-  if (staff.status === "ok" && canAccessServerStation(staff.role) && staff.role !== "server") {
-    // Managers/admins can jump straight in with their existing session.
-    redirect(SERVER_STATION_HOME_PATH);
-  }
+  if (staffSession.ok) redirect(SERVER_STATION_HOME_PATH);
 
   const deviceToken = jar.get(SERVER_STATION_DEVICE_COOKIE)?.value;
   let paired = false;
