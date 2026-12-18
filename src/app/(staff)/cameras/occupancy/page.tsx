@@ -7,7 +7,7 @@ import { OccupancyWorkspace } from "@/components/occupancy/occupancy-workspace";
 
 export const dynamic = "force-dynamic";
 
-export default async function OccupancyPage() {
+export default async function OccupancyPage({searchParams}:{searchParams:Promise<{camera?:string;preset?:string}>}) {
   const context = await getStaffContext();
   if (context.status !== "ok") redirect("/login?next=/cameras/occupancy");
   if (!canOperateCameras(context.role)) redirect("/cameras");
@@ -27,7 +27,9 @@ export default async function OccupancyPage() {
     </section>
   );
   const parsed = presetsSchema.safeParse(settings.data?.presets);
-  return <OccupancyWorkspace settings={settings.data} history={history.data ?? []}
+  const draft = await searchParams;
+  const draftPreset = draft.camera === settings.data?.camera_source_key && typeof draft.preset==="string" && /^(?:[0-9]|[1-9][0-9])$/.test(draft.preset) ? Number(draft.preset) : null;
+  return <OccupancyWorkspace draftPreset={draftPreset} settings={settings.data} history={history.data ?? []}
     cameras={cameras.data ?? []} zones={parsed.success ? parsed.data : []}
     canConfigure={canConfigureCameraConnector(context.role)} />;
 }

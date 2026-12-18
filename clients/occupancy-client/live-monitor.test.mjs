@@ -129,3 +129,14 @@ test("sweep shows the live video without a count while moving and filters the se
   f.advance(100);worker.onFrame({count:2,preview:image,capturedAtMs:f.now()});
   assert.equal(f.monitor.frame(0).frame.count,1);
 });
+
+test("camera setup previews the configured camera, not the former selected source",async()=>{
+  const f=fixture();await start(f);
+  assert.equal(f.monitor.select("b"),true);assert.equal(f.monitor.state().selectedKey,"b");
+  f.monitor.setCalibrationKey("a");await f.monitor.checkLocalNow();await f.monitor.checkCloudNow();
+  assert.equal(f.monitor.state().selectedKey,"a");
+  assert.equal(f.monitor.select("b"),false);
+  assert.equal(f.workers.at(-1).source,"NDI-a");
+  f.monitor.setCalibrationKey(null);await f.monitor.checkLocalNow();await f.monitor.checkCloudNow();
+  assert.equal(f.monitor.state().selectedKey,"b");
+});

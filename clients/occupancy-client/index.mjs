@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { access, readFile, writeFile, rename, rm, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +39,7 @@ const refreshRunner=async()=>{if(runnerBusy)return;runnerBusy=true;try{const set
 const saveSettings=async patch=>{const saved={...raw,...patch};await writeFile(configFile+".tmp",JSON.stringify(saved,null,2),{mode:0o600});await rename(configFile+".tmp",configFile);Object.assign(raw,saved);};
 let requestApi=createApi(config);
 const shutdown=new AbortController();
+let calibrationUntil=0,calibrationEpoch=0,calibrationBusy=false,lastCalibrationSource=null;
 let activeController=null,manualQueued=false,uiSeenAt=0,serial=0,armedUntil=null;
 let frames=[],total=null,completedAt=null,sweepState="idle",sweepZones=0,scanning=false,connected=false,ready=false;
 let status=enabled?"Connecting…":"Disabled",reason=enabled?"Local scans are disabled.":"Occupancy is optional. Enable it in Settings.",previewState="";
@@ -64,6 +67,7 @@ const local=async()=>{
   return localInterlock(config);
 };
 const disarm=async(message="Local scans disabled.")=>{
+  calibrationUntil=0;calibrationEpoch++;lastCalibrationSource=null;monitor.setCalibrationKey(null);
   manualQueued=false;
   armedUntil=null;
   ready=false;
@@ -107,6 +111,7 @@ const state=()=>{const actor=desktop.active(),camera=cameraAccess();return {
   update:updater.state(),runnerPort:config.runnerPort,updating,
   connection:{address:url.protocol==='https:'?new URL(config.apiBase).origin:"Local test",error:camera?lastConnectionError:"",lastSuccess:camera&&lastPoll?new Date(lastPoll).toISOString():null,connecting:reconnecting},
   armed:camera&&Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil:camera?armedUntil:null,total:camera?total:null,completedAt:camera?completedAt:null,status:camera?status:"Restricted",reason:camera?reason:"Camera access is not available.",previewState:camera?previewState:"",monitor:camera?monitor.state():null,
+  calibration:camera&&actor?.configureOccupancy?{open:calibrationUntil>Date.now(),busy:calibrationBusy}:null,
   sweepState:camera?sweepState:"idle",sweepZones:camera?sweepZones:0,runningTotal:camera?sweepSubtotal(frames,sweepState):null,
   frames:camera?frames.map(({preview,...frame})=>({...frame,hasImage:Boolean(preview),detections:preview?.detections??[]})):[],
 }};
@@ -152,7 +157,7 @@ const ui=await startLocalUi({
       catch(error){return {ok:false,message:error.message};}
     }
     if(input.action==="updateInstall"){
-      if(updating||scanning||reconnecting||process.platform!=="darwin")return {ok:false,message:"Stop any active scan before updating on the Mac."};
+      if(updating||scanning||reconnecting||calibrationBusy||process.platform!=="darwin")return {ok:false,message:"Stop any active scan before updating on the Mac."};
       updating=true;connectionGeneration++;
       await disarm("Installing update; scans disabled.");
       monitor.reset();
@@ -166,6 +171,57 @@ const ui=await startLocalUi({
       return {ok:false,message:"Your account cannot operate Occupancy."};
     if(["occupancyToggle","repairNDI","reconnect"].includes(input.action)&&!actor.configureOccupancy)
       return {ok:false,message:"Only an administrator with camera access can configure Occupancy."};
+    if(input.action==="openZoneEditor"){
+      if(!actor.configureOccupancy||!cameraAccess()||process.platform!=="darwin")return {ok:false,message:"Occupancy administrator access required."};
+      const target=new URL("/cameras/occupancy",DESKTOP_ORIGIN);
+      if(lastCalibrationSource&&Number.isInteger(input.preset)&&input.preset>=0&&input.preset<=99){
+        target.searchParams.set("camera",lastCalibrationSource);
+        target.searchParams.set("preset",String(input.preset));
+      }
+      try{await promisify(execFile)("/usr/bin/open",[target.href],{timeout:3000});return {ok:true,message:"Zone editor opened in your browser."};}
+      catch{return {ok:false,message:"Open Cameras → Live Occupancy in your browser."};}
+    }
+    if(["beginCalibration","endCalibration","moveCalibration","saveCalibration","recallCalibration"].includes(input.action)){
+      if(!actor.configureOccupancy||!cameraAccess()||process.platform!=="darwin")return {ok:false,message:"Occupancy administrator access required on the Mac."};
+      if(input.action==="endCalibration"){calibrationUntil=0;calibrationEpoch++;monitor.setCalibrationKey(null);return {ok:true,message:"Camera adjustment ended. Scans remain disabled."};}
+      if(!enabled||!helperAvailable||Date.now()-uiSeenAt>10000||scanning||armedUntil||reconnecting||calibrationBusy)return {ok:false,message:"Stop scans and verify the NDI helper before adjusting the camera."};
+      const generation=calibrationEpoch;
+      const authorized=()=>calibrationEpoch===generation&&cameraAccess()&&desktop.active()?.userId===actor.userId&&desktop.active()?.configureOccupancy===true&&
+        !scanning&&!armedUntil&&!updating&&!reconnecting&&!shutdown.signal.aborted&&Date.now()-uiSeenAt<=10000;
+      const permit=async()=>{
+        if(!authorized())throw Error("Camera setup permission expired.");
+        const reply=await api({operation:"calibrate"});
+        if(reply.allowed!==true||typeof reply.source!=="string"||typeof reply.sourceKey!=="string")throw Error(reply.reason||"Camera setup unavailable.");
+        if(!authorized())throw Error("Camera setup permission expired.");
+        return reply;
+      };
+      if(input.action==="beginCalibration"&&input.confirmation!=="OFF_SHOW")return {ok:false,message:"Confirm the camera is off-show and other controllers are isolated."};
+      if(input.action!=="beginCalibration"&&calibrationUntil<=Date.now())return {ok:false,message:"Open Camera Setup again."};
+      if(input.action==="moveCalibration"&&!["left","right","up","down","zoomin","zoomout"].includes(input.direction))return {ok:false,message:"Choose a camera adjustment."};
+      if(["saveCalibration","recallCalibration"].includes(input.action)&&(!Number.isInteger(input.preset)||input.preset<0||input.preset>99))return {ok:false,message:"Enter a preset slot from 0 to 99."};
+      if(input.action==="saveCalibration"&&input.confirmPreset!==input.preset)return {ok:false,message:"Confirm the exact slot before saving."};
+      calibrationBusy=true;
+      try{
+        const target=await permit();
+        if(input.action==="beginCalibration"){
+          calibrationUntil=Date.now()+600000;
+          lastCalibrationSource=target.sourceKey;
+          monitor.setCalibrationKey(target.sourceKey);monitor.setRequested(true);
+          return {ok:true,message:"Camera Setup ready. Use short adjustments while watching the live view."};
+        }
+        if(target.sourceKey!==lastCalibrationSource)throw Error("Scan camera changed; reopen Camera Setup.");
+        const verb=input.action==="moveCalibration"?"nudge":input.action==="saveCalibration"?"store":"recall";
+        const args=[verb,target.source,String(verb==="nudge"?input.direction:input.preset)];
+        const out=await nativeCommand(config)(args,undefined,async()=>{
+          if(calibrationUntil<=Date.now())throw Error("Camera setup ended.");
+          const next=await permit();
+          if(calibrationUntil<=Date.now()||next.source!==target.source||next.sourceKey!==target.sourceKey)throw Error("Setup ended or the camera changed.");
+        });
+        if(out.ok!==true)throw Error("Camera did not accept the command.");
+        return {ok:true,message:verb==="store"?"Preset "+input.preset+" save sent. Recall it to verify before adding the zone.":verb==="recall"?"Preset recall sent; verify the picture.":"Adjustment sent. Check the live picture."};
+      }catch(error){return {ok:false,message:(error instanceof Error?error.message:"Camera setup unavailable.").slice(0,180)};}
+      finally{calibrationBusy=false;}
+    }
     if(input.action==="directWallPrepare"){
       if(!actor.configureRunner||process.platform!=="darwin")return {ok:false,message:"Mac administrator Screens access is required."};
       try {
@@ -239,7 +295,7 @@ const ui=await startLocalUi({
     if(input.action==="liveSelect")return monitor.select(input.key)?{ok:true,message:"Live camera selected."}:{ok:false,message:"Choose a registered camera after the current scan finishes."};
     if(input.action==="liveRate")return monitor.setRate(input.fps)?{ok:true,message:"Analysis rate updated."}:{ok:false,message:"Choose 2, 5, or 8 updates per second."};
     if(input.action==="arm"){
-      if(process.platform!=="darwin"||Date.now()-uiSeenAt>10000||scanning||
+      if(process.platform!=="darwin"||Date.now()-uiSeenAt>10000||scanning||calibrationBusy||calibrationUntil>Date.now()||
          input.confirmation!=="OPERATOR_PAUSE"||!Number.isInteger(input.hours)||input.hours<1||input.hours>8)
         return {ok:false,message:"Confirm manual pause and controller isolation, then choose 1–8 hours."};
       const expires=new Date(Date.now()+input.hours*3600000).toISOString();
@@ -297,7 +353,8 @@ try{
   while(!shutdown.signal.aborted){
     const generation=connectionGeneration;
     try{
-      if(!cameraAccess()||!enabled||reconnecting||updating){await delay(300);continue;}
+      if(calibrationUntil&&Date.now()>=calibrationUntil){calibrationUntil=0;monitor.setCalibrationKey(null);}
+      if(!cameraAccess()||!enabled||reconnecting||updating||calibrationBusy||calibrationUntil>Date.now()){await delay(300);continue;}
       if(armedUntil&&(Date.parse(armedUntil)<=Date.now()||Date.now()-uiSeenAt>10000))
         await disarm("Local arming expired or the app window was closed.");
       const safety=await local();

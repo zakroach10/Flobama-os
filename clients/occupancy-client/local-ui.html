@@ -171,7 +171,7 @@ body.wall-dashboard{overflow:hidden}
 <p class="nav-label">Production</p>
 <button class="nav" data-module="production">Production</button><button class="nav" data-module="cameras">Cameras</button><button class="nav" data-page="occupancy">Occupancy</button>
 <p class="nav-label">System</p><button class="nav" data-page="settings">Settings</button><button class="nav" data-module="admin">Venue Administration</button>
-</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.6.0</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
+</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.6.1</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
 <div id="globalMessage" role="status"></div>
 <section class="armform" id="updateform"><h2>App updates</h2><p id="updateStatus">Check the production release for a newer version.</p><div class="actions"><button class="button primary" id="checkUpdate">Check for Updates</button><button class="button primary" id="installUpdate" hidden>Install &amp; Restart</button><button class="button" id="closeUpdate">Close</button></div><p class="hint">Updates are downloaded from FloBama OS, verified, and installed only after your approval. Scans remain disabled after restarting.</p></section>
 <section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p><label>Ecamm Local Runner port <input id="runnerPort" type="number" min="1" max="65535" value="4173"></label><button class="button" id="saveRunner">Save Runner Port</button></section>
@@ -252,9 +252,19 @@ body.wall-dashboard{overflow:hidden}
 <section id="occupancyPanel" hidden>
 <div class="module-banner panel"><div><h2>Local occupancy analysis</h2><p id="occupancySummary">Checking module status…</p></div><button class="button" id="toggleOccupancy">Enable Occupancy</button></div>
 <div id="occupancyContent">
-<div class="actions" style="margin-bottom:14px"><button class="button" id="reconnect">Pair / Reconnect</button><button class="button" id="arm">Enable Local Scans</button><button class="button danger" id="disarm">Disable Scans</button><button class="button primary" id="scan">Scan Now</button></div>
+<div class="actions" style="margin-bottom:14px"><button class="button" id="reconnect">Pair / Reconnect</button><button class="button" id="arm">Enable Local Scans</button><button class="button danger" id="disarm">Disable Scans</button><button class="button primary" id="scan">Scan Now</button><button class="button" id="calibration">Camera Setup</button></div>
 <p class="hint" style="margin:0 0 14px">Use <strong>Disable Scans</strong> before recording or going live. Ecamm won’t pause these scans.</p>
 <div class="notice" id="notice"></div>
+<section class="panel" id="calibrationPanel" hidden style="margin-bottom:14px">
+  <h2>Set up scan zones</h2>
+  <p class="hint">Off-show only. Open the zone editor, click Disable all scans, then start Camera Setup here. Keep other PTZ controllers idle. Use short moves while watching Live Camera.</p>
+  <div class="actions" style="margin-top:10px"><button class="button" id="zoneEditor">Open zone editor</button><button class="button primary" id="calibrationStart">Start Camera Setup</button><button class="button" id="calibrationEnd">End setup</button></div>
+  <div id="calibrationControls" hidden>
+    <div class="actions" style="margin-top:12px"><button class="button" data-adjust="left">Pan left</button><button class="button" data-adjust="right">Pan right</button><button class="button" data-adjust="up">Tilt up</button><button class="button" data-adjust="down">Tilt down</button><button class="button" data-adjust="zoomout">Zoom out</button><button class="button" data-adjust="zoomin">Zoom in</button></div>
+    <div class="actions" style="margin-top:12px"><label class="venue-field"><span>Preset slot (0–99)</span><input class="venue-input" id="calibrationSlot" type="number" min="0" max="99" placeholder="Slot"></label><button class="button" id="recallSlot">Recall preset</button><button class="button" id="saveSlot">Save current framing</button><button class="button" id="draftZone">Use slot in zone editor</button></div>
+    <p class="hint">Use a free slot for a new zone. Saving overwrites the chosen camera preset. Check the shot again before re-enabling scans.</p>
+  </div>
+</section>
 <section class="armform" id="armform"><h2>Arm the local camera scanner</h2><p>Only enable this after testing the presets and confirming that any third-party or physical PTZ controllers are isolated. FloBama OS must also have scans enabled, and you must disable scans before recording or going live. Ecamm will not pause scans for you.</p>
 <label><input type="checkbox" id="confirmed"> I verified the presets and isolated external PTZ controls. I’ll disable scans before recording or going live.</label>
 <label>Arm duration <input id="hours" type="number" min="1" max="8" value="1"> hours</label><div class="actions"><button class="button primary" id="confirm">Enable</button><button class="button" id="cancel">Cancel</button></div></section>
@@ -501,7 +511,7 @@ function renderUpdate(u){
 }
 function diagnostics(){
  const c=current?.connection;
- return ["FloBama OS v"+(current?.update?.current||"0.6.0"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
+ return ["FloBama OS v"+(current?.update?.current||"0.6.1"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");
@@ -533,6 +543,15 @@ async function control(action,extra={}){
 $("reconnect").onclick=()=>{$("reconnectform").classList.add("open");$("clientToken").value="";if(current?.connection?.address?.startsWith("https://"))$("apiBase").value=current.connection.address};
 $("cancelConnect").onclick=()=>{$("reconnectform").classList.remove("open");$("clientToken").value=""};
 $("saveConnection").onclick=()=>{const token=$("clientToken").value.trim();$("clientToken").value="";$("reconnectform").classList.remove("open");control("reconnect",{apiBase:$("apiBase").value.trim(),token})};
+const setupSlot=()=>{const val=$("calibrationSlot").value.trim(),preset=Number(val);if(!val||!Number.isInteger(preset)||preset<0||preset>99){text("message","Enter a preset slot between 0 and 99.");return null}return preset};
+$("calibration").onclick=()=>{$("calibrationPanel").hidden=!$("calibrationPanel").hidden};
+$("zoneEditor").onclick=()=>control("openZoneEditor");
+$("calibrationStart").onclick=()=>{if(confirm("Is the camera off-show, with no recording or stream and no other PTZ controllers in use?")){showLive(true);control("beginCalibration",{confirmation:"OFF_SHOW"});}};
+$("calibrationEnd").onclick=()=>control("endCalibration");
+for(const b of $("calibrationControls").querySelectorAll("[data-adjust]"))b.onclick=()=>control("moveCalibration",{direction:b.dataset.adjust});
+$("recallSlot").onclick=()=>{const preset=setupSlot();if(preset!=null)control("recallCalibration",{preset})};
+$("saveSlot").onclick=()=>{const preset=setupSlot();if(preset!=null&&confirm("Save this framing into camera preset "+preset+"? This overwrites whatever is currently in that slot."))control("saveCalibration",{preset,confirmPreset:preset})};
+$("draftZone").onclick=()=>{const preset=setupSlot();if(preset!=null)control("openZoneEditor",{preset})};
 $("arm").onclick=()=>{$("armform").classList.add("open");$("confirmed").checked=false};
 $("cancel").onclick=()=>$("armform").classList.remove("open");
 $("confirm").onclick=()=>{
@@ -551,9 +570,16 @@ $("zonesTab").onclick=()=>showLive(false);
 function refreshButtons(){
  $("arm").disabled=inFlight||!current||current.scanning||current.armed||current.updating;
  renderUpdate(current?.update);
- $("reconnect").disabled=inFlight||!current||current.scanning;
+ const setup=current?.calibration;
+ $("calibration").hidden=!setup;
+ $("calibrationControls").hidden=!setup?.open;
+ $("calibrationStart").disabled=inFlight||!setup||!!setup.open||!!setup.busy||!!current?.armed||!!current?.scanning;
+ $("calibrationEnd").disabled=inFlight||!setup?.open;
+ for(const b of $("calibrationControls").querySelectorAll("button"))b.disabled=inFlight||!setup?.open||!!setup?.busy;
+ $("arm").disabled||=!!setup?.open||!!setup?.busy;
+ $("reconnect").disabled=inFlight||!current||current.scanning||!!setup?.open;
  $("disarm").disabled=inFlight||!current;
- $("scan").disabled=inFlight||!current||!current.connected||!current.ready||current.scanning;
+ $("scan").disabled=inFlight||!current||!current.connected||!current.ready||current.scanning||!!setup?.open||!!setup?.busy;
  const m=current?.monitor;
  const allowed=!!current?.occupancy?.enabled&&!!current?.occupancy?.helperAvailable;
  $("arm").disabled||=!allowed;$("scan").disabled||=!allowed;

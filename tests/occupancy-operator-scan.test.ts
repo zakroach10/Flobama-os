@@ -63,3 +63,17 @@ describe("operator-pause room sweeps",()=>{
     expect(await post(input)).toMatchObject({allowed:false});
   });
 });
+
+describe("off-show calibration permission",()=>{
+  it("requires venue scans disabled and the exact registered camera without a lease",async()=>{
+    const old=mock({enabled:false});
+    expect(await post({operation:"calibrate"})).toMatchObject({allowed:true,sourceKey:"room",source:"NDI Room"});
+    expect(old.writes).toEqual([]);
+    mock({enabled:true});
+    expect(await post({operation:"calibrate"})).toMatchObject({allowed:false});
+    mock({enabled:false,active_run:runId,run_started_at:new Date().toISOString()});
+    expect(await post({operation:"calibrate"})).toMatchObject({allowed:false});
+    mock({enabled:false},true);
+    expect(await post({operation:"calibrate"})).toMatchObject({allowed:false,reason:"Paused: PTZ control is in use."});
+  });
+});

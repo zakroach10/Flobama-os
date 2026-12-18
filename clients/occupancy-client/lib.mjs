@@ -102,7 +102,7 @@ export function createApi(config,{fetcher=fetch}={}) {
 
 export function nativeCommand(config) {
   return async (args,signal,beforeMove) => {
-    if(args[0]!=="recall") {
+    if(!["recall","store","nudge"].includes(args[0])) {
       const {stdout}=await runFile(config.nativePath,args,{timeout:12000,signal,maxBuffer:2*1024*1024,killSignal:"SIGKILL"});
       return JSON.parse(stdout);
     }
@@ -129,7 +129,7 @@ export function nativeCommand(config) {
       child.stderr.on("data",chunk=>{stderr=(stderr+chunk.toString()).slice(-512);});
       child.on("error",error=>complete(error));
       child.on("close",code=>{
-        if(code!==0||!authorized)return complete(permissionError||Error(stderr.trim()||"Native PTZ recall failed"));
+        if(code!==0||!authorized)return complete(permissionError||Error(stderr.trim()||"Native PTZ operation failed"));
         try {complete(null,JSON.parse(stdout.split("\n").filter(l=>l&&l!=="READY").at(-1)));} catch(error){complete(error);}
       });
     });

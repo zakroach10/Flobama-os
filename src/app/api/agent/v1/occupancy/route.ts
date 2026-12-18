@@ -13,6 +13,7 @@ type Admin = SupabaseClient<Database>;
 type Settings = Database["public"]["Tables"]["occupancy_settings"]["Row"];
 const statusSchema = z.object({ localReady: z.boolean(), localReason: z.string().max(180).optional(), ecammUuid: z.string().min(1).max(100).optional(), scanMode: z.literal(OPERATOR_SCAN_MODE).optional() });
 const schema = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("calibrate") }),
   statusSchema.extend({ operation: z.literal("poll"), manual: z.boolean().optional() }),
   z.object({ operation: z.literal("monitor"), passive:z.boolean().optional(), sourceKey: z.string().min(1).max(256).optional(), ecammUuid: z.string().min(1).max(100).optional(), scanMode: z.literal(OPERATOR_SCAN_MODE).optional(), runId: z.string().uuid().optional(), revision: z.string().optional() }),
   statusSchema.extend({ operation: z.literal("guard"), runId: z.string().uuid(), revision: z.string() }),
@@ -21,16 +22,9 @@ const schema = z.discriminatedUnion("operation", [
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const age = (v: string | null) => v ? Date.now() - Date.parse(v) : Infinity;
 
-async function safety(admin: Admin, s: Settings, localReady: boolean, localReason?: string, ecammUuid?: string, operatorPause=false) {
-  if (!s.enabled) return { reason: "Disabled in Settings." };
-  if (!localReady) return { reason: localReason || "Local client interlock is not armed." };
-  const zones = presetsSchema.safeParse(s.presets);
-  if (!s.calibrated || !zones.success || !s.camera_source_key || s.return_preset == null) {
-    return { reason: "Camera and count zones need calibration." };
-  }
+async function cameraForControl(admin: Admin, s: Settings) {
+  if (!s.camera_source_key) return { reason: "Choose the physical scan camera in Live Occupancy settings." };
   const now = new Date().toISOString();
-  if (!operatorPause && zones.data.length > 3) return { reason: "Update FloBama OS to scan more than three zones." };
-  if (!operatorPause && zones.data.some(zone=>zone.screenMasks?.length)) return { reason: "Update FloBama OS to use screen exclusion zones." };
   const [camera, leases, commands, hidden] = await Promise.all([
     admin.from("camera_sources").select("title,connection_target,protocol,is_program_output,is_simulated")
       .eq("venue_id", s.venue_id).eq("source_key", s.camera_source_key).maybeSingle(),
@@ -41,6 +35,22 @@ async function safety(admin: Admin, s: Settings, localReady: boolean, localReaso
   ]);
   if ([camera, leases, commands, hidden].some((r) => r.error)) return { reason: "Safety telemetry unavailable." };
   if (leases.data?.length || commands.data?.length) return { reason: "Paused: PTZ control is in use." };
+  const c = camera.data;
+  if (!c?.connection_target || c.protocol !== "ndi_ptz" || c.is_program_output || c.is_simulated || hidden.data) return { reason: "Selected physical NDI camera is unavailable." };
+  return { source: c.connection_target, sourceKey: s.camera_source_key };
+}
+
+async function safety(admin: Admin, s: Settings, localReady: boolean, localReason?: string, ecammUuid?: string, operatorPause=false) {
+  if (!s.enabled) return { reason: "Disabled in Settings." };
+  if (!localReady) return { reason: localReason || "Local client interlock is not armed." };
+  const zones = presetsSchema.safeParse(s.presets);
+  if (!s.calibrated || !zones.success || !s.camera_source_key || s.return_preset == null) {
+    return { reason: "Camera and count zones need calibration." };
+  }
+  if (!operatorPause && zones.data.length > 3) return { reason: "Update FloBama OS to scan more than three zones." };
+  if (!operatorPause && zones.data.some(zone=>zone.screenMasks?.length)) return { reason: "Update FloBama OS to use screen exclusion zones." };
+  const camera = await cameraForControl(admin,s);
+  if ("reason" in camera) return camera;
   if (!operatorPause) {
     // Older desktops still require their original Ecamm interlock.
     const ecamm = await admin.from("production_device_status").select("device_id,ecamm_client_uuid,last_success_at,reported_at,last_error,endpoint_status,button_label,pause_button_label")
@@ -51,9 +61,7 @@ async function safety(admin: Admin, s: Settings, localReady: boolean, localReaso
       return { reason: "Paused: Ecamm is recording, streaming, or idle status is unverified." };
     }
   }
-  const c = camera.data;
-  if (!c?.connection_target || c.protocol !== "ndi_ptz" || c.is_program_output || c.is_simulated || hidden.data) return { reason: "Selected physical NDI camera is unavailable." };
-  return { source: c.connection_target, sourceKey: s.camera_source_key, zones: zones.data, returnPreset: s.return_preset };
+  return { ...camera, zones: zones.data, returnPreset: s.return_preset };
 }
 
 // A passive preview is separate from permission to move a camera. It is scoped
@@ -113,6 +121,14 @@ export async function POST(request: Request) {
   const s = settings.data;
   const now = new Date().toISOString();
 
+  if (input.operation === "calibrate") {
+    if (s.enabled || s.active_run && age(s.run_started_at) < RUN_TTL_MS) {
+      return json({allowed:false,reason:"Disable all scans in Live Occupancy settings and wait for any active sweep to stop."});
+    }
+    const camera=await cameraForControl(admin,s);
+    if ("reason" in camera) return json({allowed:false,reason:camera.reason});
+    return json({allowed:true,...camera});
+  }
   if (input.operation === "monitor") {
     const operatorRun = input.scanMode === OPERATOR_SCAN_MODE;
     if (operatorRun && (!input.runId || !s.enabled || s.active_run !== input.runId || s.updated_at !== input.revision ||

@@ -40,10 +40,10 @@ export function cropLiveFrame(frame,left,right,masks=[]){
 }
 
 export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowOpen,now=Date.now,startNative=startNativeLive}) {
-  let cameras=[],selected=null,requested=false,scan=null,scanZone=null,scanZoneAt=0,scanPreview=false,fps=5,serial=0;
+  let cameras=[],selected=null,calibrationKey=null,requested=false,scan=null,scanZone=null,scanZoneAt=0,scanPreview=false,fps=5,serial=0;
   let local=null,cloud=null,worker=null,latest=null,startedAt=0,retryAt=0,generation=0,lastCloudAttempt=0,localBusy=false,cloudBusy=false;
   let reason="Choose a camera and start Live AI.",fallbackHold=false;
-  const key=()=>scan?.sourceKey??selected;
+  const key=()=>scan?.sourceKey??calibrationKey??selected;
   const demand=()=>requested||Boolean(scan&&scanPreview);
   const localFresh=()=>local&&now()-local.at<LOCAL_TTL;
   const freshLocal=()=>localFresh()&&local.localReady;
@@ -63,9 +63,14 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
     else{if(scan)scanPreview=true;invalidate("Checking NDI camera availability…");}
   }
   function select(sourceKey) {
-    if(scan||!cameras.some(c=>c.key===sourceKey))return false;
+    if(scan||calibrationKey||!cameras.some(c=>c.key===sourceKey))return false;
     if(selected!==sourceKey){selected=sourceKey;invalidate("Switching NDI camera…");}
     return true;
+  }
+  function setCalibrationKey(sourceKey){
+    if(calibrationKey===sourceKey)return;
+    calibrationKey=sourceKey;
+    invalidate("Switching to the configured scan camera…");
   }
   function setRate(value) {
     if(!RATES.has(value))return false;
@@ -80,7 +85,7 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
     else if(!demand())halt("Live AI stopped.");
   }
   function reset() {
-    requested=false;scanPreview=false;scan=null;scanZone=null;selected=null;cameras=[];local=null;
+    requested=false;scanPreview=false;scan=null;scanZone=null;selected=null;calibrationKey=null;cameras=[];local=null;
     invalidate("Reconnect the live monitor.");
   }
   function reconcile(){
@@ -134,10 +139,10 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
       const result=await remoteRequest({operation:"monitor",passive,...(desired?{sourceKey:desired}:{}),...(uuid?{ecammUuid:uuid}:{}),...(manual?{scanMode:OPERATOR_SCAN_MODE,runId,revision:scan.revision}:{})});
       if(g!==generation)return;
       cameras=Array.isArray(result.cameras)?result.cameras.filter(c=>typeof c.key==="string"&&typeof c.title==="string"):[];
-      if(!scan&&selected&&cameras.length&&!cameras.some(c=>c.key===selected)){
+      if(!scan&&!calibrationKey&&selected&&cameras.length&&!cameras.some(c=>c.key===selected)){
         selected=null;requested=false;invalidate("Selected camera is no longer registered. Choose a camera again.");return;
       }
-      if(!scan&&!selected&&cameras.some(c=>c.key===result.sourceKey))selected=result.sourceKey;
+      if(!scan&&!calibrationKey&&!selected&&cameras.some(c=>c.key===result.sourceKey))selected=result.sourceKey;
       cloud={...result,allowed:result.allowed===true&&typeof result.source==="string"&&(passive||manual||Boolean(uuid)),at:now(),ecammUuid:uuid,passive,runId};
     }catch(error){if(g===generation)cloud={allowed:false,at:now(),reason:connectionError(error)};}
     finally{cloudBusy=false;reconcile();}
@@ -179,5 +184,5 @@ export function createLiveMonitor({nativePath,remoteRequest,checkLocal,isWindowO
     fallbackHold=true;halt("Using dedicated zone capture…");
     try{return await task()}finally{fallbackHold=false;reconcile()}
   }
-  return {setRequested,select,setRate,setScan,setScanZone,reset,reconcile,checkLocalNow,checkCloudNow,state,frame,canCount,countZone,withFallbackCount,close(){requested=false;scan=null;scanPreview=false;invalidate("Live AI stopped.");}};
+  return {setRequested,select,setRate,setScan,setScanZone,setCalibrationKey,reset,reconcile,checkLocalNow,checkCloudNow,state,frame,canCount,countZone,withFallbackCount,close(){requested=false;scan=null;scanPreview=false;invalidate("Live AI stopped.");}};
 }

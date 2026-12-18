@@ -12,8 +12,8 @@ const inputClass="w-full rounded-md border bg-background px-3 py-2 text-sm";
 const buttonClass="rounded-md border px-3 py-2 text-sm font-medium disabled:opacity-40";
 const primaryClass="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-40";
 
-export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure}:{
-  settings: Settings|null; history:Scan[]; zones:Zone[]; canConfigure:boolean;
+export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure,draftPreset}:{
+  settings: Settings|null; history:Scan[]; zones:Zone[]; canConfigure:boolean; draftPreset?:number|null;
   cameras:{source_key:string; title:string; connection_target:string|null}[];
 }) {
   const router=useRouter();
@@ -27,6 +27,22 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure}
   const [home,setHome]=useState(settings?.return_preset??1);
   const [calibrated,setCalibrated]=useState(settings?.calibrated??false);
   const [shots,setShots]=useState<Zone[]>(zones.length?zones:[{label:"Zone 1",preset:1,left:0,right:1},{label:"Zone 2",preset:2,left:0,right:1}]);
+  const [draftHandled,setDraftHandled]=useState(false);
+  const existingDraft=shots.findIndex(z=>z.preset===draftPreset);
+  function useCameraSlot() {
+    if(draftPreset==null)return;
+    if(existingDraft<0){
+      if(shots.length>=MAX_SCAN_ZONES)return;
+      const seed=`Preset ${draftPreset}`;
+      let label=seed;for(let i=2;shots.some(z=>z.label.toLowerCase()===label.toLowerCase());i++)label=`${seed} (${i})`;
+      setShots(old=>[...old,{label,preset:draftPreset,left:0,right:1}]);
+    }
+    setCalibrated(false);setDraftHandled(true);
+  }
+  function moveZone(i:number,offset:number){
+    setShots(old=>{const j=i+offset;if(j<0||j>=old.length)return old;const next=[...old];[next[i],next[j]]=[next[j],next[i]];return next;});
+    setCalibrated(false);
+  }
   const latest=history[0];
   const lastSeen=settings?.last_seen_at;
   const [now,setNow]=useState(()=>Date.now());
@@ -83,7 +99,16 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure}
       <div className="space-y-3">
         <h3 className="font-medium">Two to six calibrated pan-and-zoom presets</h3>
         <p className="text-xs text-muted-foreground">Save pan, tilt, and optical zoom together for each room zone. Use closer presets for distant seating so people are large enough for detection. List zones in sweep order. Each physical area belongs to one zone; the count boundaries below are percentages of that saved view’s width.</p>
+        {draftPreset!=null&&!draftHandled&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
+          <span>Camera Setup selected preset {draftPreset}. {existingDraft>=0?`It already belongs to ${shots[existingDraft].label}. Verify its boundaries again after reframing.`:"Add it as a draft zone, then review and save settings."}</span>
+          <button type="button" className={buttonClass} onClick={useCameraSlot} disabled={existingDraft<0&&shots.length>=MAX_SCAN_ZONES}>{existingDraft>=0?"Review existing zone":"Add as a scan zone"}</button>
+        </div>}
         {shots.map((shot,i)=><div key={i} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-4">
+          <div className="flex items-center justify-between gap-2 sm:col-span-4"><strong className="text-sm">Step {i+1}</strong>
+            <div className="flex flex-wrap gap-1"><button type="button" className={buttonClass} disabled={i===0} onClick={()=>moveZone(i,-1)}>Move earlier</button>
+            <button type="button" className={buttonClass} disabled={i===shots.length-1} onClick={()=>moveZone(i,1)}>Move later</button>
+            <button type="button" className={buttonClass} disabled={shots.length<=2} onClick={()=>{setShots(old=>old.filter((_,j)=>i!==j));setCalibrated(false);}}>Remove zone</button></div>
+          </div>
           <label className="text-xs">Zone name<input className={inputClass} maxLength={40} value={shot.label} onChange={e=>editShot(i,{label:e.target.value})}/></label>
           <label className="text-xs">Preset ID<input type="number" min="0" max="99" className={inputClass} value={shot.preset} onChange={e=>editShot(i,{preset:Number(e.target.value)})}/></label>
           <label className="text-xs">Count from (%)<input type="number" min="0" max="100" className={inputClass} value={Math.round(shot.left*100)} onChange={e=>editShot(i,{left:Number(e.target.value)/100})}/></label>
@@ -99,7 +124,6 @@ export function OccupancyWorkspace({settings,history,cameras,zones,canConfigure}
         </div>)}
         <div className="flex gap-2">
           <button type="button" className={buttonClass} disabled={shots.length>=MAX_SCAN_ZONES} onClick={()=>{setCalibrated(false);setShots(old=>[...old,{label:`Zone ${old.length+1}`,preset:Array.from({length:100},(_,id)=>id).find(id=>id!==home&&!old.some(z=>z.preset===id))??0,left:0,right:1}]);}}>Add zone</button>
-          <button type="button" className={buttonClass} disabled={shots.length<=2} onClick={()=>{setCalibrated(false);setShots(old=>old.slice(0,-1));}}>Remove last zone</button>
         </div>
         <label className="block max-w-xs space-y-1 text-sm">Safe return preset<input className={inputClass} type="number" min="0" max="99" value={home} onChange={e=>{setHome(Number(e.target.value));setCalibrated(false);}}/></label>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={calibrated} onChange={e=>setCalibrated(e.target.checked)}/> I verified the presets, return position, and non-overlapping count boundaries at the venue.</label>

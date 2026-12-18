@@ -1,4 +1,4 @@
-# FloBama OS 0.6.0 — Mac desktop
+# FloBama OS 0.6.1 — Mac desktop
 
 ## Install and open
 1. Download **FloBama-OS-Mac.zip** from FloBama OS Settings, unzip, and open **FloBama OS.app**. Existing Occupancy 0.3.2 installations can use the in-app updater; their legacy filenames and settings are retained for compatibility.
@@ -12,6 +12,9 @@
 9. Disable Scans disarms the client. Disable Occupancy turns off the module entirely; opening another venue-control module disarms and stops live AI. Wait for any active scan to finish canceling before controlling cameras elsewhere. Reopening the desktop or installing updates never automatically arms it.
 
 The service starts at login but requires a recently open desktop for scans. Logs stay in ~/Library/Application Support/FloBamaOccupancy/logs (the old directory is retained on purpose). Use Connection & Logs to reveal it in Finder. Uninstall using the included macos/uninstall.sh.
+
+## Camera Setup and zone order
+Off-show, open **Cameras → Live Occupancy** and click **Disable all scans**. On the venue Mac, click **Disable Scans**, then **Occupancy → Camera Setup**. Start setup and use short pan, tilt and zoom adjustments while watching the configured camera. Enter a preset slot and save the framing, then recall it to verify the camera stored it. Saving overwrites that slot; use a free slot for a new zone. **Use slot in zone editor** opens a draft on the web; it does not save scan settings or turn scanning on. Recheck coverage and screen masks, arrange zones in sweep order, end Camera Setup, and run a manual test before scheduling scans. If the camera rejects NDI controls, use its vendor controller or NDI Video Monitor to teach the preset.
 
 ## LED Wall and Local Runner setup
 

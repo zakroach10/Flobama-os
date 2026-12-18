@@ -57,7 +57,7 @@ struct Receiver {
   ~Receiver() { NDIlib_recv_destroy(ptr); }
 };
 
-static void recall(Receiver& recv, int preset) {
+static void waitForPtzPermit(Receiver& recv) {
   auto deadline = Clock::now() + std::chrono::seconds(3);
   while (Clock::now() < deadline && !NDIlib_recv_ptz_is_supported(recv.ptr)) {
     NDIlib_video_frame_v2_t frame{};
@@ -69,8 +69,28 @@ static void recall(Receiver& recv, int preset) {
   std::cout<<"READY\n"<<std::flush;
   std::string permit;
   if (!std::getline(std::cin,permit) || permit!="GO") throw std::runtime_error("PTZ authorization not granted");
-  // This is a preset recall only; never save/overwrite camera presets.
+}
+static void recall(Receiver& recv, int preset) {
+  waitForPtzPermit(recv);
   if (!NDIlib_recv_ptz_recall_preset(recv.ptr,preset,1.0f)) throw std::runtime_error("NDI preset recall rejected");
+}
+// One short deliberate nudge. The receiver remains alive for the stop command.
+static void nudge(Receiver& recv,const std::string& direction) {
+  bool zoom=direction=="zoomin"||direction=="zoomout";
+  float pan=direction=="left"?-0.15f:direction=="right"?0.15f:0.0f;
+  float tilt=direction=="up"?0.15f:direction=="down"?-0.15f:0.0f;
+  if(!zoom&&pan==0&&tilt==0)throw std::runtime_error("Invalid camera adjustment");
+  waitForPtzPermit(recv);
+  const bool moved=zoom?NDIlib_recv_ptz_zoom_speed(recv.ptr,direction=="zoomin"?0.10f:-0.10f):
+    NDIlib_recv_ptz_pan_tilt_speed(recv.ptr,pan,tilt);
+  std::this_thread::sleep_for(std::chrono::milliseconds(220));
+  bool stopped=false;
+  for(int i=0;i<3&&!stopped;i++){
+    stopped=zoom?NDIlib_recv_ptz_zoom_speed(recv.ptr,0.0f):NDIlib_recv_ptz_pan_tilt_speed(recv.ptr,0.0f,0.0f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+  }
+  if(!stopped)throw std::runtime_error("Verify the camera stopped in its controller");
+  if(!moved)throw std::runtime_error("NDI camera adjustment rejected");
 }
 struct ScreenMask { double left, top, right, bottom; };
 static bool onScreen(double x, double y, const std::vector<ScreenMask>& masks) {
@@ -211,11 +231,18 @@ int main(int argc,const char* argv[]) {
     try {
       if (argc<3) throw std::runtime_error("Usage: occupancy-native recall <source> <preset> | count <source> <left> <right> [screen rectangles] | live <source> <fps>");
       const std::string action=argv[1], sourceName=argv[2];
-      if (action=="recall" && argc==4) {
+      if ((action=="recall"||action=="store") && argc==4) {
         size_t used=0;
         int preset=std::stoi(argv[3],&used);
         if (used!=strlen(argv[3]) || preset<0 || preset>99) throw std::runtime_error("Invalid preset");
-        Runtime runtime; Receiver recv(discover(sourceName)); recall(recv,preset);
+        Runtime runtime; Receiver recv(discover(sourceName));
+        if(action=="store"){
+          waitForPtzPermit(recv);
+          if(!NDIlib_recv_ptz_store_preset(recv.ptr,preset))throw std::runtime_error("NDI preset save rejected");
+        }else recall(recv,preset);
+        std::cout<<"{\"ok\":true}\n";
+      } else if (action=="nudge" && argc==4) {
+        Runtime runtime; Receiver recv(discover(sourceName)); nudge(recv,argv[3]);
         std::cout<<"{\"ok\":true}\n";
       } else if (action=="count" && argc>=5 && argc<=37 && (argc-5)%4==0) {
         double left=std::stod(argv[3]),right=std::stod(argv[4]);
