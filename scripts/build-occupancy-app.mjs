@@ -1,4 +1,4 @@
-import { cp, mkdir, chmod, rm, readFile, writeFile, mkdtemp } from "node:fs/promises";
+import { cp, mkdir, chmod, rm, readFile, writeFile, mkdtemp, rename } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -16,7 +16,7 @@ try{
   const resources=path.join(contents,"Resources","client");
   const cli=path.join(staging,"FloBama-Occupancy-Client");
   // Explicit allowlist: no config, secrets, captured images, SDK, caches or build products.
-  const files=["VERSION","README.md","package.json","config.example.json","index.mjs","lib.mjs","live-monitor.mjs","updater.mjs","local-ui.mjs","local-ui.html",
+  const files=["VERSION","README.md","package.json","config.example.json","index.mjs","venue-desktop.mjs","lib.mjs","live-monitor.mjs","updater.mjs","local-ui.mjs","local-ui.html",
     "macos/install.sh","macos/launcher.sh","macos/uninstall.sh","macos/arm.mjs","macos/ui.swift","macos/WindowInfo.plist","native/build.sh","native/occupancy.mm"];
   for(const target of [resources,cli]){
     for(const name of files){
@@ -39,5 +39,16 @@ try{
   const bytes=await readFile(output);
   const release={version,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")};
   await writeFile(path.join(path.dirname(output),"occupancy-release.json"),JSON.stringify(release,null,2)+"\n");
-  console.log(output);
+  // Preserve the legacy archive for v0.3.x in-app updates. New downloads have branded filenames.
+  const branded=path.join(path.dirname(output),"FloBama-OS-Mac.zip");
+  await rename(path.join(staging,"FloBama Occupancy.app"),path.join(staging,"FloBama OS.app"));
+  await rename(cli,path.join(staging,"FloBama-OS-Mac"));
+  await rm(fallback);
+  const brandedFallback=path.join(staging,"Open FloBama OS.command");
+  await writeFile(brandedFallback,'#!/bin/bash\nset -e\ncd "$(dirname "$0")"\nexec "FloBama OS.app/Contents/MacOS/occupancy-launcher"\n');
+  await chmod(brandedFallback,0o755);
+  await rm(branded,{force:true});
+  const brandedResult=spawnSync("zip",["-qr",branded,"FloBama OS.app","FloBama-OS-Mac","Read Me.md","Open FloBama OS.command"],{cwd:staging,stdio:"inherit"});
+  if(brandedResult.status!==0)throw Error("Branded zip failed");
+  console.log(output,branded);
 }finally{await rm(staging,{recursive:true,force:true});}

@@ -1,4 +1,4 @@
-import { readFile, writeFile, rename, rm, mkdir } from "node:fs/promises";
+import { access, readFile, writeFile, rename, rm, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -7,23 +7,28 @@ import { localInterlock, localEcammStatus, createApi, connectionError, nativeCom
 import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
 import { createUpdater } from "./updater.mjs";
+import { CLOUD_MODULES, occupancyEnabled, readRunnerStatus } from "./venue-desktop.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
 const configFile=resolve(process.argv[2] || `${homedir()}/Library/Application Support/FloBamaOccupancy/config.json`);
 const configDir=dirname(configFile);
 const raw=JSON.parse(await readFile(configFile,"utf8"));
 const config={
-  apiBase:String(raw.apiBase),token:String(raw.token),runnerPort:Number(raw.runnerPort??4173),nativePath:resolve(raw.nativePath||`${here}/native/occupancy-native`),
+  apiBase:String(raw.apiBase),token:String(raw.token??""),runnerPort:Number(raw.runnerPort??4173),nativePath:resolve(raw.nativePath||`${here}/native/occupancy-native`),
   interlockPath:resolve(raw.interlockPath||`${configDir}/armed.json`),
 };
 const url=new URL(config.apiBase);
 if(url.protocol!=="https:" && !(url.protocol==="http:" && ["localhost","127.0.0.1"].includes(url.hostname))) throw new Error("Use an HTTPS FloBama OS URL.");
-if(!/^[A-Za-z0-9_-]{43}$/.test(config.token)) throw new Error("Set the independent occupancy client token from FloBama OS.");
+let enabled=occupancyEnabled(raw);
+let helperAvailable=await access(config.nativePath).then(()=>true,()=>false);
+let runner=null,runnerBusy=false;
+const refreshRunner=async()=>{if(runnerBusy)return;runnerBusy=true;try{runner=await readRunnerStatus(config.runnerPort);}finally{runnerBusy=false;}};
+const saveSettings=async patch=>{const saved={...raw,...patch};await writeFile(configFile+".tmp",JSON.stringify(saved,null,2),{mode:0o600});await rename(configFile+".tmp",configFile);Object.assign(raw,saved);};
 let requestApi=createApi(config);
 const shutdown=new AbortController();
 let activeController=null,manualQueued=false,uiSeenAt=0,serial=0,armedUntil=null;
 let frames=[],total=null,completedAt=null,scanning=false,connected=false,ready=false;
-let status="Connecting…",reason="Local scans are disabled.",previewState="";
+let status=enabled?"Connecting…":"Disabled",reason=enabled?"Local scans are disabled.":"Occupancy is optional. Enable it in Settings.",previewState="";
 let lastConnectionError="", lastErrorAt=0, reconnecting=false, connectionGeneration=0, updating=false;
 const installedVersion=(await readFile(resolve(here,"VERSION"),"utf8")).trim();
 const updater=createUpdater({configDir,current:installedVersion});
@@ -40,6 +45,7 @@ await mkdir(configDir,{recursive:true,mode:0o700});
 // Every restart is disarmed. Never silently inherit earlier permission to move a camera.
 await rm(config.interlockPath,{force:true});
 const local=async()=>{
+  if(!enabled)return {localReady:false,localReason:"Occupancy is disabled."};
   if(updating)return {localReady:false,localReason:"Installing update; camera movement disabled."};
   if(Date.now()-uiSeenAt>10000)return {localReady:false,localReason:"Open the local Occupancy app to authorize scanning."};
   return localInterlock(config);
@@ -62,15 +68,18 @@ const api=async payload=>{
 };
 const monitor=createLiveMonitor({
   nativePath:config.nativePath,remoteRequest:payload=>requestApi(payload),
-  checkLocal:()=>localEcammStatus(config),isWindowOpen:()=>Date.now()-uiSeenAt<=10000&&!shutdown.signal.aborted&&!updating,
+  checkLocal:()=>localEcammStatus(config),isWindowOpen:()=>enabled&&Date.now()-uiSeenAt<=10000&&!shutdown.signal.aborted&&!updating,
 });
+void refreshRunner();
 const monitoringTimers=[
+  setInterval(()=>void refreshRunner(),4000),
   setInterval(()=>monitor.reconcile(),250),
   setInterval(()=>void monitor.checkLocalNow(),550),
   setInterval(()=>void monitor.checkCloudNow(),650),
 ];
 const state=()=>({
   connected:connected&&Date.now()-lastPoll<10000,scanning,ready:ready&&Date.now()-uiSeenAt<=10000,
+  occupancy:{enabled,paired:/^[A-Za-z0-9_-]{43}$/.test(config.token),helperAvailable},runner,
   update:updater.state(),runnerPort:config.runnerPort,updating,
   connection:{address:url.protocol==='https:'?new URL(config.apiBase).origin:"Local test",error:lastConnectionError,lastSuccess:lastPoll?new Date(lastPoll).toISOString():null,connecting:reconnecting},
   armed:Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil,total,completedAt,status,reason,previewState,monitor:monitor.state(),
@@ -97,13 +106,35 @@ const ui=await startLocalUi({
       catch(error){updating=false;return {ok:false,message:error.message};}
     }
     if(updating)return {ok:false,message:"Update in progress. Camera movement and live AI are disabled."};
+    if(input.action==="openModule"){
+      if(!Object.hasOwn(CLOUD_MODULES,input.module))return {ok:false,message:"Unknown venue module."};
+      if(scanning||reconnecting)return {ok:false,message:"Disable scans and wait for the camera to stop before opening venue controls."};
+      await disarm("Occupancy disarmed while opening venue controls.");monitor.reset();
+      return {ok:true,module:input.module,message:"Opening venue controls."};
+    }
+    if(input.action==="occupancyToggle"){
+      if(scanning||reconnecting||typeof input.enabled!=="boolean")return {ok:false,message:"Stop the current scan before changing modules."};
+      if(input.enabled&&!/^[A-Za-z0-9_-]{43}$/.test(config.token))return {ok:false,message:"Pair Occupancy with a client token first."};
+      await disarm("Local scans disabled.");monitor.reset();
+      await saveSettings({occupancyEnabled:input.enabled});connectionGeneration++;enabled=input.enabled;connected=false;lastPoll=0;
+      status=enabled?"Connecting…":"Disabled";reason=enabled?"Local scans disabled.":"Occupancy is disabled.";
+      return {ok:true,message:reason};
+    }
+    if(input.action==="repairNDI"){
+      if(scanning||reconnecting||process.platform!=="darwin")return {ok:false,message:"Stop the scan before repairing NDI on the Mac."};
+      await disarm("Preparing NDI repair.");monitor.reset();updating=true;
+      try{await writeFile(resolve(configDir,"repair-ndi"),"1",{mode:0o600});return {ok:true,restart:true,message:"Restarting for NDI setup."};}
+      catch{updating=false;return {ok:false,message:"Could not request NDI setup."};}
+    }
+    if(!enabled&&["arm","scan","liveStart","liveSelect","liveRate"].includes(input.action))return {ok:false,message:"Enable Occupancy first."};
+    if(!helperAvailable&&["arm","scan","liveStart"].includes(input.action))return {ok:false,message:"Set up the NDI helper first."};
     if(input.action==="runnerPort"){
       if(scanning||reconnecting||!Number.isInteger(input.port)||input.port<1||input.port>65535)return {ok:false,message:"Choose a valid Local Runner port after stopping the scan."};
       await disarm("Local Runner settings changed. Scans remain disabled.");
       monitor.reset();
       const saved={...raw,apiBase:config.apiBase,token:config.token,nativePath:config.nativePath,interlockPath:config.interlockPath,runnerPort:input.port};
       await writeFile(configFile+".tmp",JSON.stringify(saved,null,2),{mode:0o600});
-      await rename(configFile+".tmp",configFile);Object.assign(raw,saved);config.runnerPort=input.port;
+      await rename(configFile+".tmp",configFile);Object.assign(raw,saved);config.runnerPort=input.port;runner=null;void refreshRunner();
       return {ok:true,message:"Local Runner port saved. Start Live AI again; scans require verified idle Ecamm."};
     }
     if(input.action==="liveStart"){monitor.setRequested(true);return {ok:true,message:"Starting read-only live AI. PTZ movement requires verified idle Ecamm."};}
@@ -139,9 +170,9 @@ const ui=await startLocalUi({
         const nextApi=createApi(next);
         await nextApi({operation:"poll",localReady:false,localReason:"Desktop token reconnection."});
         const temporary=configFile+".tmp";
-        await writeFile(temporary,JSON.stringify({...raw,apiBase:next.apiBase,token:next.token,runnerPort:next.runnerPort,nativePath:next.nativePath,interlockPath:next.interlockPath},null,2),{mode:0o600});
+        await writeFile(temporary,JSON.stringify({...raw,apiBase:next.apiBase,token:next.token,occupancyEnabled:true,runnerPort:next.runnerPort,nativePath:next.nativePath,interlockPath:next.interlockPath},null,2),{mode:0o600});
         await rename(temporary,configFile);
-        Object.assign(config,next);Object.assign(raw,{apiBase:next.apiBase,token:next.token});requestApi=nextApi;
+        Object.assign(config,next);Object.assign(raw,{apiBase:next.apiBase,token:next.token,occupancyEnabled:true});requestApi=nextApi;enabled=true;
         connected=true;lastPoll=Date.now();lastConnectionError="";
         reason="Local scans disabled.";status="Paused";
         console.info(new Date().toISOString()+" [connection] Reconnected to FloBama OS.");
@@ -168,7 +199,7 @@ try{
   while(!shutdown.signal.aborted){
     const generation=connectionGeneration;
     try{
-      if(reconnecting||updating){await delay(300);continue;}
+      if(!enabled||reconnecting||updating){await delay(300);continue;}
       if(armedUntil&&(Date.parse(armedUntil)<=Date.now()||Date.now()-uiSeenAt>10000))
         await disarm("Local arming expired or the app window was closed.");
       const safety=await local();
