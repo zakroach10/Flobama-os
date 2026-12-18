@@ -280,6 +280,48 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
             let alert=NSAlert();alert.messageText="Unable to open logs";alert.informativeText=folder.path;alert.runModal()
         }
     }
+    // WKWebView cancels JavaScript dialogs when the app does not implement them.
+    // Keep operator confirmation in place and restrict it to our signed-in local UI.
+    private func authorizedDialog(_ webView: WKWebView, _ frame: WKFrameInfo) -> NSWindow? {
+        guard webView === localWeb, authenticated, frame.isMainFrame,
+              let url=frame.request.url, url.scheme==address.scheme, url.host==address.host,
+              url.port==address.port, url.path==address.path, let w=window,
+              w.isVisible, webView.window === w, w.attachedSheet == nil else { return nil }
+        return w
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard let w=authorizedDialog(webView,frame) else { completionHandler(false); return }
+        let currentGeneration=generation
+        let alert=NSAlert()
+        alert.messageText="Confirm in FloBama OS"
+        alert.informativeText=String(message.prefix(500))
+        alert.addButton(withTitle:"Continue")
+        let cancel=alert.addButton(withTitle:"Cancel")
+        alert.buttons.first?.keyEquivalent=""
+        cancel.keyEquivalent="\r"
+        alert.beginSheetModal(for:w) { result in
+            completionHandler(result == .alertFirstButtonReturn && self.authenticated && self.generation == currentGeneration)
+        }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        guard let w=authorizedDialog(webView,frame) else { completionHandler(nil); return }
+        let currentGeneration=generation
+        let alert=NSAlert()
+        alert.messageText="FloBama OS"
+        alert.informativeText=String(prompt.prefix(300))
+        let input=NSTextField(frame:NSRect(x:0,y:0,width:275,height:24))
+        input.stringValue=String((defaultText ?? "").prefix(500))
+        alert.accessoryView=input
+        alert.addButton(withTitle:"Continue")
+        alert.addButton(withTitle:"Cancel")
+        alert.window.initialFirstResponder=input
+        alert.beginSheetModal(for:w) { result in
+            guard result == .alertFirstButtonReturn, self.authenticated, self.generation == currentGeneration else { completionHandler(nil); return }
+            completionHandler(String(input.stringValue.prefix(500)))
+        }
+    }
     func webView(_ webView: WKWebView,runOpenPanelWith parameters: WKOpenPanelParameters,initiatedByFrame frame: WKFrameInfo,completionHandler: @escaping ([URL]?) -> Void) {
         guard webView === localWeb,authenticated,frame.isMainFrame,frame.request.url?.path==address.path,
               frame.request.url?.host==address.host,frame.request.url?.port==address.port else {completionHandler(nil);return}

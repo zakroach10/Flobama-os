@@ -32,8 +32,7 @@
   if(!module||busy||!canUse(module))return null;
   const key=module,gen=epoch;
   foregroundRevision++;busy=true;panel.classList.add("venue-busy");
-  const wallTake=["wall","stationWall"].includes(key)&&["scene","artist","resume","playlist","interactorStart","interactorTake","triviaStart"].includes(operation);
-   if(!options.quiet)note(wallTake?"Server accepted · wall output not confirmed":options.read?"Loading venue data…":"Sending command to FloBama OS…");
+  if(!options.quiet)note(options.read?"Loading venue data…":"Sending command to FloBama OS…");
   try{
    const result=await bridge(key,operation,input);
    if(gen!==epoch||!canUse(key))return null;

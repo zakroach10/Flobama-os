@@ -92,3 +92,11 @@
   rotation panels. The three-bin cue picker sits below the main player with
   its own preview pane. Previewing a cue does not replace the main display
   or send a command; available MP4 previews are muted and user initiated.
+
+### 0.5.1 Mac control hotfix
+- The AppKit wrapper now handles the web view's confirmation and input
+  dialogs. A confirmed action proceeds only in the signed-in local view;
+  cancel and an expired or replaced session fail closed. Before this fix
+  WKWebView silently canceled confirmation-dependent actions.
+- This changes the Mac operator app only. It does not change the venue's
+  active cue, OBS setup, Local Runner, or desktop-to-cloud permissions.

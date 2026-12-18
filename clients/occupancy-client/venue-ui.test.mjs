@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
 const source=await readFile(new URL("./venue-ui.js",import.meta.url),"utf8");
-function fixture(){
+function fixture(confirmAction=()=>true){
  const nodes=new Map(),calls=[],intervals=[];
  class Node {
   children=[]; dataset={}; flags=new Set(); style={}; textContent="";
@@ -24,7 +24,7 @@ function fixture(){
  const actor={modules:["wall","server","timer"]};
  const window={webkit:{messageHandlers:{venueApi:{postMessage:(request)=>new Promise(resolve=>calls.push({request,resolve}))}}}};
  runInNewContext(source,{window,current:{desktop:actor},document:{getElementById:id=>nodes.get(id),createElement:()=>new Node()},
-  setInterval:(fn,delay)=>intervals.push({fn,delay}),setTimeout,queueMicrotask,URL,Date,confirm:()=>true,showPage:()=>{},
+  setInterval:(fn,delay)=>intervals.push({fn,delay}),setTimeout,queueMicrotask,URL,Date,confirm:confirmAction,showPage:()=>{},
   wallCard:()=>new Node(),deliveryLabel:()=> "Local file · ready"});
  return {nodes,calls,actor,window,poll:intervals.find(i=>i.delay===8000).fn};
 }
@@ -87,4 +87,12 @@ test("preview never sends a command; scheduled Start sends the exact event, arti
  assert.equal(JSON.stringify(calls[2].request.input),JSON.stringify({eventId:"event-one",artistId:"artist-one",sceneId:"visual-one"}));
  calls[2].resolve({ok:false,message:"Not authorized"});await started;await tick();
  assert.match(nodes.get("venueStatus").textContent,/Not authorized/);
+});
+
+test("canceling a wall confirmation sends no request",async()=>{
+ const {nodes,calls,window}=fixture(()=>false);
+ window.venueUI.open("wall");calls[0].resolve(response("House"));await tick();
+ calls[1].resolve({ok:true,listings:[]});await tick();
+ await find(nodes.get("venueBody"),"Run Ad Roll").onclick();
+ assert.equal(calls.length,2,"only initial reads occur");
 });
