@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import ColorSync
 import WebKit
 
 private final class WallOutputWindow: NSWindow {
@@ -19,6 +20,8 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
     private var web: WKWebView?
     private var address: URL?
     private var displayID: UInt32?
+    private var requiredStartupID: UInt32?
+    private let startupKey = "DirectWallStartup3DTVDisplayUUID"
     private var pending: (([String: Any]) -> Void)?
     private var deadline: DispatchWorkItem?
     private var visible = false
@@ -44,19 +47,52 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
         return true
     }
 
+    private func startupIdentity(_ screen: NSScreen) -> String? {
+        guard screen.localizedName.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("3DTV") == .orderedSame,
+              let id = screenID(screen), id != CGMainDisplayID(), selectable(screen),
+              let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+
+    var startupEnabled: Bool { UserDefaults.standard.string(forKey:startupKey) != nil }
+
+    func startupDisplayID() -> UInt32? {
+        guard let saved=UserDefaults.standard.string(forKey:startupKey) else { return nil }
+        let matches=NSScreen.screens.filter { startupIdentity($0)==saved }
+        return matches.count==1 ? screenID(matches[0]) : nil
+    }
+
+    func setStartup(display id: UInt32?) -> [String: Any] {
+        if let id=id {
+            guard let screen=NSScreen.screens.first(where:{screenID($0)==id}),
+                  let uuid=startupIdentity(screen),NSScreen.screens.filter({startupIdentity($0)==uuid}).count==1 else {
+                return ["ok":false,"message":"Select the extended 3DTV display to enable startup."]
+            }
+            UserDefaults.standard.set(uuid,forKey:startupKey)
+            statusMessage="3DTV startup saved for the next app launch."
+        }else{
+            UserDefaults.standard.removeObject(forKey:startupKey)
+            statusMessage="3DTV startup disabled."
+        }
+        return list()
+    }
+
+    func noteStartup(_ message: String) { if output==nil { statusMessage=message } }
+
     func list() -> [String: Any] {
         let displays: [[String: Any]]=NSScreen.screens.compactMap { screen in
             guard let id=screenID(screen) else { return nil }
             let canOpen=selectable(screen)
             return ["id":String(id),"name":screenName(screen)+(canOpen ? "" : " (mirrored)"),
-                    "main":id == CGMainDisplayID(),"selectable":canOpen]
+                    "main":id == CGMainDisplayID(),"selectable":canOpen,"startupEligible":startupIdentity(screen) != nil]
         }
         return ["ok":true,"displays":displays,"activeID":visible ? (displayID.map { String($0) } ?? "") : "",
-                "message":statusMessage]
+                "message":statusMessage,"startupEnabled":startupEnabled,"startupDisplayID":startupDisplayID().map { String($0) } ?? ""]
     }
 
-    func open(display id: UInt32, port: Int, reply: @escaping ([String: Any]) -> Void) {
+    func open(display id: UInt32, port: Int, startup: Bool = false, reply: @escaping ([String: Any]) -> Void) {
         guard output == nil else { reply(["ok":false,"message":"Close the open LED player before choosing another display."]); return }
+        guard !startup || startupDisplayID()==id else { reply(["ok":false,"message":"The saved 3DTV is no longer available."]);return }
         guard let screen = NSScreen.screens.first(where:{screenID($0)==id}),selectable(screen),
               (1...65535).contains(port),let target=URL(string:"http://127.0.0.1:\(port)/wall") else {
             reply(["ok":false,"message":"The selected display is gone or mirrored. Use an extended display and refresh the list."]);return
@@ -72,12 +108,12 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
         w.setFrame(screen.frame,display:false)
         w.isReleasedWhenClosed=false
         w.backgroundColor = .black
-        w.collectionBehavior=[.moveToActiveSpace,.fullScreenAuxiliary]
+        w.collectionBehavior=[.canJoinAllSpaces,.fullScreenAuxiliary]
         w.level = .floating
         w.contentView=view
         w.escape={ [weak self] in self?.close("Direct LED player closed.") }
         view.navigationDelegate=self
-        output=w;web=view;address=target;displayID=id;pending=reply
+        output=w;web=view;address=target;displayID=id;requiredStartupID=startup ? id : nil;pending=reply
         statusMessage="Loading the Local Runner player…"
         let timeout=DispatchWorkItem { [weak self] in self?.close("Local Runner player did not load. Check that the Runner is running.") }
         deadline=timeout;DispatchQueue.main.asyncAfter(deadline:.now()+12,execute:timeout)
@@ -89,14 +125,15 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
         deadline?.cancel();deadline=nil
         let callback=pending;pending=nil
         web?.stopLoading();web?.navigationDelegate=nil;web=nil;address=nil
-        let w=output;output=nil;displayID=nil;visible=false
+        let w=output;output=nil;displayID=nil;requiredStartupID=nil;visible=false
         w?.close()
         callback?(["ok":false,"message":message])
     }
 
     @objc private func layoutChanged() {
         guard let id=displayID,let w=output else { return }
-        guard let screen=NSScreen.screens.first(where:{screenID($0)==id}),selectable(screen) else {
+        guard requiredStartupID==nil || startupDisplayID()==id,
+              let screen=NSScreen.screens.first(where:{screenID($0)==id}),selectable(screen) else {
             close("The selected LED display disconnected or became mirrored. The player was closed.");return
         }
         w.setFrame(screen.frame,display:visible)
@@ -128,12 +165,22 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard webView===web,let w=output,let callback=pending,let id=displayID,
-              let screen=NSScreen.screens.first(where:{screenID($0)==id}),selectable(screen) else { return }
-        deadline?.cancel();deadline=nil;pending=nil;visible=true
-        w.setFrame(screen.frame,display:true);w.makeKeyAndOrderFront(nil)
-        statusMessage="Playing on "+screenName(screen)+". Press Escape or use Close LED player."
-        callback(["ok":true,"message":statusMessage])
+        guard webView===web,let w=output,pending != nil,let id=displayID else { return }
+        guard requiredStartupID==nil || startupDisplayID()==id,
+              let screen=NSScreen.screens.first(where:{screenID($0)==id}),selectable(screen) else {
+            close("The selected LED display is no longer available.");return
+        }
+        w.setFrame(screen.frame,display:true)
+        w.orderFrontRegardless()
+        if requiredStartupID==nil { w.makeKey() }
+        w.setFrame(screen.frame,display:true)
+        guard w.isVisible,let actual=w.screen,screenID(actual)==id else {
+            close("macOS did not place the LED window on the selected display.");return
+        }
+        deadline?.cancel();deadline=nil
+        let callback=pending;pending=nil;visible=true
+        statusMessage="Playing on "+screenName(screen)+". Use Close LED player to stop."
+        callback?(["ok":true,"message":statusMessage])
     }
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) {
         if webView===web { close("Could not load the local LED player. Check Local Runner.") }

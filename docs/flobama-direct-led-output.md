@@ -3,8 +3,15 @@
 On the wall Mac, make sure the **paired FloBama Local Runner** is running.
 In FloBama OS choose **Settings → Direct LED output (no OBS)**, select the
 extended display attached to the wall, and choose **Open LED player**.
-Confirm the display name before opening. No output opens at install, login,
-or on display reconnect. Mirrored displays are not offered as targets.
+Confirm the display name before opening. Mirrored displays are not offered
+as targets. To opt in to automatic output, select the extended **3DTV** and
+click **Open 3DTV at startup**. The app remembers that display on this Mac and
+tries once after authorized sign-in on subsequent launches. It skips startup
+if 3DTV isn't attached, is mirrored or primary, the Runner isn't available,
+OBS is connected, or the Runner is in performance mode. It never starts
+the Runner, falls back to another display, or reopens on a display reconnect.
+Use **Turn off 3DTV startup** to disable it. Test this off-show before relying
+on it; use the setting only when 3DTV is dedicated to direct output.
 
 The window displays the existing local Runner player; it does not require an
 OBS connection or a Syphon feed. Close it with **Escape** while it has focus,

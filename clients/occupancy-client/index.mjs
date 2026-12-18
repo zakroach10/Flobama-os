@@ -169,10 +169,10 @@ const ui=await startLocalUi({
     if(input.action==="directWallPrepare"){
       if(!actor.configureRunner||process.platform!=="darwin")return {ok:false,message:"Mac administrator Screens access is required."};
       try {
-        const port=await directWallPlayerPort(await readRunnerSetup());
+        const port=await directWallPlayerPort(await readRunnerSetup(),fetch,{startup:input.startup===true});
         const active=desktop.active();
         if(active?.userId!==actor.userId||!active.configureRunner)return {ok:false,message:"Your desktop authorization changed."};
-        return port?{ok:true,port}:{ok:false,message:"The paired Local Runner on this Mac is not serving the LED player."};
+        return port?{ok:true,port}:{ok:false,message:input.startup===true?"3DTV startup skipped: Runner unavailable, OBS connected, or performance mode active.":"The paired Local Runner on this Mac is not serving the LED player."};
       }catch{return {ok:false,message:"Could not verify the local LED player."};}
     }
     if(["runnerSetupRead","runnerSetupSave","runnerOpen"].includes(input.action)){

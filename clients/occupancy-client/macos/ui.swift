@@ -67,6 +67,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     private var directWallAuthorized = false
     private let directWall = DirectWallPlayer()
     private var directWallOpening = false
+    private var startupConsidered = false
     var authBusy = false
     var authenticated = false
     var lastGrantAt = Date.distantPast
@@ -143,6 +144,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
                 self.lastGrantAt = Date()
                 self.authenticated = true
                 self.showDashboard()
+                self.openStartupWallOnce()
             } else {
                 if !self.authenticated || Date().timeIntervalSince(self.lastGrantAt) > 100 {
                     self.lock("Could not verify the local desktop service. Retry saved sign-in.")
@@ -236,6 +238,40 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
               url.host==address.host, url.port==address.port else { return false }
         return url.path == address.path
     }
+    private func openStartupWallOnce() {
+        guard !startupConsidered else { return }
+        startupConsidered=true
+        guard directWallAuthorized,directWall.startupEnabled else { return }
+        guard let id=directWall.startupDisplayID() else {
+            directWall.noteStartup("Startup skipped: the saved extended 3DTV is unavailable.")
+            return
+        }
+        prepareDirectWall(id,startup:true) { result in
+            if result["ok"] as? Bool != true {
+                self.directWall.noteStartup(result["message"] as? String ?? "3DTV startup skipped.")
+            }
+        }
+    }
+
+    private func prepareDirectWall(_ id: UInt32, startup: Bool = false, reply: @escaping ([String:Any])->Void) {
+        guard !directWallOpening else { reply(["ok":false,"message":"The LED player is already opening."]);return }
+        let started=generation
+        directWallOpening=true
+        local("control",["action":"directWallPrepare","startup":startup]) { result in
+            guard self.generation==started,self.authenticated,self.directWallAuthorized,
+                  Date().timeIntervalSince(self.lastGrantAt)<110,
+                  result?["ok"] as? Bool==true,let port=result?["port"] as? Int else {
+                self.directWallOpening=false
+                reply(["ok":false,"message":result?["message"] as? String ?? "A paired, running Local Runner is required."])
+                return
+            }
+            self.directWall.open(display:id,port:port,startup:startup){ response in
+                self.directWallOpening=false
+                reply(response)
+            }
+        }
+    }
+
     // Reply-style bridge: only structured data and a fixed application API,
     // no remote webview, arbitrary URLs, cookies, or exposed access tokens.
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
@@ -255,21 +291,14 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
                 guard !directWallOpening,let value=payload["displayId"] as? String,value.count<=10,let id=UInt32(value) else {
                     replyHandler(["ok":false,"message":"Choose an available display or wait for the pending player."],nil);return
                 }
-                let started=generation
-                directWallOpening=true
-                local("control",["action":"directWallPrepare"]) { result in
-                    guard self.generation == started,self.authenticated,self.directWallAuthorized,
-                          Date().timeIntervalSince(self.lastGrantAt)<110,
-                          result?["ok"] as? Bool == true, let port=result?["port"] as? Int else {
-                        self.directWallOpening=false
-                        replyHandler(["ok":false,"message":result?["message"] as? String ?? "A paired, running Local Runner is required."],nil)
-                        return
-                    }
-                    self.directWall.open(display:id,port:port){ response in
-                        self.directWallOpening=false
-                        replyHandler(response,nil)
-                    }
+                prepareDirectWall(id){ response in replyHandler(response,nil) }
+            case "startupEnable":
+                guard let value=payload["displayId"] as? String,value.count<=10,let id=UInt32(value) else {
+                    replyHandler(["ok":false,"message":"Select the extended 3DTV display."],nil);return
                 }
+                replyHandler(directWall.setStartup(display:id),nil)
+            case "startupDisable":
+                replyHandler(directWall.setStartup(display:nil),nil)
             default: replyHandler(["ok":false,"message":"Unsupported direct output operation."],nil)
             }
             return

@@ -106,7 +106,7 @@ body.wall-dashboard{overflow:hidden}
 <p class="nav-label">Production</p>
 <button class="nav" data-module="production">Production</button><button class="nav" data-module="cameras">Cameras</button><button class="nav" data-page="occupancy">Occupancy</button>
 <p class="nav-label">System</p><button class="nav" data-page="settings">Settings</button><button class="nav" data-module="admin">Venue Administration</button>
-</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.5.5</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
+</aside><main><header><div><h1 class="page-title" id="pageTitle">Venue overview</h1><p class="sub" id="pageSubtitle">FloBama Music Hall · Mac control station</p></div><div class="actions"><span class="hint" id="accountName"></span><button class="button" id="signOut">Sign out</button><button class="button" id="updates">Updates <span id="version">0.5.6</span></button><button class="button" id="diagnostics">Connection &amp; Logs</button></div></header>
 <div id="globalMessage" role="status"></div>
 <section class="armform" id="updateform"><h2>App updates</h2><p id="updateStatus">Check the production release for a newer version.</p><div class="actions"><button class="button primary" id="checkUpdate">Check for Updates</button><button class="button primary" id="installUpdate" hidden>Install &amp; Restart</button><button class="button" id="closeUpdate">Close</button></div><p class="hint">Updates are downloaded from FloBama OS, verified, and installed only after your approval. Scans remain disabled after restarting.</p></section>
 <section class="armform" id="diagnosticsform"><h2>Connection diagnostics</h2><p>Logs stay on this Mac. Open the folder in Finder or copy the safe connection summary to share with support. It does not contain your client token.</p><p id="diagnosticSummary" style="white-space:pre-wrap;overflow-wrap:anywhere">Connecting to local client…</p><div class="actions"><button class="button primary" id="openLogs">Open Logs in Finder</button><button class="button" id="copyDiagnostics">Copy Diagnostics</button><button class="button" id="closeDiagnostics">Close</button></div><p class="hint" id="diagnosticMessage" role="status"></p><label>Ecamm Local Runner port <input id="runnerPort" type="number" min="1" max="65535" value="4173"></label><button class="button" id="saveRunner">Save Runner Port</button></section>
@@ -179,7 +179,10 @@ body.wall-dashboard{overflow:hidden}
 <button class="button" id="directWallRefresh">Refresh displays</button>
 <button class="button primary" id="directWallOpen" disabled>Open LED player</button>
 <button class="button" id="directWallClose" disabled>Close LED player</button>
-</div><p class="hint" id="directWallStatus" role="status">The player never opens automatically.</p>
+</div>
+<button class="button" id="directWallStartup" disabled>Open 3DTV at startup</button>
+<p class="hint" id="directWallStartupStatus">Startup is off. Select the extended 3DTV display to set it up.</p>
+<p class="hint" id="directWallStatus" role="status"></p>
 </section></section>
 <section id="occupancyPanel" hidden>
 <div class="module-banner panel"><div><h2>Local occupancy analysis</h2><p id="occupancySummary">Checking module status…</p></div><button class="button" id="toggleOccupancy">Enable Occupancy</button></div>
@@ -259,10 +262,14 @@ $("saveRunnerSetup").onclick=()=>{
 };
 let directWallBusy=false, directWallDisplays=[],directWallActive="";
 const directWallBridge=(operation,displayId)=>window.webkit?.messageHandlers?.directWall?.postMessage({operation,...(displayId?{displayId}:{})});
+let directWallStartupEnabled=false;
 function directWallButtons(){
  $("directWallOpen").disabled=directWallBusy||!!directWallActive||!$("directWallDisplay").value;
  $("directWallClose").disabled=directWallBusy||!directWallActive;
  $("directWallRefresh").disabled=directWallBusy;
+ const d=directWallDisplays.find(row=>row.id===$("directWallDisplay").value&&row.selectable);
+ $("directWallStartup").disabled=directWallBusy||(!directWallStartupEnabled&&!d?.startupEligible);
+ $("directWallStartup").textContent=directWallStartupEnabled?"Turn off 3DTV startup":"Open 3DTV at startup";
 }
 async function refreshDirectWall(keepStatus=false){
  if(directWallBusy||!current?.desktop?.configureRunner)return;
@@ -272,6 +279,10 @@ async function refreshDirectWall(keepStatus=false){
   const select=$("directWallDisplay"),previous=select.value;
   directWallDisplays=Array.isArray(result.displays)?result.displays:[];
   directWallActive=result.activeID||"";
+  directWallStartupEnabled=result.startupEnabled===true;
+  text("directWallStartupStatus",directWallStartupEnabled
+   ?result.startupDisplayID?"3DTV startup is on for this Mac.":"3DTV startup is on, but the saved display is unavailable."
+   :"Startup is off. Select the extended 3DTV display to set it up.");
   const placeholder=new Option("Choose a display","");
   select.replaceChildren(placeholder,...directWallDisplays.map(d=>{
    const option=new Option(d.name+(d.main?" · primary":""),d.id);option.disabled=!d.selectable;return option
@@ -283,6 +294,19 @@ async function refreshDirectWall(keepStatus=false){
 }
 $("directWallDisplay").onchange=directWallButtons;
 $("directWallRefresh").onclick=()=>void refreshDirectWall();
+$("directWallStartup").onclick=async()=>{
+ if(directWallBusy||!current?.desktop?.configureRunner)return;
+ const id=$("directWallDisplay").value;
+ if(!directWallStartupEnabled){
+  if(!directWallDisplays.some(d=>d.id===id&&d.selectable&&d.startupEligible))return;
+  if(!confirm("Automatically open the LED player on 3DTV after future sign-ins on this Mac? Enable only if this TV is dedicated to direct output, not an existing OBS output."))return;
+ }
+ directWallBusy=true;directWallButtons();
+ try{const result=await directWallBridge(directWallStartupEnabled?"startupDisable":"startupEnable",directWallStartupEnabled?null:id);
+  text("directWallStatus",result?.message||"Could not save 3DTV startup.");
+ }catch{text("directWallStatus","Could not save 3DTV startup.")}
+ finally{directWallBusy=false;await refreshDirectWall(true)}
+};
 $("directWallOpen").onclick=async()=>{
  const d=directWallDisplays.find(row=>row.id===$("directWallDisplay").value&&row.selectable);
  if(directWallBusy||directWallActive||!d||!current?.desktop?.configureRunner)return;
@@ -405,7 +429,7 @@ function renderUpdate(u){
 }
 function diagnostics(){
  const c=current?.connection;
- return ["FloBama OS v"+(current?.update?.current||"0.5.5"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
+ return ["FloBama OS v"+(current?.update?.current||"0.5.6"),"Local dashboard: "+(current?"connected":"disconnected"),"FloBama OS: "+(c?.address||"unknown"),"Server connection: "+(current?.connected?"connected":"disconnected"),"Last successful contact: "+(c?.lastSuccess||"none"),"Connection error: "+(c?.error||"none"),"Client status: "+(current?.status||"Local dashboard unavailable"),"Scan status: "+(current?.reason||"unknown"),"NDI helper: "+(current?.monitor?.helperReady===true?"available":current?.monitor?.helperReady===false?"unavailable":"not checked"),"Ecamm: "+(current?.monitor?.localReason||"not checked"),"Live AI: "+(current?.monitor?.reason||"unknown"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");
