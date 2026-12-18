@@ -1,3 +1,4 @@
+import { desktopAccessToken } from "@/lib/auth/desktop-request";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import type { StaffRole } from "@/lib/constants";
@@ -36,7 +37,7 @@ export async function getStaffContext(): Promise<StaffContext> {
   const {
     data: { user },
     error: userError,
-  } = await supabase.auth.getUser();
+  } = await supabase.auth.getUser(desktopAccessToken());
 
   const missingSession =
     !user ||

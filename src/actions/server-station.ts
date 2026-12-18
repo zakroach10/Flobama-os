@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { activateDefaultAdRollAction } from "@/actions/artist-led";
 import {
   getServerStationGate,
   writeServerStationAudit,
@@ -25,6 +24,7 @@ import {
   getLedWallProtection,
 } from "@/lib/server-station/overrides";
 import { parseYoutubeVideoUrl, youtubeWallEndsAt } from "@/lib/screens/youtube";
+import { endTriviaSession } from "@/lib/trivia/runtime";
 import {
   LED_YOUTUBE_WALL_SQL,
   SERVER_STATION_UPLOAD_LIBRARY_SQL,
@@ -232,25 +232,19 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
     .safeParse(input);
   if (!parsed.success) return { ok: false, message: "Choose a wall option." };
 
+  // Server role is explicitly authorized by the station content gate above.
+  // Use the existing audited privileged content path after authorization,
+  // instead of letting manager-only RLS silently reject server-role writes.
+  const content = requireContentDb(gate);
+  if (!content.ok) return { ok:false, message:content.message };
+  const db = content.db;
+
   // Scene commands write to led_wall_runtime; the local runner or booth agent
   // picks them up on the next heartbeat even if check-in looked stale.
 
   if (parsed.data.resumeNormal) {
-    // Clear any server override first, then return to house ads / default playlist.
-    await gate.writeClient.from("led_wall_overrides").delete().eq("venue_id", gate.venueId);
-    if (gate.mode === "staff" && gate.staffContext) {
-      const result = await activateDefaultAdRollAction();
-      await writeServerStationAudit(gate.writeClient, {
-        venueId: gate.venueId,
-        actor: gate.actor,
-        action: "resume_normal",
-        detail: { ok: result.ok, message: result.message },
-      });
-      revalidateServerStation();
-      return { ok: result.ok, message: result.ok ? "Returned to normal rotation." : result.message };
-    }
-
-    const { data: settings } = await gate.writeClient
+    // Resolve and validate the house playlist before disturbing a playing override.
+    const { data: settings } = await db
       .from("led_wall_settings")
       .select("default_playlist_id")
       .eq("venue_id", gate.venueId)
@@ -258,7 +252,11 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
     if (!settings?.default_playlist_id) {
       return { ok: false, message: "House ads playlist is not set up yet. Ask a manager." };
     }
-    const { error } = await gate.writeClient.from("led_wall_runtime").upsert(
+    const { data: playlist, error: playlistError } = await db.from("led_wall_playlists").select("id").eq("venue_id",gate.venueId).eq("id",settings.default_playlist_id).is("archived_at",null).maybeSingle();
+    if (playlistError || !playlist) return {ok:false,message:"House rotation is missing or unavailable."};
+    const { count, error: countError } = await db.from("led_wall_playlist_items").select("id",{count:"exact",head:true}).eq("venue_id",gate.venueId).eq("playlist_id",playlist.id).eq("enabled",true).is("archived_at",null);
+    if (countError || !count) return {ok:false,message:"House rotation has no available visuals."};
+    const { error } = await db.from("led_wall_runtime").upsert(
       {
         venue_id: gate.venueId,
         active_scene_id: null,
@@ -270,7 +268,11 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
       { onConflict: "venue_id" },
     );
     if (error) return { ok: false, message: sqlMessage(error.message) };
-    await writeServerStationAudit(gate.writeClient, {
+    const { error: overrideError } = await db.from("led_wall_overrides").delete().eq("venue_id",gate.venueId);
+    if (overrideError) return {ok:false,message:"House rotation was saved, but the old override could not be cleared. Refresh state."};
+    // Preserve the manager/admin house-reset behavior for interactive trivia.
+    if (gate.staffContext && gate.actor.role !== "server") await endTriviaSession(db, gate.venueId);
+    await writeServerStationAudit(db, {
       venueId: gate.venueId,
       actor: gate.actor,
       action: "resume_normal",
@@ -280,7 +282,7 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
   }
 
   if (parsed.data.playlistId) {
-    const { data: playlist } = await gate.writeClient
+    const { data: playlist } = await db
       .from("led_wall_playlists")
       .select("id, name")
       .eq("id", parsed.data.playlistId)
@@ -289,7 +291,9 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
       .maybeSingle();
     if (!playlist) return { ok: false, message: "That playlist is not available." };
 
-    const { error } = await gate.writeClient.from("led_wall_runtime").upsert(
+    const { count, error: itemError } = await db.from("led_wall_playlist_items").select("id",{count:"exact",head:true}).eq("venue_id",gate.venueId).eq("playlist_id",playlist.id).eq("enabled",true).is("archived_at",null);
+    if (itemError || !count) return {ok:false,message:"This playlist has no available visuals."};
+    const { error } = await db.from("led_wall_runtime").upsert(
       {
         venue_id: gate.venueId,
         active_scene_id: null,
@@ -301,7 +305,7 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
       { onConflict: "venue_id" },
     );
     if (error) return { ok: false, message: sqlMessage(error.message) };
-    await writeServerStationAudit(gate.writeClient, {
+    await writeServerStationAudit(db, {
       venueId: gate.venueId,
       actor: gate.actor,
       action: "activate_playlist",
@@ -313,7 +317,7 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
 
   if (!parsed.data.sceneId) return { ok: false, message: "Choose a scene." };
 
-  const { data: scene } = await gate.writeClient
+  const { data: scene } = await db
     .from("led_wall_scenes")
     .select("id, title, enabled, server_approved, kind, artist_id")
     .eq("id", parsed.data.sceneId)
@@ -336,7 +340,7 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
     return { ok: false, message: "That scene is not approved for servers." };
   }
 
-  const { error } = await gate.writeClient.from("led_wall_runtime").upsert(
+  const { error } = await db.from("led_wall_runtime").upsert(
     {
       venue_id: gate.venueId,
       active_scene_id: scene.id,
@@ -349,7 +353,7 @@ export async function activateServerStationSceneAction(input: unknown): Promise<
   );
   if (error) return { ok: false, message: sqlMessage(error.message) };
 
-  await writeServerStationAudit(gate.writeClient, {
+  await writeServerStationAudit(db, {
     venueId: gate.venueId,
     actor: gate.actor,
     action: "activate_scene",
