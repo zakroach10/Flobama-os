@@ -9,6 +9,7 @@ export function describeQueue(value,now=Date.now()){
     return {index,kind,title:typeof item.obsSceneName==="string"&&item.obsSceneName.trim()?item.obsSceneName.slice(0,100):kind==="image"?"Cached graphic":kind==="video"?"Cached video":kind==="youtube"?"YouTube":kind==="obs"?"OBS scene":"Media slot",
       duration:Math.max(1,Math.min(86400,Number(item.durationSeconds)||1)),
       ready:kind==="obs"||kind==="youtube"||Boolean(asset),
+      delivery:kind==="youtube"?"stream":kind==="obs"?"scene":asset?"local":"pending",
       previewAsset:kind==="image"?asset:null,previewKey:kind==="image"&&asset?createHash("sha256").update(asset).digest("hex").slice(0,16):null};
   });
   const start=Date.parse(value.startedAt);

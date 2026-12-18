@@ -22,3 +22,8 @@ test("wall previews accept only bounded local images and never follow redirects"
   assert.equal(await readWallImage(4173,"graphic",async()=>new Response("secret",{headers:{"content-type":"text/html"}})),null);
   assert.equal(await readWallQueue(4173,async()=>new Response("",{status:503})),null);
 });
+
+test("queue distinguishes local files from live streams and scenes",()=>{
+ const q=describeQueue({mode:"playlist",items:[{kind:"media",mediaKind:"video",url:"/media/clip"},{kind:"media",mediaKind:"youtube",url:"https://example.test/video"},{kind:"obs"},{kind:"media",url:null}]});
+ assert.deepEqual(q.items.map(i=>i.delivery),["local","stream","scene","pending"]);
+});

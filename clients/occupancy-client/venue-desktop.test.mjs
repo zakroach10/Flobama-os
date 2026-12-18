@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readRunnerStatus,occupancyEnabled,CLOUD_MODULES} from "./venue-desktop.mjs";
+import {readRunnerStatus,describeRunnerCache,occupancyEnabled,CLOUD_MODULES} from "./venue-desktop.mjs";
 import {readFile} from "node:fs/promises";
 test("fresh desktop doesn't require Occupancy credentials, existing pairing migrates",()=>{
   assert.equal(occupancyEnabled({token:""}),false);
@@ -14,7 +14,7 @@ test("runner status is read-only loopback and exposes only approved data",async(
     assert.equal(options.redirect,"error");
     return Response.json({connected:true,obsConnected:true,programScene:"Main",ecamm:{connected:true,host:"secret"},token:"secret"});
   });
-  assert.deepEqual(state,{reachable:true,connected:true,obsConnected:true,programScene:"Main",ecammConnected:true});
+  assert.deepEqual(state,{reachable:true,connected:true,obsConnected:true,programScene:"Main",ecammConnected:true,cache:null});
 });
 test("runner status fails closed on wrong port, response, or missing service",async()=>{
   const fail=await readRunnerStatus(0,()=>{throw Error("must not fetch")});
@@ -59,4 +59,12 @@ test("an unpaired desktop opens without network credentials and rejects hardware
     assert.equal(state.desktop,null);
     assert.equal((await control({action:"openModule",module:"../../secret"})).ok,false);
   }finally{child.kill("SIGTERM");await done;await rm(dir,{recursive:true,force:true});}
+});
+
+test("cache telemetry summarizes actual runner downloads without exposing asset IDs or errors",()=>{
+  const input={cacheBytes:1234,cacheLimitBytes:40000,assetsReady:6,assetsPending:2,downloads:{secret:{received:5,total:10},other:{received:15,total:30}}};
+  assert.deepEqual(describeRunnerCache(input),{bytes:1234,limit:40000,ready:6,pending:2,active:2,progress:50});
+  assert.equal(describeRunnerCache({...input,downloads:{bad:{error:"secret"}}}).progress,null);
+  assert.equal(describeRunnerCache({...input,cacheBytes:-1}),null);
+  assert.equal(describeRunnerCache({}),null);
 });
