@@ -1,4 +1,4 @@
-# FloBama OS 0.4.3 — Mac desktop
+# FloBama OS 0.5.0 — Mac desktop
 
 ## Install and open
 1. Download **FloBama-OS-Mac.zip** from FloBama OS Settings, unzip, and open **FloBama OS.app**. Existing Occupancy 0.3.2 installations can use the in-app updater; their legacy filenames and settings are retained for compatibility.

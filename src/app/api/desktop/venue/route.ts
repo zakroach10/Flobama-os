@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { desktopBearer, withDesktopAccessToken } from "@/lib/auth/desktop-request";
@@ -9,9 +10,15 @@ import { getPublicSupabaseEnv } from "@/lib/env";
 import * as station from "@/actions/server-station";
 import * as performances from "@/actions/server-station-performances";
 import * as food from "@/actions/food-challenge";
-import { activateLedWallSceneAction } from "@/actions/led-wall";
+import { activateLedWallSceneAction, createLedMediaSceneAction } from "@/actions/led-wall";
 import { activateLedPlaylistAction, createLedPlaylistAction, addLedPlaylistItemAction, updateLedPlaylistItemAction, reorderLedPlaylistItemsAction, archiveLedPlaylistItemAction } from "@/actions/led-playlists";
-import { activateDefaultAdRollAction } from "@/actions/artist-led";
+import * as interactor from "@/actions/audience";
+import * as trivia from "@/actions/trivia";
+import { hasMenu, isWallOpsShell } from "@/lib/auth/menus";
+import { loadAudienceWorkspace } from "@/lib/queries/audience";
+import { listTriviaPacks, getStaffTriviaSession } from "@/lib/queries/trivia";
+import { listTodayLedListings } from "@/lib/queries/artist-led";
+import { activateDefaultAdRollAction, activateArtistLedAction, saveArtistLedMediaAction } from "@/actions/artist-led";
 import { startLedWallTimerAction, controlLedWallTimerAction } from "@/actions/led-timer";
 import { createDisplayPairingCodeAction } from "@/actions/display-devices";
 import { enqueueEcammCallAction, refreshEcammAction } from "@/actions/production";
@@ -22,7 +29,9 @@ import { resolveLedScenePreviewUrl } from "@/lib/server-station/scenes";
 import { ledTimerFromRow } from "@/lib/screens/led-timer";
 import { listCameraSources, listCameraDevices } from "@/lib/queries/cameras";
 import { getVenueProductionDeviceStatus } from "@/lib/queries/production";
-import { canOperateCameras, canViewProduction, authorizeProductionControl } from "@/lib/auth/permissions";
+import { MAX_SCREEN_AD_BYTES } from "@/lib/screens/upload";
+import { ledScenePosterStoragePath } from "@/lib/screens/led-poster";
+import { authorizeLedWallMediaUpload, authorizeProgramming, authorizeAudienceRun, authorizeTriviaRun, authorizeLedWallActivate, canOperateCameras, canViewProduction, authorizeProductionControl } from "@/lib/auth/permissions";
 
 export const dynamic = "force-dynamic";
 const respond = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -30,7 +39,7 @@ const fail = (message: string) => ({ ok: false as const, message });
 const uuid = z.string().uuid();
 const envelope = z.object({ module: z.string().max(40), operation: z.string().max(40), input: z.record(z.string(), z.unknown()).default({}) });
 const allowed = {
-  wall: ["read","scene","playlist","resume","playlistItems","createPlaylist","addItem","updateItem","reorderItems","removeItem","pair"],
+  wall: ["read","scene","playlist","resume","playlistItems","createPlaylist","addItem","updateItem","reorderItems","removeItem","pair","schedule","artist","interactorRead","interactorStart","interactorEnd","interactorTake","interactorClear","interactorVote","interactorReveal","triviaRead","triviaStart","triviaEnd","wallMediaPrepare","wallMediaSave"],
   stationWall: ["read","scene","playlist","resume"],
   server: ["read"],
   timer: ["read","start","control"],
@@ -61,6 +70,12 @@ async function execute(body: RequestBody) {
   if (!db) return respond(fail("Database unavailable."), 503);
   const venue = context.venue.id;
   const { module, operation, input } = body;
+  const canInteractor = hasMenu(context.menus, "audience") && authorizeAudienceRun(context.role).allowed;
+  const canTrivia = !isWallOpsShell(context.menus) && authorizeTriviaRun(context.role).allowed;
+  const canTake = authorizeLedWallActivate(context.role).allowed;
+  const canUpload = authorizeLedWallMediaUpload(context.role, context.email, {
+    userId:context.userId,wallOpsUserId:context.venue.wall_ops_user_id,
+  }).allowed;
   let result: object = fail("Operation unavailable.");
   const readWall = async (approved: boolean) => {
     const [wall, playback, sceneRes, playlists, settings] = await Promise.all([
@@ -76,13 +91,100 @@ async function execute(body: RequestBody) {
     const scenes = approved ? sceneRes.scenes : (sceneRes.scenes as Awaited<ReturnType<typeof listLedWallScenes>>["scenes"]).filter(s=>s.enabled).map(s=>({
       id:s.id,title:s.title,kind:s.kind,media_kind:s.media_kind,preview_url:resolveLedScenePreviewUrl(s),obs_scene_name:s.obs_scene_name,artist_id:s.artist_id,
     }));
-    return {ok:true,wall,playback:playback.playback,scenes,playlists:approved&&"playlists" in sceneRes?sceneRes.playlists:playlists.playlists,defaultPlaylistId:settings.settings?.default_playlist_id??null,canConfigure:actor.configureRunner,reportedAt:new Date().toISOString()};
+    return {ok:true,wall,playback:playback.playback,scenes,playlists:approved&&"playlists" in sceneRes?sceneRes.playlists:playlists.playlists,defaultPlaylistId:settings.settings?.default_playlist_id??null,canConfigure:actor.configureRunner,...(approved?{}:{canTake,canInteractor,canTrivia,canUpload,canAssignArtist:authorizeProgramming(context.role).allowed}),reportedAt:new Date().toISOString()};
   };
   switch (module) {
     case "wall":
     case "stationWall": {
       const approved = module === "stationWall";
       if (operation === "read") result = await readWall(approved);
+      else if (operation === "schedule") {
+        const schedule = await listTodayLedListings(db, venue, context.venue.timezone);
+        result = schedule.error ? fail("The event lineup is not available.") :
+          { ok:true, timeZone:context.venue.timezone, listings:schedule.listings.map(event=>({
+            eventId:event.eventId,title:event.title, startsAt:event.startsAt,
+            artists:event.artists.map(artist=>({
+              artistId:artist.artistId, name:artist.name, defaultSceneId:artist.defaultSceneId,
+              sceneIds:artist.scenes.map(scene=>scene.sceneId),
+            })),
+          })) };
+      } else if (operation === "artist") {
+        const ids = z.object({ eventId:uuid, artistId:uuid, sceneId:uuid }).safeParse(input);
+        if(!canTake || !ids.success) return respond(fail("Choose an authorized scheduled visual."),403);
+        const schedule = await listTodayLedListings(db, venue, context.venue.timezone);
+        const artist = schedule.listings.find(row=>row.eventId===ids.data.eventId)?.artists.find(row=>row.artistId===ids.data.artistId);
+        result = !schedule.error && artist?.scenes.some(scene=>scene.sceneId===ids.data.sceneId)
+          ? await activateArtistLedAction(ids.data) : fail("That visual is no longer on today's schedule. Refresh the lineup.");
+      } else if (operation.startsWith("interactor")) {
+        if(!canInteractor) return respond(fail("Interactor access is not available."),403);
+        switch(operation){
+          case "interactorRead":{
+            const workspace=await loadAudienceWorkspace(db,venue);
+            result=workspace.error?fail("Interactor data is unavailable."):{ok:true,session:workspace.session,
+              tools:workspace.tools.map(tool=>({id:tool.id,title:tool.title,kind:tool.kind,status:tool.status}))};break;
+          }
+          case "interactorStart": result=await interactor.startAudienceSessionAction(input);break;
+          case "interactorEnd": result=await interactor.endAudienceSessionAction();break;
+          case "interactorTake": result=await interactor.putAudienceToolOnWallAction(input);break;
+          case "interactorClear": result=await interactor.clearAudienceWallAction();break;
+          case "interactorVote": result=await interactor.setAudienceVotingAction(input);break;
+          case "interactorReveal": result=await interactor.setAudienceRevealAction(input);break;
+        }
+      } else if (operation.startsWith("trivia")) {
+        if(!canTrivia) return respond(fail("Trivia access is not available."),403);
+        if(operation==="triviaRead"){
+          const [packs,active]=await Promise.all([listTriviaPacks(db,venue),getStaffTriviaSession(db,venue)]);
+          result=packs.error||active.error?fail("Trivia data is unavailable."):{ok:true,
+            packs:packs.packs.filter(pack=>pack.enabled&&pack.questionCount>0).map(({id,title,questionCount})=>({id,title,questionCount})),
+            session:active.session};
+        }else if(operation==="triviaStart")result=await trivia.startTriviaAction(input);
+        else result=await trivia.endTriviaAction();
+      }
+      else if (operation === "wallMediaPrepare" || operation === "wallMediaSave") {
+        if (!canUpload) return respond(fail("Wall media upload access is not available."),403);
+        const mime = z.enum(["image/png","video/mp4"]);
+        const mediaInput = z.object({contentType:mime,sizeBytes:z.number().int().min(1).max(MAX_SCREEN_AD_BYTES),eventId:uuid.optional(),artistId:uuid.optional()}).safeParse(input);
+        if(!mediaInput.success) return respond(fail("Choose a PNG or MP4 up to 50 MB."),400);
+        const {contentType,sizeBytes,eventId,artistId}=mediaInput.data;
+        if(artistId || eventId){
+          if(!artistId||!eventId||!authorizeProgramming(context.role).allowed) return respond(fail("Artist programming access is required."),403);
+          const schedule=await listTodayLedListings(db,venue,context.venue.timezone);
+          if(schedule.error||!schedule.listings.some(event=>event.eventId===eventId&&event.artists.some(artist=>artist.artistId===artistId)))return respond(fail("Choose an artist on today's venue schedule."),400);
+        }
+        const bucket=db.storage.from("screen-ads");
+        const owner=createHash("sha256").update(venue+":"+context.userId).digest("hex").slice(0,24);
+        const ext=contentType==="image/png"?"png":"mp4";
+        const prefix=venue+"/led/desktop-"+owner+"-";
+        if(operation==="wallMediaPrepare"){
+          const id=crypto.randomUUID();
+          const storagePath=prefix+id+"."+ext;
+          const [grant,poster]=await Promise.all([
+            bucket.createSignedUploadUrl(storagePath),
+            ext==="mp4"?bucket.createSignedUploadUrl(ledScenePosterStoragePath(storagePath)):null,
+          ]);
+          const env=getPublicSupabaseEnv();
+          if(grant.error||!grant.data||!env)return respond(fail("Could not prepare an upload with your storage permissions."),409);
+          result={ok:true,id,uploadUrl:grant.data.signedUrl,posterUploadUrl:poster?.data?.signedUrl??null,publicKey:env.anonKey};
+        }else{
+          const saved=z.object({id:uuid,title:z.string().trim().min(1).max(160)}).safeParse(input);
+          if(!saved.success)return respond(fail("Enter a name to save the uploaded visual."),400);
+          const storagePath=prefix+saved.data.id+"."+ext;
+          const info=await bucket.info(storagePath);
+          if(info.error||info.data?.size!==sizeBytes||info.data.contentType?.split(";")[0]!==contentType)return respond(fail("The expected file could not be verified. Nothing was added to the library."),409);
+          // A repeated save must not create another library item for the same file.
+          const {data:existing,error:lookupError}=await db.from("led_wall_scenes")
+            .select("id,artist_id").eq("venue_id",venue).eq("storage_path",storagePath).maybeSingle();
+          if(lookupError)return respond(fail("Could not verify whether this upload was saved. Refresh the library."),409);
+          if(existing){
+            if(existing.artist_id!==(artistId??null))return respond(fail("This visual is already saved with a different assignment."),409);
+            return respond({ok:true,sceneId:existing.id,message:"This visual is already in the library."});
+          }
+          const media={title:saved.data.title,mediaKind:ext==="mp4"?"video":"image",storagePath,publicUrl:bucket.getPublicUrl(storagePath).data.publicUrl};
+          const added=artistId?await saveArtistLedMediaAction({...media,artistId}):
+            await createLedMediaSceneAction({...media,id:saved.data.id,sizeBytes,mediaType:contentType});
+          result=added.ok?{ok:true,message:"Saved to the media library. Nothing was taken to the wall.",sceneId:("sceneId" in added ? added.sceneId : saved.data.id)}:added;
+        }
+      }
       else if(operation === "scene") result = approved ? await station.activateServerStationSceneAction({sceneId:input.sceneId}) : await activateLedWallSceneAction({sceneId:input.sceneId});
       else if(operation === "playlist") result = approved ? await station.activateServerStationSceneAction({playlistId:input.playlistId}) : await activateLedPlaylistAction({playlistId:input.playlistId});
       else if(operation === "resume") result = approved ? await station.activateServerStationSceneAction({resumeNormal:true}) : await activateDefaultAdRollAction();

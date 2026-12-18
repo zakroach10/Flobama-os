@@ -11,7 +11,11 @@ function fixture(){
   classList={add:(x)=>this.flags.add(x),remove:(x)=>this.flags.delete(x),toggle:()=>{}};
   append(...nodes){this.children.push(...nodes)}
   replaceChildren(...nodes){this.children=nodes}
-  setAttribute(){}
+  setAttribute(name,value){this[name]=value}
+  querySelector(selector){
+   const find=node=>node.className?.split(" ").includes(selector.slice(1))?node:node.children.map(find).find(Boolean);
+   return find(this);
+  }
   get firstChild(){return this.children[0]}
   get lastChild(){return this.children.at(-1)}
   set id(value){nodes.set(value,this)}
@@ -20,11 +24,12 @@ function fixture(){
  const actor={modules:["wall","server","timer"]};
  const window={webkit:{messageHandlers:{venueApi:{postMessage:(request)=>new Promise(resolve=>calls.push({request,resolve}))}}}};
  runInNewContext(source,{window,current:{desktop:actor},document:{getElementById:id=>nodes.get(id),createElement:()=>new Node()},
-  setInterval:(fn,delay)=>intervals.push({fn,delay}),setTimeout,URL,Date,confirm:()=>true,showPage:()=>{}});
+  setInterval:(fn,delay)=>intervals.push({fn,delay}),setTimeout,queueMicrotask,URL,Date,confirm:()=>true,showPage:()=>{},
+  wallCard:()=>new Node(),deliveryLabel:()=> "Local file · ready"});
  return {nodes,calls,actor,window,poll:intervals.find(i=>i.delay===8000).fn};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-const response=title=>({ok:true,wall:{connected:true,currentlyPlaying:title}});
+const response=title=>({ok:true,canTake:true,defaultPlaylistId:"house",scenes:[],wall:{connected:true,currentlyPlaying:title}});
 function find(node,text){
  if(node.textContent===text)return node;
  for(const child of node.children){const found=find(child,text);if(found)return found;}
@@ -33,18 +38,19 @@ test("quiet refresh leaves controls available and discards its result after an o
  const {nodes,calls,window,poll}=fixture();
  window.venueUI.open("wall");
  calls[0].resolve(response("Initial"));await tick();
- poll();poll();assert.equal(calls.length,2,"only one background request");
+ assert.equal(calls[1].request.operation,"schedule");calls[1].resolve({ok:true,listings:[]});await tick();
+ poll();poll();assert.equal(calls.length,3,"only one background request");
  assert.equal(nodes.get("venuePanel").flags.has("venue-busy"),false);
- const resume=find(nodes.get("venueBody"),"Activate house playlist");
+ const resume=find(nodes.get("venueBody"),"Run Ad Roll");
  assert.ok(resume);
  const command=resume.onclick();
- assert.equal(calls[2].request.operation,"resume");
+ assert.equal(calls[3].request.operation,"resume");
  assert.equal(nodes.get("venuePanel").flags.has("venue-busy"),true);
- calls[1].resolve(response("Stale"));await tick();
- assert.equal(nodes.get("venueNow").textContent,"Initial");
- calls[2].resolve({ok:true,message:"Ad roll requested"});await tick();
- calls[3].resolve(response("House playlist"));await command;
- assert.equal(nodes.get("venueNow").textContent,"House playlist");
+ calls[2].resolve(response("Stale"));await tick();
+ assert.equal(nodes.get("venueNow").textContent,"Configured: Initial");
+ calls[3].resolve({ok:true,message:"Ad roll requested"});await tick();
+ calls[4].resolve(response("House playlist"));await command;
+ assert.equal(nodes.get("venueNow").textContent,"Configured: House playlist");
  assert.match(nodes.get("venueStatus").textContent,/Server accepted/);
 });
 test("a background response does not replace the next tool or repaint after permissions are revoked",async()=>{
@@ -60,4 +66,24 @@ test("a background response does not replace the next tool or repaint after perm
  calls[3].resolve({ok:true,timer:{active:true,startedAt:new Date().toISOString()}});await tick();
  assert.equal(nodes.get("venuePanel").hidden,true);
  assert.equal(nodes.get("venueBody").children.length,0);
+});
+
+test("preview never sends a command; scheduled Start sends the exact event, artist and scene",async()=>{
+ const {nodes,calls,window}=fixture();
+ const scene={id:"visual-one",title:"Approved art",kind:"media",media_kind:"image",preview_url:"https://example.com/example.png"};
+ window.venueUI.open("wall");
+ calls[0].resolve({...response("House"),scenes:[scene]});await tick();
+ calls[1].resolve({ok:true,timeZone:"America/Chicago",listings:[{eventId:"event-one",title:"Evening show",
+  startsAt:"2026-12-18T00:30:00Z",artists:[{artistId:"artist-one",name:"Scheduled artist",sceneIds:[scene.id],defaultSceneId:scene.id}]}]});await tick();
+ assert.equal(find(nodes.get("venueBody"),"Interactor"),undefined);
+ assert.equal(find(nodes.get("venueBody"),"Pause").disabled,true);
+ assert.ok(find(nodes.get("venueBody"),"CONFIGURED CUE · NOT LIVE"));
+ find(nodes.get("venueBody"),"Preview").onclick();
+ assert.equal(calls.length,2);
+ assert.ok(find(nodes.get("venueBody"),"SELECTED CUE · NOT LIVE"));
+ const started=find(nodes.get("venueBody"),"Start").onclick();
+ assert.equal(calls[2].request.operation,"artist");
+ assert.equal(JSON.stringify(calls[2].request.input),JSON.stringify({eventId:"event-one",artistId:"artist-one",sceneId:"visual-one"}));
+ calls[2].resolve({ok:false,message:"Not authorized"});await started;await tick();
+ assert.match(nodes.get("venueStatus").textContent,/Not authorized/);
 });

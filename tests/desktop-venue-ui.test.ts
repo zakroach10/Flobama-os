@@ -12,11 +12,12 @@ function setup(modules:string[],api=vi.fn()){
 }
 it("renders actual wall visuals and sends take through the native API, without a page navigation",async()=>{
  const api=vi.fn(async({operation})=>operation==="read"?{
-   ok:true,wall:{currentlyPlaying:"House Ads",connected:true},playback:{mode:"playlist",playlist:[]},scenes:[{id:"band",title:"Band graphic",kind:"media",media_kind:"image",preview_url:"https://assets.example.test/band.png"}],playlists:[{id:"house",name:"House Ads"}],defaultPlaylistId:"house",canConfigure:false,
- }:{ok:true,message:"Saved"});
+   ok:true,wall:{currentlyPlaying:"House Ads",connected:true},playback:{mode:"playlist",playlist:[]},scenes:[{id:"band",title:"Band graphic",kind:"media",media_kind:"image",preview_url:"https://assets.example.test/band.png"}],playlists:[{id:"house",name:"House Ads"}],defaultPlaylistId:"house",canConfigure:false,canTake:true,
+ }:operation==="schedule"?{ok:true,listings:[]}:{ok:true,message:"Saved"});
  const {dom,win}=setup(["wall"],api);try{
   win.venueUI.open("wall");await flush();
   expect(dom.window.document.body.textContent).toContain("House Ads");
+  [...dom.window.document.querySelectorAll("button")].find(b=>b.textContent==="Media Library")!.click();
   const visual=dom.window.document.querySelector<HTMLButtonElement>(".visual-card")!;expect(visual.textContent).toContain("Band graphic");visual.click();
   const take=[...dom.window.document.querySelectorAll("button")].find(b=>b.textContent==="TAKE TO WALL")!;take.click();await flush();
   expect(api).toHaveBeenCalledWith({module:"wall",operation:"scene",input:{sceneId:"band"}});

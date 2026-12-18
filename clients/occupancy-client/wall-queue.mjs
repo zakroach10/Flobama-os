@@ -6,7 +6,7 @@ export function describeQueue(value,now=Date.now()){
   const items=value.items.slice(0,120).map((item,index)=>{
     const asset=typeof item.url==="string"&&/^\/media\/[A-Za-z0-9._-]{1,120}$/.test(item.url)?item.url.slice(7):null;
     const kind=item.mediaKind==="image"?"image":item.mediaKind==="video"?"video":item.mediaKind==="youtube"?"youtube":item.kind==="obs"?"obs":"media";
-    return {index,kind,title:typeof item.obsSceneName==="string"&&item.obsSceneName.trim()?item.obsSceneName.slice(0,100):kind==="image"?"Cached graphic":kind==="video"?"Cached video":kind==="youtube"?"YouTube":kind==="obs"?"OBS scene":"Media slot",
+    return {index,slotId:typeof item.id==="string"?item.id.slice(0,120):null,kind,title:typeof item.obsSceneName==="string"&&item.obsSceneName.trim()?item.obsSceneName.slice(0,100):kind==="image"?"Cached graphic":kind==="video"?"Cached video":kind==="youtube"?"YouTube":kind==="obs"?"OBS scene":"Media slot",
       duration:Math.max(1,Math.min(86400,Number(item.durationSeconds)||1)),
       ready:kind==="obs"||kind==="youtube"||Boolean(asset),
       delivery:kind==="youtube"?"stream":kind==="obs"?"scene":asset?"local":"pending",
@@ -21,7 +21,7 @@ export function describeQueue(value,now=Date.now()){
     for(const item of items){if(elapsed<item.duration){current=item.index;remaining=Math.ceil(item.duration-elapsed);break;}elapsed-=item.duration;}
   }
   // Performance and special cloud takeovers must not be presented as ordinary ad rotation.
-  return {mode,items,current,remaining,at:now};
+  return {mode,playlistId:typeof value.playlistId==="string"?value.playlistId.slice(0,120):null,items,current,remaining,at:now};
 }
 export async function readWallQueue(port,fetcher=fetch){
   if(!Number.isInteger(port)||port<1||port>65535)return null;

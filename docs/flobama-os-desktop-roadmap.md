@@ -59,3 +59,28 @@
 - Provide fast editable templates for artist name/logo, full-screen band artwork, animated loop backgrounds, show announcements and event-specific graphics. Keep editable layers and reusable presets; do not bake artist text into generated backgrounds when an editable overlay is more reliable. Include crop/safe area, contrast and seamless loop checks; avoid unsafe flashing/strobe effects.
 - Optional AI-assisted visual generation: generate an original background or motion treatment from an artist's approved assets and a style prompt; use local templates/shaders for fast everyday visuals and evaluate an optional cloud generation provider for richer art. Require configured credentials and administrator control for paid generation. Respect rights to artist photography/logos and allow staff to review every generated output.
 - Save a draft in the cloud media library with artist/event association, review/approval and version history. Publish only approved outputs to the paired Runner's sync queue; show download/validation/readiness and allow authorized operators to preview and take the synced visual. Personal Mac/Windows/web editors do not automatically mirror media. Do not interrupt the live wall merely by saving or generating a draft.
+
+## LED Wall console candidate (0.5.0)
+- The Mac app bundles a two-column production workspace with schedule and
+  selected-cue previews, separate Runner/OBS status, scene selection, artist
+  starts, and the house ad roll. Selecting a preview does not send a wall
+  command. Timer, temporary graphics, audience-session controls, trivia and
+  Media Library remain native panels.
+- The schedule comes from existing venue events and artist visual associations.
+  Media edits use authenticated, venue-scoped operations and the existing
+  playlist API; saving, assigning or reordering does not send a manual take.
+  The desktop can upload PNG/MP4 files up to 50 MB through existing storage
+  permissions. Only the already paired Runner downloads wall media.
+- A configured cue or cached thumbnail is **not** a live OBS feed. Existing
+  Runner 1.3.4 does not report rendered frames, per-cue execution receipts, or
+  native ad rotation pause/resume/skip. Those controls stay disabled rather
+  than simulating them. Return to Rotation starts the configured house ad roll.
+  Cache status is shown only where the local Runner can report it.
+- Remaining: captured OBS program feed and confirmed per-command playback,
+  true transport with persisted queue position, linking an existing asset
+  to an artist without copying/deleting shared media, complete Interactor and
+  Trivia admin parity, remote cache details, and command ownership/priority.
+- Release gate: test the candidate Mac installer and staff sign-in, then
+  validate the existing physical OBS/Runner path with an on-site observer
+  outside performances and recordings. Test a reversible scene/visual,
+  a non-production playlist and temporary media. No infrastructure cutover.

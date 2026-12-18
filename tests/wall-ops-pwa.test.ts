@@ -53,7 +53,8 @@ describe("FloBama Screens PWA manifest", () => {
 describe("persistent auth cookies", () => {
   it("forces a long-lived maxAge when cookies would otherwise be session-only", () => {
     expect(withPersistentAuthCookieOptions({ path: "/" }).maxAge).toBe(AUTH_COOKIE_MAX_AGE_SECONDS);
-    expect(withPersistentAuthCookieOptions({ maxAge: 0 }).maxAge).toBe(AUTH_COOKIE_MAX_AGE_SECONDS);
+    expect(withPersistentAuthCookieOptions({ maxAge: 0 }).maxAge).toBe(0);
+    expect(withPersistentAuthCookieOptions({ maxAge: -1 }).maxAge).toBe(-1);
     expect(withPersistentAuthCookieOptions({ maxAge: 3600 }).maxAge).toBe(3600);
   });
 });

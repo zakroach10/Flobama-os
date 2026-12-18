@@ -6,6 +6,7 @@
  const titles={wall:"LED Wall",server:"Server Station",stationWall:"Approved wall visuals",upload:"Media uploads",cameras:"Cameras",production:"Production",events:"Events",timer:"Timer",message:"Announcements",performances:"Performances",specials:"Food & drink",birthday:"Birthday",food:"Food challenge",youtube:"YouTube",active:"Active wall items",admin:"Venue administration"};
  const reads=new Set(["wall","server","stationWall","upload","cameras","production","events","timer","performances","food","youtube","active","admin"]);
  let module=null,epoch=0,foregroundRevision=0,pollingEpoch=null,busy=false,data=null,selected=null,libraryQuery="",playlistId="",editorItems=[],eventBucket="upcoming",eventQuery="",foodQuery="",timerSnapshot=null,timerOffset=0;
+ let wallTabKey="live",studioViews={},scheduleRequested=false,draggedItem=null;
  const element=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=String(txt);return e};
  const div=(cls,...children)=>{const e=element("div",cls);e.append(...children);return e};
  const heading=t=>element("h3","venue-subtitle",t);
@@ -31,12 +32,14 @@
   if(!module||busy||!canUse(module))return null;
   const key=module,gen=epoch;
   foregroundRevision++;busy=true;panel.classList.add("venue-busy");
-  if(!options.quiet)note(options.read?"Loading venue data…":"Sending command to FloBama OS…");
+  const wallTake=["wall","stationWall"].includes(key)&&["scene","artist","resume","playlist","interactorStart","interactorTake","triviaStart"].includes(operation);
+   if(!options.quiet)note(wallTake?"Server accepted · wall output not confirmed":options.read?"Loading venue data…":"Sending command to FloBama OS…");
   try{
    const result=await bridge(key,operation,input);
    if(gen!==epoch||!canUse(key))return null;
    if(!result.ok){note(result.message||"Operation was rejected.","error");return null}
-   if(!options.quiet)note(options.read?"Connected · venue data loaded":(result.commandId?"Command queued · awaiting runner":("Server accepted · "+(result.message||"Saved in FloBama OS"))),"ok");
+   const wallTake=["wall","stationWall"].includes(key)&&["scene","artist","resume","playlist","interactorStart","interactorTake","triviaStart"].includes(operation);
+   if(!options.quiet)note(wallTake?"Server accepted · wall output not confirmed":options.read?"Connected · venue data loaded":(result.commandId?"Command queued · awaiting runner":("Server accepted · "+(result.message||"Saved in FloBama OS"))),"ok");
    return result;
   }catch(error){if(gen===epoch)note(error.message||"Connection unavailable. Refresh state before retrying.","error");return null}
   finally{busy=false;panel.classList.remove("venue-busy")}
@@ -78,7 +81,7 @@
  }
  function open(key){
   if(!canUse(key)||!titles[key])return;
-  epoch++;module=key;data=null;selected=null;libraryQuery="";playlistId="";editorItems=[];timerSnapshot=null;
+  epoch++;module=key;wallTabKey="live";studioViews={};scheduleRequested=false;draggedItem=null;data=null;selected=null;libraryQuery="";playlistId="";editorItems=[];timerSnapshot=null;
   panel.hidden=false;byId("venueTitle").textContent=titles[key];byId("venueRefresh").hidden=!reads.has(key);body.replaceChildren();
   note("Connecting to FloBama OS…");
   if(reads.has(key)){
@@ -96,9 +99,10 @@
  byId("venueRefresh").onclick=()=>reload();
  function updateWallStatus(d){
   const w=d.wall,p=d.playback;
-  if(byId("venueNow"))byId("venueNow").textContent=w?.currentlyPlaying||"No active scene reported";
+  if(byId("venueNow"))byId("venueNow").textContent=(module==="wall"&&wallTabKey==="live"?"Configured: ":"")+(w?.currentlyPlaying||"No active scene reported");
   if(byId("venueLink")){byId("venueLink").textContent=w?.connected?"Booth runner reported online":"Booth runner not reporting";byId("venueLink").dataset.kind=w?.connected?"ok":"error"}
   if(byId("venueMode"))byId("venueMode").textContent=w?.protectedMode?"Protected artist / interactive mode":w?.activationSource==="server_override"?"Temporary override":p?.mode==="playlist"?"Playlist rotation":p?.mode==="scene"?"Single scene":"Idle / unknown";
+  if(module==="wall"&&wallTabKey==="live"){updateProductionStage();updateAdList();}
   const strip=byId("cloudQueue");
   if(strip&&p){
    const items=p.playlist||[];
@@ -114,6 +118,259 @@
    }
   }
  }
+ function wallTab(key){
+  wallTabKey=key;
+  render();
+ }
+ function labeledButton(label,detail,action,enabled=true,primary=false){
+  const b=button(label,action,primary);b.disabled=!enabled;if(detail)b.title=detail;return b;
+ }
+ function actionSection(title,action=null){
+  const head=div("studio-section-head",heading(title),...(action?[action]:[]));
+  return div("studio-block",head);
+ }
+ function productionStage(){
+  const stage=div("studio-stage");stage.id="studioStage";
+  const next=div("studio-next");next.id="studioNext";
+  const clock=element("strong","studio-time","—");clock.id="studioTime";
+  const progress=element("progress","studio-progress");progress.id="studioProgress";progress.max=1;
+  const scene=choose([["","Select OBS scene"],...(data.scenes||[]).filter(s=>s.kind==="obs").map(s=>[s.id,s.obs_scene_name||s.title])]);
+  const sceneSwitch=labeledButton("Switch scene","Sets the active wall scene.",()=>{const s=data.scenes.find(s=>s.id===scene.value);if(s)command("scene",{sceneId:s.id},"Switch the wall to "+s.title+"?")},false);
+  scene.onchange=()=>{sceneSwitch.disabled=!data.canTake||!scene.value};
+  const live=div("studio-left",div("studio-section-head",heading("Live production"),element("span","studio-chip","Preview only")),
+   stage,div("studio-section-head",div("studio-state",element("strong",""),element("span","venue-state"),element("small","hint")),clock),
+   progress,div("actions studio-switch",field("OBS scene",scene),sceneSwitch),
+   div("actions studio-transport",labeledButton("Return to rotation","Starts the configured house playlist.",()=>command("resume",{},"Return to the house ad rotation?"),Boolean(data.canTake&&data.defaultPlaylistId)),
+    labeledButton("Pause","The current Runner does not expose ad-roll pause.",()=>{},false),
+    labeledButton("Resume","The current Runner does not expose a paused ad-roll state.",()=>{},false),
+    labeledButton("Skip","The current Runner does not expose a confirmed skip command.",()=>{},false)),
+   heading("Next up"),next);
+  const labels=live.querySelector(".studio-state").children;labels[0].id="venueNow";labels[1].id="venueLink";labels[2].id="venueMode";
+  return live;
+ }
+ function stageImage(local,scene){
+  if(local?.hasPreview)return wallCard(local,"RUNNER SCHEDULE",deliveryLabel(local));
+  if(scene)return thumb(scene.preview_url,scene.media_kind==="video"?"VIDEO CUE":scene.kind==="obs"?"OBS SCENE":"VISUAL CUE");
+  return div("studio-stage-empty",element("strong","","No preview available"),small("FloBama OS does not receive a live OBS program image from this Runner."));
+ }
+ function updateProductionStage(){
+  const stage=byId("studioStage");if(!stage)return;
+  const queue=current?.wall;
+  const playback=data?.playback;
+  const active=playback?.active;
+  const runtime=data?.wall;
+  const sameMode=queue?.mode===playback?.mode&&(!playback?.playlistId||queue?.playlistId===playback.playlistId)&&!runtime?.protectedMode&&runtime?.activationSource!=="server_override";
+  const local=sameMode&&queue?.current!=null?queue.items[queue.current]:null;
+  const after=local&&queue.mode==="playlist"&&queue.items.length>1?queue.items[(queue.current+1)%queue.items.length]:null;
+  const chosen=selected?data.scenes?.find(s=>s.id===selected.id):null;
+  const scene=chosen||data.scenes?.find(s=>s.id===active?.id)||(active?.mediaKind==="image"?{kind:"media",preview_url:active.url}:null);
+  const next=byId("studioNext");
+  const state=JSON.stringify([chosen?.id,local?.previewKey,local?.index,scene?.preview_url,active?.id,after?.index,after?.previewKey,queue?.mode,playback?.revision,runtime?.connected]);
+  if(stage.dataset.signature!==state){
+   stage.dataset.signature=state;
+   stage.replaceChildren(stageImage(chosen?null:local,scene),element("span","studio-stage-caption",chosen?"SELECTED CUE · NOT LIVE":local?"RUNNER SCHEDULE · NOT LIVE":"CONFIGURED CUE · NOT LIVE"));
+   next.replaceChildren(after?wallCard(after,"SCHEDULED NEXT",deliveryLabel(after)):small("No next cue reported from the local Runner."));
+  }
+  // The existing player can advance videos on ended, not fixed duration. Only
+  // show a countdown as a schedule estimate for deterministic local slots.
+  const timed=local&&queue.mode==="playlist"&&queue.items.every(i=>i.kind==="image"||i.kind==="obs")&&queue.remaining!=null;
+  const remaining=timed?Math.max(0,queue.remaining-Math.floor(Math.max(0,Date.now()-queue.at)/1000)):null;
+  byId("studioTime").textContent=remaining==null?"—":Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0")+" est.";
+  const progress=byId("studioProgress");progress.hidden=remaining==null;
+  if(remaining!=null)progress.value=Math.max(0,Math.min(1,1-remaining/local.duration));
+  byId("venueMode").textContent=(runtime?.activationSource==="server_override"?"Temporary override":runtime?.activationSource==="artist_auto"?"Automatic artist":runtime?.activationSource==="manual"?"Manual selection":playback?.mode==="playlist"?"Rotation":playback?.mode==="scene"?"Configured scene":"Mode not reported")+
+    (current?.runner?.obsConnected&&current.runner.programScene?" · OBS: "+current.runner.programScene:"");
+ }
+ function studioRow(scene,title,detail,actions=[]){
+  return div("studio-row",thumb(scene?.preview_url,scene?.kind==="obs"?"OBS":scene?.media_kind==="video"?"VIDEO":"MEDIA"),
+   div("studio-row-copy",element("strong","",title),element("small","hint",detail)),div("actions",...actions));
+ }
+ function studioTake(s,label="Take"){
+  return labeledButton(label,"Activates this cue; wait for output confirmation.",()=>command("scene",{sceneId:s.id},"Take "+s.title+" to the LED wall?"),Boolean(data.canTake),true);
+ }
+ function controlCenter(){
+  const canRoll=Boolean(data.canTake&&data.defaultPlaylistId);
+  const head=div("studio-section-head",heading("Control center"),labeledButton("Run Ad Roll",canRoll?"Activate the house ad roll.":"Configure a house ad roll first.",()=>command("resume",{},"Run the house ad roll on the LED wall?"),canRoll,true));
+  const artists=actionSection("Today’s artists",button("+ Visual",()=>wallTab("library")));
+  artists.append(button("Refresh lineup",()=>loadStudio("schedule")));
+  const today=studioViews.schedule;
+  if(!today)artists.append(small("Load the venue’s scheduled artist visuals."));
+  else if(!today.listings.length)artists.append(small("No performances scheduled today."));
+  for(const event of today?.listings||[]){
+   let when="Time unavailable";
+   try { when=new Intl.DateTimeFormat("en-US",{hour:"numeric",minute:"2-digit",timeZone:today.timeZone}).format(new Date(event.startsAt)) } catch{}
+   if(!event.artists.length)artists.append(studioRow(null,event.title,when+" · no linked artist"));
+   for(const artist of event.artists){
+    const scenes=artist.sceneIds.map(id=>data.scenes.find(s=>s.id===id)).filter(Boolean);
+    const initial=scenes.find(s=>s.id===artist.defaultSceneId)||scenes[0];
+    const selector=scenes.length>1?choose(scenes.map(s=>[s.id,s.title]),initial?.id):null;
+    if(selector)selector.setAttribute("aria-label",artist.name+" visual");
+    const chosen=()=>scenes.find(s=>s.id===selector?.value)||initial;
+    artists.append(studioRow(initial,artist.name,when+" · "+event.title,[
+     ...(selector?[selector]:[]),
+     labeledButton("Preview","Stage this artist graphic without changing output.",()=>{selected=chosen();render()},Boolean(initial)),
+     labeledButton("Start","Use the event's linked artist visual.",()=>{const s=chosen();if(s)command("artist",{eventId:event.eventId,artistId:artist.artistId,sceneId:s.id},"Start "+artist.name+" on the LED wall?")},Boolean(initial&&data.canTake),true),
+    ]));
+   }
+  }
+  const manual=actionSection("Manual cue",button("Browse media",()=>wallTab("library")));
+  manual.append(selected?studioRow(selected,selected.title,"Selected · not on air",[studioTake(selected)]):small("Preview an artist, OBS scene, or library visual before taking it."));
+  const rotation=actionSection("Ad Roll",data.canConfigure&&data.defaultPlaylistId?button("+ Add cue",async()=>{wallTab("library");await loadEditor(data.defaultPlaylistId);byId("playlistEditor")?.scrollIntoView?.({block:"nearest"})}):null);
+  const rows=div("studio-ad-list");rows.id="studioAdList";rotation.append(rows);
+  return div("studio-right",head,artists,manual,rotation);
+ }
+ function updateAdList(){
+  const list=byId("studioAdList");if(!list)return;
+  const p=data?.playback;
+  const signature=JSON.stringify([p?.revision,p?.playlistId,current?.wall?.current,current?.wall?.playlistId]);
+  if(list.dataset.signature===signature)return;list.dataset.signature=signature;list.replaceChildren();
+  if(!p?.playlist?.length){list.append(small("No active ad roll reported. Manage saved playlists in Media Library."));return}
+  const q=current?.wall;
+  const verified=q?.playlistId&&q.playlistId===p.playlistId&&q.items.length===p.playlist.length;
+  for(const [i,cue] of p.playlist.entries()){
+   const scene=data.scenes?.find(s=>s.id===cue.sceneId);
+   const local=verified&&q.items[i]?.slotId===cue.id?q.items[i]:null;
+   const mark=local&&q.current===i?"Scheduled now":local&&q.current!=null&&(q.current+1)%q.items.length===i?"Scheduled next":"Queued";
+   const row=studioRow(scene||{kind:cue.kind,preview_url:cue.mediaKind==="image"?cue.url:null},cue.title,
+    mark+" · "+cue.durationSeconds+" sec"+(local?" · "+deliveryLabel(local):""),
+    scene?[button("Preview",()=>{selected=scene;render()}),studioTake(scene,"Start")]:[]);
+   row.classList.toggle("studio-current",mark==="Scheduled now");list.append(row);
+  }
+ }
+ async function loadStudio(key){
+  const gen=epoch;
+  const operation={schedule:"schedule",interactor:"interactorRead",trivia:"triviaRead"}[key];if(!operation)return;
+  const r=await run(operation,{},{read:true,quiet:true});
+  if(r&&epoch===gen){studioViews[key]=r;if(wallTabKey===key||(key==="schedule"&&["live","library"].includes(wallTabKey)))render()}
+ }
+ async function studioCommand(tab,op,input,confirmation){
+  if(confirmation&&!confirm(confirmation))return;
+  if(await run(op,input)){await loadStudio(tab);void pollVenue()}
+ }
+ function interactorTab(){
+  const r=studioViews.interactor, s=r?.session;
+  body.append(heading("Audience Interactor"),button("Refresh session",()=>loadStudio("interactor")));
+  if(!r){body.append(small("Load the current audience session to see its controls."));return}
+  if(!s){
+   const title=input("text","Optional session title");title.maxLength=160;
+   body.append(div("actions",field("Session",title),button("Open lobby",()=>studioCommand("interactor","interactorStart",title.value.trim()?{title:title.value.trim()}:{},"Open the Audience Interactor lobby on the wall?"),true)));return;
+  }
+  body.append(div("studio-block",heading(s.title),small("Join code "+s.joinCode+" · "+s.guestCount+" guests"),div("actions",
+    button(s.votingOpen?"Close voting":"Open voting",()=>studioCommand("interactor","interactorVote",{votingOpen:!s.votingOpen})),
+    button(s.resultsRevealed?"Hide results":"Reveal results",()=>studioCommand("interactor","interactorReveal",{resultsRevealed:!s.resultsRevealed})),
+    button("Return to lobby",()=>studioCommand("interactor","interactorClear",{},"Clear the active audience tool?")),
+    button("End session",()=>studioCommand("interactor","interactorEnd",{},"End the current audience session?")))));
+  for(const tool of r.tools)body.append(studioRow(null,tool.title,tool.id===s.activeToolId?"On wall":tool.kind,[button("Put on wall",()=>studioCommand("interactor","interactorTake",{toolId:tool.id},"Put "+tool.title+" on the wall?"),true)]));
+ }
+ function triviaTab(){
+  const r=studioViews.trivia;
+  body.append(heading("Shoals Trivia"),button("Refresh trivia",()=>loadStudio("trivia")));
+  if(!r){body.append(small("Load the current session and question packs."));return}
+  if(r.session){
+   body.append(small("Session "+r.session.status+" · join code "+r.session.joinCode),button("End trivia",()=>studioCommand("trivia","triviaEnd",{},"End this trivia session?")));return;
+  }
+  const pack=choose([["","Choose a pack"],...r.packs.map(p=>[p.id,p.title+" · "+p.questionCount+" questions"])]);
+  const count=input("number","Questions","10"),lobby=input("number","Lobby seconds","60"),time=input("number","Question seconds","20");
+  count.min=1;count.max=50;lobby.min=15;lobby.max=600;time.min=8;time.max=120;
+  body.append(div("venue-form",field("Pack",pack),field("Questions",count),field("Lobby seconds",lobby),field("Question seconds",time),
+   button("Start trivia",()=>{if(pack.value)studioCommand("trivia","triviaStart",{packId:pack.value,questionCount:Number(count.value),lobbySeconds:Number(lobby.value),questionSeconds:Number(time.value)},"Start this trivia game on the wall?")},true)));
+ }
+ async function videoPoster(file){
+  const url=URL.createObjectURL(file),video=element("video");
+  try{
+   video.muted=true;video.preload="auto";
+   await new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(Error("Preview timed out.")),3000);
+    video.onloadeddata=()=>{clearTimeout(timeout);resolve()};
+    video.onerror=()=>{clearTimeout(timeout);reject(Error("Preview unavailable."))};
+    video.src=url;
+   });
+   const canvas=element("canvas");
+   canvas.width=Math.min(480,video.videoWidth);canvas.height=Math.max(1,Math.round(canvas.width*video.videoHeight/video.videoWidth));
+   const ctx=canvas.getContext("2d");
+   if(!ctx||!canvas.width)return null;
+   ctx.drawImage(video,0,0,canvas.width,canvas.height);
+   return await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.82));
+  }catch{return null}
+  finally{video.removeAttribute("src");video.load();URL.revokeObjectURL(url)}
+ }
+ function wallUploadPanel(){
+  const block=actionSection("Upload to Media Library");
+  const file=input("file");file.accept=".png,.mp4,image/png,video/mp4";
+  const title=input("text","Visual name");title.maxLength=160;
+  const roster=data.canAssignArtist?(studioViews.schedule?.listings||[]).flatMap(event=>event.artists.map(artist=>[event.eventId+" "+artist.artistId,artist.name+" · "+event.title])):[];
+  const artist=choose([["","No artist assignment"],...roster]);
+  const add=choose([["","Save to library only"],...(data.canConfigure?(data.playlists||[]).map(p=>[p.id,p.name]):[])]);
+  const duration=input("number","","15");duration.min=1;duration.max=600;
+  const updateChoices=()=>{add.disabled=!!artist.value;duration.disabled=!!artist.value||!add.value};artist.onchange=add.onchange=updateChoices;updateChoices();
+  const save=button("Upload visual",async()=>{
+   if(busy||!canUse("wall"))return;
+   const picked=file.files?.[0], mediaType=picked?.type;
+   if(!picked||!["image/png","video/mp4"].includes(mediaType)||picked.size<1||picked.size>50*1024*1024){note("Choose a PNG or MP4 up to 50 MB.","error");return;}
+   const name=(title.value.trim()||picked.name.replace(/\.[^.]+$/,"")).slice(0,160);
+   const [eventId,artistId]=artist.value.split(" ");
+   const playlist=!artist.value?add.value:"",seconds=Number(duration.value);
+   if(playlist&&(!Number.isInteger(seconds)||seconds<1||seconds>600)){note("Use a duration between 1 and 600 seconds.","error");return}
+   const gen=epoch,payload={contentType:mediaType,sizeBytes:picked.size,...(artistId?{eventId,artistId}:{})};
+   const grant=await run("wallMediaPrepare",payload);
+   if(!grant||epoch!==gen||!canUse("wall"))return;
+   const url=safeUrl(grant.uploadUrl);
+   if(!url){note("Invalid signed upload destination.","error");return;}
+   const put=async(target,blob,name)=>{
+    const form=new FormData();form.append("cacheControl","3600");form.append("",blob,name);
+    const response=await fetch(target,{method:"PUT",headers:{"apikey":grant.publicKey,"x-upsert":"false"},body:form,redirect:"error",credentials:"omit",signal:AbortSignal.timeout(180000)});
+    if(!response.ok)throw Error("Upload failed ("+response.status+").");
+   };
+   foregroundRevision++;busy=true;panel.classList.add("venue-busy");note("Uploading "+name+"…");
+   try{
+    await put(url,picked,"wall-media");
+    const posterUrl=mediaType==="video/mp4"&&safeUrl(grant.posterUploadUrl);
+    if(posterUrl&&new URL(posterUrl).origin===new URL(url).origin&&epoch===gen&&canUse("wall")){
+     const poster=await videoPoster(picked);
+     if(poster&&epoch===gen&&canUse("wall"))await put(posterUrl,poster,"poster.jpg").catch(()=>{});
+    }
+   }catch(error){if(epoch===gen)note(error.message||"Could not upload this visual.","error");return}
+   finally{busy=false;panel.classList.remove("venue-busy")}
+   if(epoch!==gen||!canUse("wall"))return;
+   const result=await run("wallMediaSave",{...payload,id:grant.id,title:name});
+   if(!result||epoch!==gen)return;
+   if(playlist&&result.sceneId){
+    if(!await run("addItem",{playlistId:playlist,sceneId:result.sceneId,durationSeconds:seconds})){
+     if(epoch===gen)note("Saved to the library, but not added to the playlist. Add the existing visual there; don’t upload it again.","error");return;
+    }
+   }
+   if(epoch!==gen)return;
+   const message=playlist?"Uploaded and added to the playlist. No manual take was sent.":"Uploaded to the library. Nothing was taken to the wall.";
+   await reload(true,true);if(epoch===gen)note(message,"ok");
+  },true);
+  block.append(small("PNG or MP4 · up to 50 MB. Uploads do not take a visual on air."),div("venue-form",field("File",file),field("Name",title),
+   ...(roster.length?[field("Assign to today’s artist",artist)]:[]),...(data.canConfigure?[field("Add to playlist",add),field("Duration (seconds)",duration)]:[]),save));
+  return block;
+ }
+ function studioPanel(){
+  if(!data){body.append(small("Loading authorized venue data…"));return}
+  const tabs=[["live","Live"],...(data.canInteractor?[["interactor","Interactor"]]:[]),...(data.canTrivia?[["trivia","Trivia"]]:[]),["custom","Custom"],["library","Media Library"]];
+  if(!tabs.some(([key])=>key===wallTabKey))wallTabKey="live";
+  const nav=div("studio-tabs");nav.setAttribute("aria-label","LED Wall sections");
+  for(const [key,label] of tabs){
+   const b=button(label,()=>{wallTab(key);if(!studioViews[key])void loadStudio(key)});b.setAttribute("aria-current",wallTabKey===key?"page":"false");nav.append(b);
+  }
+  body.append(nav);
+  if(wallTabKey==="interactor"){interactorTab();return;}
+  if(wallTabKey==="trivia"){triviaTab();return;}
+  if(wallTabKey==="custom"){
+   const tools=["timer","message","specials","birthday","upload","youtube","active"].filter(canUse);
+   body.append(heading("Temporary wall content"),tools.length?div("actions",...tools.map(key=>button(titles[key],()=>showNativeModule(key)))):small("No custom tools are assigned to your account."));return;
+  }
+  if(wallTabKey==="library"){
+   if(data.canUpload)body.append(wallUploadPanel());
+   else if(canUse("upload"))body.append(button("Upload image",()=>showNativeModule("upload"),true));
+   wallPanel();return;
+  }
+  body.append(div("studio-grid",productionStage(),controlCenter()));
+  updateWallStatus(data);
+  if(!studioViews.schedule&&!scheduleRequested){scheduleRequested=true;queueMicrotask(()=>{if(module==="wall"&&wallTabKey==="live")void loadStudio("schedule")})}
+ }
  function wallPanel(){
   const now=div("venue-program");
   const live=div("venue-metric",element("small","","VENUE STATE"),element("h2","","—"),element("span","venue-state","—"),element("span","hint","—"));
@@ -121,7 +378,7 @@
   const picked=div("venue-metric",element("small","","PREVIEW / TAKE"),div("preview-slot",small("Choose a visual below to preview.")));
   picked.children[1].id="venuePreview";
   now.append(live,picked);body.append(now);
-  body.append(div("actions",button(module==="wall"?"Activate house playlist":"Return to house rotation",()=>command("resume",{},"Activate the default house playlist?"),true),button("Refresh venue state",()=>reload()),...(module==="wall"&&data?.canConfigure?[button("Create runner pairing code",async()=>{if(!confirm("Create a new LED runner pairing code? This does not change playback."))return;const r=await run("pair");if(r){note("Pairing code: "+r.pairingCode+" · valid for 10 minutes","ok");byId("runnerPairCode").value=r.pairingCode||""}})]:[])));
+  body.append(div("actions",labeledButton(module==="wall"?"Activate house playlist":"Return to house rotation","Start the configured house rotation.",()=>command("resume",{},"Activate the default house playlist?"),module==="stationWall"||Boolean(data.canTake&&data.defaultPlaylistId),true),button("Refresh venue state",()=>reload()),...(module==="wall"&&data?.canConfigure?[button("Create runner pairing code",async()=>{if(!confirm("Create a new LED runner pairing code? This does not change playback."))return;const r=await run("pair");if(r){note("Pairing code: "+r.pairingCode+" · valid for 10 minutes","ok");byId("runnerPairCode").value=r.pairingCode||""}})]:[])));
   body.append(heading("Current rotation"),div("venue-filmstrip"));body.lastChild.id="cloudQueue";
   body.append(heading("Choose a visual"));
   const search=input("search","Search band visuals, ads, scenes",libraryQuery);
@@ -141,12 +398,12 @@
    const container=byId("venuePreview");container.replaceChildren();
    if(!selected){container.append(small("Choose a visual below to preview."));return}
    const s=selected;container.append(thumb(s.preview_url,s.kind.toUpperCase()),element("strong","",s.title),
-   button("TAKE TO WALL",()=>command("scene",{sceneId:s.id},"Set "+s.title+" as the venue's active LED wall visual?"),true));
+   labeledButton("TAKE TO WALL","Set the active wall visual.",()=>command("scene",{sceneId:s.id},"Set "+s.title+" as the venue's active LED wall visual?"),module==="stationWall"||Boolean(data.canTake),true));
   }
   search.oninput=renderGallery;body.append(search,gallery);renderGallery();renderPreview();
   body.append(heading("Playlists"));
   const list=div("venue-list");
-  (data?.playlists||[]).forEach(p=>list.append(div("venue-list-row",div("",element("strong","",p.name),small(p.id===data.defaultPlaylistId?"House rotation":"Saved playlist")),div("actions",button("Activate",()=>command("playlist",{playlistId:p.id},"Activate "+p.name+" on the wall?"),true),...(module==="wall"&&data.canConfigure?[button("Edit queue",()=>loadEditor(p.id))]:[])))));
+  (data?.playlists||[]).forEach(p=>list.append(div("venue-list-row",div("",element("strong","",p.name),small(p.id===data.defaultPlaylistId?"House rotation":"Saved playlist")),div("actions",labeledButton("Activate","Start this playlist.",()=>command("playlist",{playlistId:p.id},"Activate "+p.name+" on the wall?"),module==="stationWall"||Boolean(data.canTake),true),...(module==="wall"&&data.canConfigure?[button("Edit queue",()=>loadEditor(p.id))]:[])))));
   if(!data?.playlists?.length)list.append(small("No playlists found."));body.append(list);
   if(module==="wall"&&data?.canConfigure){
    const name=input("text","New playlist name");name.maxLength=120;
@@ -170,8 +427,31 @@
   for(const [i,item] of editorItems.entries()){
    const duration=input("number","",String(item.duration_seconds));duration.min=1;duration.max=600;
    const enabled=input("checkbox");enabled.checked=Boolean(item.enabled);
-   const move=async delta=>{const next=i+delta;if(next<0||next>=editorItems.length)return;const ids=editorItems.map(x=>x.id);[ids[i],ids[next]]=[ids[next],ids[i]];if(await run("reorderItems",{playlistId,ids}))await loadEditor(playlistId)};
-   editor.append(div("venue-list-row",element("strong","",item.title),div("actions",field("Seconds",duration),field("Enabled",enabled),button("Save",async()=>{if(await run("updateItem",{id:item.id,durationSeconds:Number(duration.value),enabled:enabled.checked}))await loadEditor(playlistId)}),button("↑",()=>move(-1)),button("↓",()=>move(1)),button("Remove",async()=>{if(confirm("Remove this visual from the playlist?")&&await run("removeItem",{id:item.id}))await loadEditor(playlistId)}))));
+   const moveTo=async next=>{
+    if(next<0||next>=editorItems.length||next===i)return;
+    const ids=editorItems.map(x=>x.id);const [moved]=ids.splice(i,1);ids.splice(next,0,moved);
+    if(await run("reorderItems",{playlistId,ids}))await loadEditor(playlistId)
+   };
+   const label=element("strong","",item.title);
+   const scene=data.scenes?.find(s=>s.id===item.scene_id);
+   const handle=element("span","studio-grip","⠿");handle.title="Drag to reorder. Up and Down buttons also work.";handle.draggable=true;
+   const row=div("venue-list-row studio-edit-row",handle,thumb(scene?.preview_url,item.kind==="obs"?"OBS":"MEDIA"),label,div("actions",field("Seconds",duration),field("Enabled",enabled),
+    button("Save",async()=>{if(await run("updateItem",{id:item.id,durationSeconds:Number(duration.value),enabled:enabled.checked}))await loadEditor(playlistId)}),
+    labeledButton("↑","Move "+item.title+" up",()=>moveTo(i-1),i>0),
+    labeledButton("↓","Move "+item.title+" down",()=>moveTo(i+1),i+1<editorItems.length),
+    button("Remove",async()=>{if(confirm("Remove this visual from the playlist?")&&await run("removeItem",{id:item.id}))await loadEditor(playlistId)})));
+   handle.ondragstart=event=>{draggedItem=item.id;event.dataTransfer.setData("text/plain",item.id);event.dataTransfer.effectAllowed="move"};
+   handle.ondragend=()=>{draggedItem=null;editor.querySelectorAll(".studio-drop").forEach(e=>e.classList.remove("studio-drop"))};
+   row.ondragover=event=>{if(draggedItem&&draggedItem!==item.id){event.preventDefault();row.classList.add("studio-drop")}};
+   row.ondragleave=()=>row.classList.remove("studio-drop");
+   row.ondrop=async event=>{
+    if(!draggedItem||!editorItems.some(x=>x.id===draggedItem))return;
+    event.preventDefault();row.classList.remove("studio-drop");
+    const ids=editorItems.map(x=>x.id);const old=ids.indexOf(draggedItem);draggedItem=null;
+    if(old===i)return;const [moved]=ids.splice(old,1);ids.splice(i,0,moved);
+    if(await run("reorderItems",{playlistId,ids}))await loadEditor(playlistId);
+   };
+   editor.append(row);
   }
  }
  function serverPanel(){
@@ -283,7 +563,8 @@
  function render(){
   body.replaceChildren();
   switch(module){
-   case "wall":case "stationWall":wallPanel();break;
+   case "wall":studioPanel();break;
+   case "stationWall":wallPanel();break;
    case "server":serverPanel();break;
    case "events":renderEvents();break;
    case "timer":renderTimer();break;
@@ -298,7 +579,7 @@
    case "admin":body.append(div("venue-metric",element("h2","",data?.venue||"Venue"),small((data?.account?.name||"")+" · "+(data?.account?.role||""))),heading("Enabled account tools"),small((data?.account?.modules||[]).map(key=>titles[key]||key).join(" · ")),small("Full staff and venue settings management remains on the roadmap."));break;
   }
  }
- setInterval(()=>{if(module==="timer")drawTimerState()},250);
+ setInterval(()=>{if(module==="timer")drawTimerState();if(module==="wall"&&wallTabKey==="live"&&canUse("wall")){updateProductionStage();updateAdList()}},250);
  setInterval(()=>{if(["wall","stationWall","server","timer"].includes(module)&&!busy&&canUse(module))void pollVenue()},8000);
  window.venueUI={open,close,check,titles};
 })();
