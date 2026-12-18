@@ -33,7 +33,7 @@ fi
 # Upgrade/fresh installation always stops and disarms before replacing files.
 rm -f "$APP/armed.json" "$APP/ui.json"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-cp "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$APP/client/"
+cp "$SRC/index.mjs" "$SRC/lib.mjs" "$SRC/live-monitor.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$APP/client/"
 cp "$SRC/macos/arm.mjs" "$APP/client/macos/"
 cp "$staging/occupancy-native" "$APP/client/native/occupancy-native"
 WINDOW="$APP/FloBama Occupancy Window.app/Contents"

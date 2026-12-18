@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 
 const page = await readFile(fileURLToPath(new URL("./local-ui.html",import.meta.url)),"utf8");
 
-export async function startLocalUi({state,onControl,onSeen,frameById,configDir}) {
+export async function startLocalUi({state,onControl,onSeen,frameById,liveFrame=()=>({active:false,frame:null}),configDir}) {
   const secret=randomBytes(32).toString("hex");
   const root="/"+secret+"/";
   const server=createServer(async (req,res)=>{
     const finish=(code,body,type="application/json")=>{
       res.writeHead(code,{"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
-        "Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
+        "Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
       res.end(body);
     };
     try{
@@ -22,6 +22,10 @@ export async function startLocalUi({state,onControl,onSeen,frameById,configDir})
       const path=req.url.slice(root.length);
       if(req.method==="GET"&&path==="")return finish(200,page,"text/html; charset=utf-8");
       if(req.method==="GET"&&path==="state"){onSeen();return finish(200,JSON.stringify(state()));}
+      if(req.method==="GET"&&/^live(?:\?after=[0-9]+)?$/.test(path)){
+        const after=Number(path.split("after=")[1]??0);
+        return finish(200,JSON.stringify(liveFrame(after)));
+      }
       if(req.method==="GET"&&/^frame\/[0-9]+$/.test(path)){
         const preview=frameById(Number(path.slice(6)));
         if(!preview)return finish(404,"Not found","text/plain");
