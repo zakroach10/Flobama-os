@@ -7,6 +7,14 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 mkdir -p "$APP/logs"
 chmod 700 "$APP"
 LOG="$APP/logs/setup.log"
+ERROR_LOG="$APP/logs/error.log"
+CLIENT_LOG="$APP/logs/client.log"
+# Finder hides ~/Library. Always create the actual log files before any setup
+# step so the error dialog can open the folder even if installation never starts.
+umask 077
+touch "$LOG" "$ERROR_LOG" "$CLIENT_LOG"
+chmod 600 "$LOG" "$ERROR_LOG" "$CLIENT_LOG"
+printf '\n[%s] Occupancy launcher started\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >>"$LOG"
 export PATH="$APP/node/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 alert(){
   /usr/bin/osascript - "$1" <<'AS' >/dev/null
@@ -43,9 +51,16 @@ AS
 }
 fail(){
   rm -f "$APP/armed.json"
-  alert "$1
-
-Setup details: $LOG" || true
+  printf '[%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" >>"$LOG"
+  choice="$(/usr/bin/osascript - "$1" <<'AS'
+on run argv
+  button returned of (display dialog (item 1 of argv) & return & return & "Choose Open Logs to reveal the actual diagnostics folder in Finder. Logs stay on this Mac." with title "FloBama Occupancy" buttons {"OK", "Open Logs"} default button "Open Logs")
+end run
+AS
+)" || choice=OK
+  if [[ "$choice" == "Open Logs" ]]; then
+    /usr/bin/open "$APP/logs" || true
+  fi
   exit 1
 }
 # Prevent two launchers from installing at once. A stale lock is safe to clear after checking its PID.
@@ -117,28 +132,49 @@ AS
   fi
   ensure_node
   notify "Building the local camera helper and desktop window…"
-  if [[ ! -f "$APP/config.json" ]]; then
+  if ! "$NODE" -e 'try{const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const u=new URL(c.apiBase);if(u.protocol!=="https:"||u.username||u.password||!(/^[A-Za-z0-9_-]{43}$/.test(c.token)))process.exit(1)}catch{process.exit(1)}' "$APP/config.json"; then
     BASE="$(ask "FloBama OS address" "https://flobama-os.vercel.app" normal)" || exit 0
     TOKEN="$(ask "Paste the client token from FloBama OS → Cameras → Live Occupancy → Generate / rotate client token." "" hidden)" || exit 0
-    printf '%s\n%s\n' "$BASE" "$TOKEN" | OCCUPANCY_NODE_BIN="$NODE" bash "$SRC/macos/install.sh" >>"$LOG" 2>&1 || fail "Setup failed. Open the setup log for the exact error."
+    printf '%s\n%s\n' "$BASE" "$TOKEN" | OCCUPANCY_NODE_BIN="$NODE" bash "$SRC/macos/install.sh" --configure >>"$LOG" 2>&1 || fail "Installation failed. Open setup.log for the exact error."
     unset TOKEN
   else
     OCCUPANCY_NODE_BIN="$NODE" bash "$SRC/macos/install.sh" >>"$LOG" 2>&1 || fail "Upgrade failed. Open the setup log for the exact error."
   fi
 fi
 NODE="$(cat "$APP/node-path" 2>/dev/null || true)"
-[[ -x "$NODE" ]] || fail "The installed Node runtime is missing. Remove the installed VERSION file and reopen the app."
+if [[ ! -x "$NODE" ]] || ! "$NODE" -e 'process.exit(Number(process.versions.node.split(".")[0])>=20?0:1)' >/dev/null 2>&1; then
+  # Force the next launch to reinstall using the detected/verified runtime.
+  rm -f "$APP/VERSION"
+  fail "The installed Node runtime is missing or incompatible. Reopen FloBama Occupancy to repair it."
+fi
+if ! "$NODE" -e 'try{const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const u=new URL(c.apiBase);if(u.protocol!=="https:"||u.username||u.password||!(/^[A-Za-z0-9_-]{43}$/.test(c.token)))process.exit(1)}catch{process.exit(1)}' "$APP/config.json"; then
+  rm -f "$APP/VERSION"
+  fail "The saved connection settings are invalid. Reopen the app to enter your FloBama OS address and a fresh Occupancy token."
+fi
 if ! launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
   rm -f "$APP/ui.json"
   launchctl bootstrap "gui/$(id -u)" "$PLIST" >>"$LOG" 2>&1 || fail "Could not start the occupancy background client."
 fi
-url=""
-for _ in $(seq 1 30); do
-  if [[ -f "$APP/ui.json" ]]; then
-    url="$("$NODE" -e 'try{const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.kill(s.pid,0);const u=new URL(s.url);if(u.protocol==="http:"&&u.hostname==="127.0.0.1"&&/^\/[a-f0-9]{64}\/$/.test(u.pathname))process.stdout.write(s.url)}catch{}' "$APP/ui.json")"
-    [[ -z "$url" ]] || break
-  fi
-  sleep 0.5
-done
-[[ -n "$url" ]] || fail "The local desktop server did not start. Check $APP/logs/error.log."
-"$WINDOW" "$url" || fail "The desktop window could not open."
+wait_for_ui(){
+  local tries="$1" candidate
+  url=""
+  for _ in $(seq 1 "$tries"); do
+    if [[ -f "$APP/ui.json" ]]; then
+      candidate="$("$NODE" -e 'try{const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.kill(s.pid,0);const u=new URL(s.url);if(u.protocol==="http:"&&u.hostname==="127.0.0.1"&&/^\/[a-f0-9]{64}\/$/.test(u.pathname))process.stdout.write(s.url)}catch{}' "$APP/ui.json")"
+      if [[ -n "$candidate" ]] && /usr/bin/curl --noproxy '*' --silent --fail --max-time 1 "$candidate" -o /dev/null; then
+        url="$candidate"; return 0
+      fi
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+if ! wait_for_ui 20; then
+  # This fresh launcher already disarmed the client. A stale/crashed local
+  # process may remain registered with launchd; restart once, never loop.
+  printf '[%s] Local server unavailable; attempting one disarmed restart.\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >>"$LOG"
+  rm -f "$APP/ui.json" "$APP/armed.json"
+  launchctl kickstart -k "gui/$(id -u)/$LABEL" >>"$LOG" 2>&1 || fail "Could not restart the local desktop service."
+  wait_for_ui 40 || fail "The local desktop server did not start after a restart. Check error.log and setup.log."
+fi
+"$WINDOW" "$url" >>"$LOG" 2>&1 || fail "The desktop window could not open."

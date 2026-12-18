@@ -61,3 +61,34 @@ test("malformed or inconsistent previews are not presented as real detections",a
   assert.equal(validPreview({...p,detections:[{x:-1,y:.4,counted:true}]},1),null);
   assert.equal(validPreview(p,1).detections.length,1);
 });
+
+test("connection errors reveal safe, actionable server guidance without raw response secrets",async()=>{
+  const {createApi,connectionError}=await import("./lib.mjs");
+  const config={apiBase:"https://example.test",token:"secret-token"};
+  for(const [status,body,expected] of [
+    [401,{error:"Invalid occupancy client credential."},/HTTP 401.*Generate a new/],
+    [503,{error:"Occupancy migration or database unavailable."},/HTTP 503.*migration/],
+    [503,{error:"Occupancy settings unavailable."},/HTTP 503.*settings/],
+    [500,{error:"raw-secret-token"},/HTTP 500.*availability/],
+    [307,{},/redirected/],
+  ]){
+    const api=createApi(config,{fetcher:async()=>new Response(JSON.stringify(body),{status})});
+    await assert.rejects(api({operation:"poll",localReady:false}),error=>{
+      assert.match(connectionError(error),expected);
+      assert.ok(!error.message.includes(config.token));return true;
+    });
+  }
+});
+test("DNS, timeout, TLS and invalid response diagnostics are distinct and sanitized",async()=>{
+  const {createApi,connectionError}=await import("./lib.mjs");
+  const config={apiBase:"https://example.test",token:"secret-token"};
+  for(const [error,expected] of [
+    [Object.assign(new Error("secret-token"),{name:"TimeoutError"}),/timed out/],
+    [new Error("secret-token",{cause:{code:"ENOTFOUND"}}),/resolved/],
+    [new Error("secret-token",{cause:{code:"CERT_HAS_EXPIRED"}}),/certificate/],
+  ]){
+    const api=createApi(config,{fetcher:async()=>{throw error}});
+    await assert.rejects(api({operation:"poll",localReady:false}),e=>{assert.match(connectionError(e),expected);assert.ok(!e.message.includes(config.token));return true});
+  }
+  await assert.rejects(createApi(config,{fetcher:async()=>new Response("<html>")})({operation:"poll",localReady:false}),/unreadable response/);
+});

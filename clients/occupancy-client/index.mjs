@@ -3,7 +3,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { localInterlock, localEcammStatus, createApi, nativeCommand, performScan } from "./lib.mjs";
+import { localInterlock, localEcammStatus, createApi, connectionError, nativeCommand, performScan } from "./lib.mjs";
 import { startLocalUi } from "./local-ui.mjs";
 import { createLiveMonitor } from "./live-monitor.mjs";
 
@@ -23,6 +23,16 @@ const shutdown=new AbortController();
 let activeController=null,manualQueued=false,uiSeenAt=0,serial=0,armedUntil=null;
 let frames=[],total=null,completedAt=null,scanning=false,connected=false,ready=false;
 let status="Connecting…",reason="Local scans are disabled.",previewState="";
+let lastConnectionError="", lastErrorAt=0, reconnecting=false, connectionGeneration=0;
+const recordConnectionError=(error)=>{
+  const message=connectionError(error);
+  if(message!==lastConnectionError||Date.now()-lastErrorAt>60000){
+    console.error(new Date().toISOString()+" [connection] "+message);
+    lastErrorAt=Date.now();
+  }
+  lastConnectionError=message;
+  return message;
+};
 await mkdir(configDir,{recursive:true,mode:0o700});
 // Every restart is disarmed. Never silently inherit earlier permission to move a camera.
 await rm(config.interlockPath,{force:true});
@@ -40,7 +50,12 @@ const disarm=async(message="Local scans disabled.")=>{
   return {ok:true,message};
 };
 let lastPoll=0;
-const api=async payload=>{const result=await requestApi(payload);lastPoll=Date.now();connected=true;return result};
+const api=async payload=>{
+  const generation=connectionGeneration;
+  const result=await requestApi(payload);
+  if(generation!==connectionGeneration)throw Error("Connection changed");
+  lastPoll=Date.now();connected=true;lastConnectionError="";return result;
+};
 const monitor=createLiveMonitor({
   nativePath:config.nativePath,remoteRequest:payload=>requestApi(payload),
   checkLocal:()=>localEcammStatus(config),isWindowOpen:()=>Date.now()-uiSeenAt<=10000&&!shutdown.signal.aborted,
@@ -52,6 +67,7 @@ const monitoringTimers=[
 ];
 const state=()=>({
   connected:connected&&Date.now()-lastPoll<10000,scanning,ready:ready&&Date.now()-uiSeenAt<=10000,
+  connection:{address:url.protocol==='https:'?new URL(config.apiBase).origin:"Local test",error:lastConnectionError,lastSuccess:lastPoll?new Date(lastPoll).toISOString():null,connecting:reconnecting},
   armed:Boolean(armedUntil&&Date.parse(armedUntil)>Date.now()),armedUntil,total,completedAt,status,reason,previewState,monitor:monitor.state(),
   runningTotal:scanning?frames.reduce((sum,frame)=>sum+frame.count,0):null,
   frames:frames.map(({preview,...frame})=>({...frame,hasImage:Boolean(preview),detections:preview?.detections??[]})),
@@ -80,7 +96,7 @@ const ui=await startLocalUi({
       return {ok:true,message:reason};
     }
     if(input.action==="reconnect"){
-      if(scanning)return {ok:false,message:"Disable local scans before reconnecting."};
+      if(scanning||reconnecting)return {ok:false,message:"Disable local scans before reconnecting."};
       let next;
       try{
         const address=new URL(input.apiBase);
@@ -88,6 +104,8 @@ const ui=await startLocalUi({
            !/^[A-Za-z0-9_-]{43}$/.test(input.token))throw Error();
         next={...config,apiBase:address.origin,token:input.token};
       }catch{return {ok:false,message:"Enter the HTTPS FloBama OS address and a valid client token."};}
+      reconnecting=true;connectionGeneration++;
+      connected=false;lastPoll=0;
       await disarm("Local scans disabled during reconnection.");
       monitor.reset();
       try{
@@ -97,8 +115,14 @@ const ui=await startLocalUi({
         await writeFile(temporary,JSON.stringify({...raw,apiBase:next.apiBase,token:next.token,nativePath:next.nativePath,interlockPath:next.interlockPath},null,2),{mode:0o600});
         await rename(temporary,configFile);
         Object.assign(config,next);requestApi=nextApi;
+        connected=true;lastPoll=Date.now();lastConnectionError="";
+        reason="Local scans disabled.";status="Paused";
+        console.info(new Date().toISOString()+" [connection] Reconnected to FloBama OS.");
         return {ok:true,message:"Reconnected. Scans remain disabled locally."};
-      }catch{return {ok:false,message:"FloBama OS rejected the connection. Check the URL and generate a new token if necessary."};}
+      }catch(error){
+        connected=false;status="Connection unavailable";reason=recordConnectionError(error);
+        return {ok:false,message:reason};
+      }finally{reconnecting=false;}
     }
     if(input.action==="scan"){
       if(scanning||manualQueued||!(await local()).localReady||!ready)
@@ -115,13 +139,17 @@ for(const sig of ["SIGTERM","SIGINT"])process.on(sig,()=>{
 });
 try{
   while(!shutdown.signal.aborted){
+    const generation=connectionGeneration;
     try{
+      if(reconnecting){await delay(300);continue;}
       if(armedUntil&&(Date.parse(armedUntil)<=Date.now()||Date.now()-uiSeenAt>10000))
         await disarm("Local arming expired or the app window was closed.");
       const safety=await local();
       const manual=manualQueued;
       manualQueued=false;
+      if(generation!==connectionGeneration||reconnecting)continue;
       const response=await api({operation:"poll",...safety,...(manual?{manual:true}:{})});
+      if(generation!==connectionGeneration||reconnecting)continue;
       connected=true;lastPoll=Date.now();
       ready=safety.localReady&&!response.reason;
       reason=response.reason||safety.localReason||"";
@@ -163,9 +191,10 @@ try{
         }
       }
     }catch(error){
+      if(generation!==connectionGeneration||reconnecting)continue;
       connected=false;ready=false;status="Connection unavailable";
       if(scanning&&!activeController){scanning=false;monitor.setScan(null);}
-      reason=String(error?.message||"Client unavailable").slice(0,180);
+      reason=recordConnectionError(error);
     }
     if(!shutdown.signal.aborted)await delay(1800,undefined,{signal:shutdown.signal}).catch(()=>{});
   }
