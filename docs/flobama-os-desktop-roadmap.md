@@ -1,5 +1,12 @@
 # FloBama OS — connected venue desktop roadmap
 
+## Desktop reliability patch (0.4.3)
+- LED Wall, Server Station and timer background reads no longer acquire the
+  foreground command lock. Late reads cannot repaint a newer command, another
+  panel or a revoked session. Explicit load and mutation locks are unchanged.
+- This patch does not touch pairing, Local Runner, OBS, or wall playback.
+  It is separate from the production dashboard redesign below.
+
 ## Phase 1–2: Desktop identity and local venue operations
 - Stabilization priority (0.4.2): native login and bundled in-app controls, using authenticated command APIs with server-side authorization. No embedded website menus. Validate existing visual commands and permissions on the booth Mac before introducing new features. Native camera viewing/PTZ, full administration parity and Windows packaging remain separate milestones.
 - Single staff sign-in at launch, native platform-specific secure credential storage (macOS Keychain), explicit sign-out/switch user; existing staff roles and per-person menu grants apply to desktop and web. No kiosk PIN/idle timeout for authenticated staff; shared kiosks retain pairing and PIN safety. A revoked session or revoked access must still lock controls.

@@ -5,7 +5,7 @@
  const panel=byId("venuePanel"), body=byId("venueBody"), status=byId("venueStatus");
  const titles={wall:"LED Wall",server:"Server Station",stationWall:"Approved wall visuals",upload:"Media uploads",cameras:"Cameras",production:"Production",events:"Events",timer:"Timer",message:"Announcements",performances:"Performances",specials:"Food & drink",birthday:"Birthday",food:"Food challenge",youtube:"YouTube",active:"Active wall items",admin:"Venue administration"};
  const reads=new Set(["wall","server","stationWall","upload","cameras","production","events","timer","performances","food","youtube","active","admin"]);
- let module=null,epoch=0,busy=false,data=null,selected=null,libraryQuery="",playlistId="",editorItems=[],eventBucket="upcoming",eventQuery="",foodQuery="",timerSnapshot=null,timerOffset=0;
+ let module=null,epoch=0,foregroundRevision=0,pollingEpoch=null,busy=false,data=null,selected=null,libraryQuery="",playlistId="",editorItems=[],eventBucket="upcoming",eventQuery="",foodQuery="",timerSnapshot=null,timerOffset=0;
  const element=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=String(txt);return e};
  const div=(cls,...children)=>{const e=element("div",cls);e.append(...children);return e};
  const heading=t=>element("h3","venue-subtitle",t);
@@ -30,7 +30,7 @@
  async function run(operation,input={},options={}){
   if(!module||busy||!canUse(module))return null;
   const key=module,gen=epoch;
-  busy=true;panel.classList.add("venue-busy");
+  foregroundRevision++;busy=true;panel.classList.add("venue-busy");
   if(!options.quiet)note(options.read?"Loading venue data…":"Sending command to FloBama OS…");
   try{
    const result=await bridge(key,operation,input);
@@ -42,6 +42,21 @@
   finally{busy=false;panel.classList.remove("venue-busy")}
  }
  function refreshInput(){if(module==="events")return {bucket:eventBucket,query:eventQuery};if(module==="food")return {query:foodQuery};return {}}
+ // Polling does not acquire the foreground command lock, rebuild focused forms,
+ // or erase command feedback. Any intervening operation invalidates its sample.
+ async function pollVenue(){
+  if(!data||busy||!canUse(module)||pollingEpoch===epoch)return;
+  const key=module,gen=epoch,revision=foregroundRevision;
+  pollingEpoch=gen;
+  try{
+   const result=await bridge(key,"read",refreshInput());
+   if(gen!==epoch||revision!==foregroundRevision||!canUse(key)||!result.ok)return;
+   data=result;
+   if(key==="timer"){setTimer(result);drawTimerState()}
+   else updateWallStatus(result);
+  }catch{/* Leave the last result visible; the explicit Refresh reports errors. */}
+  finally{if(pollingEpoch===gen)pollingEpoch=null}
+ }
  async function reload(quiet=false,forceRender=false){
   if(!module||!reads.has(module)||busy)return;
   const gen=epoch;const result=await run("read",refreshInput(),{read:true,quiet});
@@ -56,8 +71,9 @@
  }
  async function command(op,params={},confirmation=""){
   if(confirmation&&!confirm(confirmation))return;
+  const key=module,gen=epoch;
   const r=await run(op,params);
-  if(r&&reads.has(module)){const message=status.textContent;await reload(true,true);note(message,"ok")}
+  if(r&&key===module&&gen===epoch&&reads.has(key)){const message=status.textContent;await reload(true,true);if(gen===epoch&&canUse(key))note(message,"ok")}
   return r;
  }
  function open(key){
@@ -209,7 +225,7 @@
   if(!grant||epoch!==gen||module!==key)return null;
   const target=safeUrl(grant.uploadUrl);
   if(!target){note("Invalid signed media destination.","error");return null}
-  note("Uploading image…");busy=true;panel.classList.add("venue-busy");
+  note("Uploading image…");foregroundRevision++;busy=true;panel.classList.add("venue-busy");
   try{
    const form=new FormData();form.append("cacheControl","3600");form.append("",file,"visual");
    const response=await fetch(target,{method:"PUT",headers:{"apikey":grant.publicKey,"x-upsert":"false"},body:form,redirect:"error",credentials:"omit"});
@@ -283,6 +299,6 @@
   }
  }
  setInterval(()=>{if(module==="timer")drawTimerState()},250);
- setInterval(()=>{if(["wall","stationWall","server","timer"].includes(module)&&!busy&&canUse(module))reload(true)},8000);
+ setInterval(()=>{if(["wall","stationWall","server","timer"].includes(module)&&!busy&&canUse(module))void pollVenue()},8000);
  window.venueUI={open,close,check,titles};
 })();
