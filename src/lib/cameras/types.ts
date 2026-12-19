@@ -42,6 +42,7 @@ export type CameraLinkStatus = (typeof CAMERA_LINK_STATUSES)[number];
 
 export type StaffCameraSource = {
   id: string;
+  deviceId?: string | null;
   sourceKey: string;
   title: string;
   protocol: CameraProtocol;

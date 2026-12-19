@@ -102,7 +102,7 @@ export async function listCameraSources(supabase: Client, venueId: string) {
   const { data, error } = await supabase
     .from("camera_sources")
     .select(
-      "id, source_key, title, protocol, is_simulated, is_program_output, supports_ptz, supports_zoom, supports_presets, supports_preset_save, supports_focus, online, last_error, capabilities, connection_target, connection_port, link_status, inventory_id",
+      "id, device_id, source_key, title, protocol, is_simulated, is_program_output, supports_ptz, supports_zoom, supports_presets, supports_preset_save, supports_focus, online, last_error, capabilities, connection_target, connection_port, link_status, inventory_id",
     )
     .eq("venue_id", venueId)
     .order("sort_order", { ascending: true });
@@ -113,7 +113,7 @@ export async function listCameraSources(supabase: Client, venueId: string) {
       const fallback = await supabase
         .from("camera_sources")
         .select(
-          "id, source_key, title, protocol, is_simulated, is_program_output, supports_ptz, supports_zoom, supports_presets, supports_preset_save, supports_focus, online, last_error, capabilities",
+          "id, device_id, source_key, title, protocol, is_simulated, is_program_output, supports_ptz, supports_zoom, supports_presets, supports_preset_save, supports_focus, online, last_error, capabilities",
         )
         .eq("venue_id", venueId)
         .order("sort_order", { ascending: true });

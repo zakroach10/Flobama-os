@@ -319,6 +319,7 @@ async function run() {
 
   const roomUpdates = new Map();
   let roomMedia = null;
+  let selectRoomSource = () => null;
   const nativePath = join(homedir(), "Library", "Application Support", "FloBama Mac Camera", "room-native");
   if (process.env.FLOBAMA_LAN_ROOM_VIEW === "1") {
     try {
@@ -330,7 +331,7 @@ async function run() {
       const rtc = imported.default ?? imported;
       roomMedia = createRoomMediaWorker({
         rtc, nativePath,
-        selectApprovedSource(key) {
+        selectApprovedSource: selectRoomSource = (key) => {
           const c = byKey.get(key);
           if (!c || !c.inventoryId || c.isSimulated || c.isProgramOutput || c.protocol !== "ndi_ptz" ||
               c.linkStatus !== "ndi_live" || !sourceNames.has(c.connectionTarget)) return null;
@@ -394,6 +395,7 @@ async function run() {
 
       // Status detail for the server; menu bar Connected only after a 2xx response.
       const statusDetailForServer = [
+        roomMedia && cameras.some(c=>selectRoomSource(c.sourceKey)) ? "Room View ready" : "",
         `Mac ${VERSION}`,
         ndiNote,
         discoveredNdi.length ? `${discoveredNdi.length} NDI on LAN` : "0 NDI on LAN",

@@ -5,6 +5,7 @@ import {
   ROOM_VIEW_KEEPALIVE_MS,
   roomViewCanContinue,
   roomViewHostEnabled,
+  roomViewDeviceReady,
 } from "../src/lib/cameras/room-view-session";
 import { createMoveWatchdog } from "../clients/mac-camera-connector/lib/watchdog.mjs";
 
@@ -39,4 +40,11 @@ it("cannot enable Room View just by setting a flag on production", () => {
   expect(roomViewHostEnabled("1", "production")).toBe(false);
   expect(roomViewHostEnabled(undefined, "preview")).toBe(false);
   expect(roomViewHostEnabled("1", "preview")).toBe(true);
+});
+
+it("shows the pilot only for a recently reachable, opted-in Mac worker", () => {
+  expect(roomViewDeviceReady({online:true,revokedAt:null,statusDetail:"Room View ready · Mac 1.4.5"})).toBe(true);
+  expect(roomViewDeviceReady({online:false,revokedAt:null,statusDetail:"Room View ready · Mac 1.4.5"})).toBe(false);
+  expect(roomViewDeviceReady({online:true,revokedAt:"2026-12-19",statusDetail:"Room View ready · Mac 1.4.5"})).toBe(false);
+  expect(roomViewDeviceReady({online:true,revokedAt:null,statusDetail:"Mac 1.4.5"})).toBe(false);
 });

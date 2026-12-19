@@ -81,6 +81,7 @@ function parseCapabilities(
 
 export type CameraSourceRow = {
   id: string;
+  device_id?: string | null;
   source_key: string;
   title: string;
   protocol: string;
@@ -104,6 +105,7 @@ export function toStaffCameraSource(row: CameraSourceRow): StaffCameraSource {
   const capabilities = parseCapabilities(row.capabilities, row);
   return {
     id: row.id,
+    deviceId: row.device_id ?? null,
     sourceKey: row.source_key,
     title: row.title,
     protocol: asProtocol(row.protocol),

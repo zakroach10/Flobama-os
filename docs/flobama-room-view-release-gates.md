@@ -19,3 +19,9 @@ The Mac download carries the worker source and pinned lockfile; install copies t
 Room View ships a separate SDK source and build script with the staged worker, so installing this release does not replace the working Stage Director camera helper with experimental PTZ code. For an approved bench Mac only, compile the helper using the official SDK: set ROOM_NATIVE_OUTPUT to the camera connector support directory's room-native path and invoke the bundled native/build.sh.
 
 The manual Mac ZIP now includes Start Room View.command. To keep production pairing and the booth isolated, use a separately configured non-production backend. Setup asks for a test-backend origin, the one-time pairing code, and exact source names, and stores a separate test pairing on the Mac. The setup stays foreground, uses the lockfile, refuses a running old connector, and starts with external movement blocked. A verified production camera launch still requires a real test and a deliberate release gate change.
+
+## Booth hardware check, December 19
+
+After the operator confirmed idle time, Ecamm was visually verified in Preview Mode with the Record button idle. The room-native helper compiled against the booth SDK. An exact physical NDI PTZ source returned all requested 720p frame bytes, and a video-only local WebRTC loopback decoded 108 real 1280×720 frames at about 15 fps. Bounded native pan, return, and stop commands were accepted; this was not the cloud dashboard control-queue test. No footage was stored, no wall/OBS/Ecamm scene was changed, and the test processes exited.
+
+The next gate is owner-only SDP signaling. Production had zero active Room View sessions and the policy was not applied. Keep host activation off while approval for the restrictive SQL is pending. An updated worker must report a fresh Room View ready heartbeat before exposing the pilot for a configured camera. This does not widen roles or make a non-ready device eligible.

@@ -27,6 +27,7 @@ import { CameraInventoryForm } from "@/components/cameras/camera-inventory-form"
 import { MacCameraDownload } from "@/components/cameras/mac-camera-download";
 import { CAMERA_CONNECTOR_VERSION } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { roomViewDeviceReady } from "@/lib/cameras/room-view-session";
 
 export function CamerasWorkspace({
   devices,
@@ -58,7 +59,13 @@ export function CamerasWorkspace({
   const resolvedSelectedId =
     selectedId && cameras.some((camera) => camera.id === selectedId) ? selectedId : (cameras[0]?.id ?? null);
   const selected = cameras.find((camera) => camera.id === resolvedSelectedId) ?? null;
-  const roomEligible = allowLiveRoom && selected?.protocol === "ndi_ptz" && !selected?.isProgramOutput && !selected?.isSimulated;
+  function acceptsRoomView(camera: StaffCameraSource | null) {
+    return Boolean(allowLiveRoom && camera?.protocol === "ndi_ptz" && !camera.isProgramOutput &&
+      !camera.isSimulated && camera.online && camera.inventoryId &&
+      devices.some(device => device.id === camera.deviceId && roomViewDeviceReady(device)));
+  }
+  const roomEligible = acceptsRoomView(selected);
+  const roomDevice = devices.find(device=>device.id===selected?.deviceId);
   const [liveCameraId,setLiveCameraId] = useState<string|null>(null);
   const roomBecameLive = useCallback((live: boolean) => {
     setLiveCameraId(live ? resolvedSelectedId : null);
@@ -360,7 +367,7 @@ export function CamerasWorkspace({
                       type="button"
                       onClick={() => {
                         setSelectedId(camera.id);
-                        if (canOperate && !(allowLiveRoom && camera.protocol === "ndi_ptz" && !camera.isProgramOutput && !camera.isSimulated)) {
+                        if (canOperate && !acceptsRoomView(camera)) {
                           void startPreview(camera.id);
                         } else if (previewSessionId) {
                           void endCameraPreviewAction({sessionId:previewSessionId});
@@ -558,7 +565,7 @@ export function CamerasWorkspace({
                   disabled={
                     (roomEligible && liveCameraId!==selected.id) ||
                     !link.online ||
-                    !activeDevice?.remoteControlEnabled ||
+                    !(roomEligible ? roomDevice : activeDevice)?.remoteControlEnabled ||
                     selected.linkStatus === "ndi_pending" ||
                     selected.linkStatus === "visca_pending"
                   }

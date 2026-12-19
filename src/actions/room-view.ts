@@ -5,7 +5,7 @@ import { getStaffContext } from "@/lib/auth/staff";
 import { canConfigureCameraConnector } from "@/lib/auth/permissions";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { CAMERA_CONNECTOR_STALE_MS } from "@/lib/cameras/types";
-import { ROOM_VIEW_LEASE_MS, roomViewHostEnabled } from "@/lib/cameras/room-view-session";
+import { ROOM_VIEW_LEASE_MS, ROOM_VIEW_READY_MARKER, roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 
 const sessionId = z.string().uuid();
 const sourceRequest = z.object({ cameraId: z.string().uuid(), offerSdp: z.string().min(10).max(48_000) });
@@ -40,9 +40,9 @@ export async function openLiveRoomAction(input: unknown) {
   if (!camera?.device_id) return fail("The selected physical NDI camera is not available.");
   const { data: connector } = await db.from("camera_connector_devices")
     .select("id").eq("id",camera.device_id).eq("venue_id",venueId)
-    .is("revoked_at",null).gt("last_seen_at",new Date(now - CAMERA_CONNECTOR_STALE_MS).toISOString())
+    .is("revoked_at",null).like("status_detail",ROOM_VIEW_READY_MARKER+" ·%").gt("last_seen_at",new Date(now - CAMERA_CONNECTOR_STALE_MS).toISOString())
     .maybeSingle();
-  if (!connector) return fail("The paired Mac camera connector is offline.");
+  if (!connector) return fail("The paired Mac has not reported a ready Room View worker.");
 
   const prior = await db.from("camera_preview_sessions")
     .update({status:"ended",offer_sdp:null,answer_sdp:null})
