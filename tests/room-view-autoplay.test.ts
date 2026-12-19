@@ -5,13 +5,15 @@ import { afterEach,beforeEach,expect,it,vi } from "vitest";
 import { LiveRoomPreview } from "../src/components/cameras/live-room-preview";
 
 const m = vi.hoisted(()=>({
+ track:undefined as ((track:MediaStreamTrack)=>void)|undefined,
+ ice:vi.fn(async()=>({ok:true,iceServers:[]})),
  open:vi.fn(async()=>({ok:true, sessionId:"view-1"})),
  close:vi.fn(async()=>({ok:true})),
  poll:vi.fn(async()=>({ok:true,answerSdp:"answer"})),
  accept:vi.fn(async()=>{}), shutdown:vi.fn(),
 }));
-vi.mock("@/actions/room-view",()=>({openLiveRoomAction:m.open,closeLiveRoomAction:m.close,pollLiveRoomAction:m.poll}));
-vi.mock("@/lib/cameras/room-view-browser-peer",()=>({openRoomBrowserPeer:()=>({offer:async()=>"offer",accept:m.accept,close:m.shutdown})}));
+vi.mock("@/actions/room-view",()=>({getRoomViewerIceAction:m.ice,openLiveRoomAction:m.open,closeLiveRoomAction:m.close,pollLiveRoomAction:m.poll}));
+vi.mock("@/lib/cameras/room-view-browser-peer",()=>({openRoomBrowserPeer:({onTrack}:{onTrack:(track:MediaStreamTrack)=>void})=>{m.track=onTrack;return {offer:async()=>"offer",accept:m.accept,close:m.shutdown};}}));
 
 let element:HTMLDivElement;
 let root:ReturnType<typeof createRoot>;
@@ -50,4 +52,24 @@ it("never autoplays a dashboard opened in a hidden tab",async()=>{
  await act(async()=>{root.render(createElement(LiveRoomPreview,{cameraId:"camera-1",title:"Stage",autoStart:true}));});
  await act(async()=>{await vi.advanceTimersByTimeAsync(5);});
  expect(m.open).not.toHaveBeenCalled();
+});
+
+it("shows a Play button if iPhone blocks muted autoplay without closing the live peer", async () => {
+  const original = globalThis.MediaStream;
+  Reflect.set(globalThis,"MediaStream",class FakeMediaStream {});
+  const play = vi.spyOn(HTMLMediaElement.prototype,"play")
+    .mockRejectedValueOnce(new DOMException("Playback requires a gesture","NotAllowedError"))
+    .mockResolvedValueOnce(undefined);
+  try {
+    await act(async()=>{root.render(createElement(LiveRoomPreview,{cameraId:"camera-1",title:"Stage",autoStart:true}));});
+    await act(async()=>{await vi.advanceTimersByTimeAsync(5);});
+    await act(async()=>{m.track?.({kind:"video"} as MediaStreamTrack);});
+    const button = Array.from(element.querySelectorAll("button")).find(b=>b.textContent === "Play video");
+    expect(button).toBeTruthy();
+    expect(m.shutdown).not.toHaveBeenCalled();
+    await act(async()=>{button?.click();});
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(element.querySelector("video")?.muted).toBe(true);
+    expect(element.querySelector("video")?.playsInline).toBe(true);
+  } finally { Reflect.set(globalThis,"MediaStream",original); }
 });

@@ -21,7 +21,7 @@ it("does not start capture until connected and releases it when the viewer lease
     class Peer extends EventTarget {
       connectionState = "new";
       iceGatheringState = "complete";
-      localDescription = { sdp: "fixture answer" };
+      localDescription = { sdp: "v=0\r\na=candidate:fixture\r\n" };
       constructor(public config: unknown) { super(); peer = this; }
       async setRemoteDescription() {}
       addTrack() {}
@@ -42,7 +42,7 @@ it("does not start capture until connected and releases it when the viewer lease
       rtc: { RTCPeerConnection: Peer, nonstandard: { RTCVideoSource: Source } },
       offerSdp: offer, openFrames, leaseMs: 1000, onClose,
     });
-    expect(result.answerSdp).toBe("fixture answer");
+    expect(result.answerSdp).toBe("v=0\r\na=candidate:fixture\r\n");
     expect(peer.config).toEqual({ iceServers: [] });
     expect(openFrames).not.toHaveBeenCalled();
     peer.connectionState = "connected";
@@ -90,7 +90,34 @@ it("uses a locally approved source and closes an in-flight peer when the viewer 
   expect(peerFactory).toHaveBeenCalledTimes(1);
   worker.sync([]);
   resolvePeer({close, answerSdp:"answer", renew:vi.fn()});
-  await Promise.resolve();
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(close).toHaveBeenCalledOnce();
   expect(onStatus).not.toHaveBeenCalled();
+});
+
+it("fetches temporary relay config before opening a relay-enabled peer, not after the viewer leaves", async () => {
+  const { createRoomMediaWorker } = await import("../clients/mac-camera-connector/lib/room-media-worker.mjs");
+  let finish!: (value: unknown[]) => void;
+  const resolveIce = vi.fn(() => new Promise<unknown[]>(resolve => { finish = resolve; }));
+  const peerFactory = vi.fn();
+  const now = Date.now();
+  const worker = createRoomMediaWorker({
+    rtc: null,
+    nativePath: "/synthetic",
+    selectApprovedSource: () => "Approved test",
+    onStatus: vi.fn(),
+    resolveIce,
+    peerFactory,
+    now: () => now,
+  });
+  const session = { id:"room1", sourceKey:"known", offerSdp:"v=0\r\na=candidate:1 1 udp 42 192.0.2.1 50000 typ relay\r\n",
+    mode:"webrtc", status:"requested", expiresAt:new Date(now+60_000).toISOString() };
+  worker.sync([session]);
+  worker.sync([session]);
+  expect(resolveIce).toHaveBeenCalledExactlyOnceWith("room1");
+  expect(peerFactory).not.toHaveBeenCalled();
+  worker.sync([]);
+  finish([]);
+  await Promise.resolve();
+  expect(peerFactory).not.toHaveBeenCalled();
 });

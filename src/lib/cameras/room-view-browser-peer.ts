@@ -2,10 +2,12 @@
 export function openRoomBrowserPeer({
   onTrack,
   onDisconnected,
-  createPeer = () => new RTCPeerConnection({ iceServers: [] }),
+  iceServers = [],
+  createPeer = () => new RTCPeerConnection({ iceServers }),
 }: {
   onTrack: (track: MediaStreamTrack) => void;
   onDisconnected: () => void;
+  iceServers?: RTCIceServer[];
   createPeer?: () => RTCPeerConnection;
 }) {
   const pc = createPeer();
@@ -45,7 +47,7 @@ export function openRoomBrowserPeer({
         };
         const onIce = () => { if (pc.iceGatheringState === "complete") settle(); };
         const onAbort = () => settle(new Error("Viewer closed."));
-        const timeout = setTimeout(() => settle(new Error("Local network negotiation timed out.")), 6500);
+        const timeout = setTimeout(() => settle(), 6500);
         pc.addEventListener("icegatheringstatechange", onIce);
         abort.signal.addEventListener("abort", onAbort, { once: true });
         if (abort.signal.aborted) onAbort(); else onIce();

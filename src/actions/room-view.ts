@@ -7,6 +7,8 @@ import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { CAMERA_CONNECTOR_STALE_MS } from "@/lib/cameras/types";
 import { ROOM_VIEW_LEASE_MS, ROOM_VIEW_READY_MARKER, roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 
+import { issueRoomViewIce, roomViewRelayBudget, roomViewRelayConfig } from "@/lib/cameras/room-view-relay";
+
 const sessionId = z.string().uuid();
 const sourceRequest = z.object({ cameraId: z.string().uuid(), offerSdp: z.string().min(10).max(48_000) });
 const fail = (message = "Room View is unavailable.") => ({ ok: false as const, message });
@@ -26,6 +28,38 @@ function singleReceiver(sdp: string) {
     /^a=candidate:/m.test(sections[1]) && !/^a=(sendonly|sendrecv|inactive)\s*$/m.test(sections[1]);
 }
 
+async function readyCamera(admin: NonNullable<Awaited<ReturnType<typeof roomAdmin>>>, cameraId: string, now: number) {
+  const { db, venueId } = admin;
+  const { data: camera } = await db.from("camera_sources")
+    .select("id,device_id,capabilities").eq("id",cameraId).eq("venue_id",venueId)
+    .eq("online",true).eq("is_simulated",false).eq("is_program_output",false)
+    .eq("protocol","ndi_ptz").maybeSingle();
+  if (!camera?.device_id || !camera.capabilities || typeof camera.capabilities !== "object" ||
+      Array.isArray(camera.capabilities) || camera.capabilities.roomView !== true) return { camera: null, connector: null };
+  const { data: connector } = await db.from("camera_connector_devices")
+    .select("id").eq("id",camera.device_id).eq("venue_id",venueId)
+    .is("revoked_at",null).like("status_detail",ROOM_VIEW_READY_MARKER+" ·%").gt("last_seen_at",new Date(now - CAMERA_CONNECTOR_STALE_MS).toISOString())
+    .maybeSingle();
+  return { camera, connector };
+}
+
+export async function getRoomViewerIceAction(input: unknown) {
+  const admin = await roomAdmin();
+  const camera = sessionId.safeParse(input);
+  if (!admin || !camera.success) return fail();
+  const config = roomViewRelayConfig(process.env);
+  if (!config) return { ok: true as const, iceServers: [] as RTCIceServer[] };
+  const ready = await readyCamera(admin, camera.data, Date.now());
+  if (!ready.connector) return fail("The booth Mac is not ready for this camera.");
+  if (!(await roomViewRelayBudget(admin.db, admin.venueId, "viewer"))) return fail("Too many Room View starts. Wait a few minutes and try again.");
+  try {
+    return { ok: true as const, iceServers: await issueRoomViewIce(config) };
+  } catch {
+    // Keep existing on-site viewing available if the relay provider is down.
+    return { ok: true as const, iceServers: [] as RTCIceServer[] };
+  }
+}
+
 export async function openLiveRoomAction(input: unknown) {
   const admin = await roomAdmin();
   if (!admin) return fail();
@@ -33,18 +67,8 @@ export async function openLiveRoomAction(input: unknown) {
   if (!parsed.success || !singleReceiver(parsed.data.offerSdp)) return fail("Invalid video connection request.");
   const { db, venueId, userId } = admin;
   const now = Date.now();
-  const { data: camera } = await db.from("camera_sources")
-    .select("id,device_id,capabilities").eq("id",parsed.data.cameraId).eq("venue_id",venueId)
-    .eq("online",true).eq("is_simulated",false).eq("is_program_output",false)
-    .eq("protocol","ndi_ptz").maybeSingle();
-  if (!camera?.device_id || !camera.capabilities || typeof camera.capabilities !== "object" ||
-      Array.isArray(camera.capabilities) || camera.capabilities.roomView !== true) {
-    return fail("The selected physical NDI camera is not opted in on the booth Mac.");
-  }
-  const { data: connector } = await db.from("camera_connector_devices")
-    .select("id").eq("id",camera.device_id).eq("venue_id",venueId)
-    .is("revoked_at",null).like("status_detail",ROOM_VIEW_READY_MARKER+" ·%").gt("last_seen_at",new Date(now - CAMERA_CONNECTOR_STALE_MS).toISOString())
-    .maybeSingle();
+  const { camera, connector } = await readyCamera(admin, parsed.data.cameraId, now);
+  if (!camera) return fail("The selected physical NDI camera is not opted in on the booth Mac.");
   if (!connector) return fail("The paired Mac has not reported a ready Room View worker.");
 
   const prior = await db.from("camera_preview_sessions")

@@ -6,7 +6,7 @@ const MAX_SERVER_LEASE = 65_000;
 // Owned by the authenticated venue connector. A successful sync provides the
 // complete current lease list; callers must not feed arbitrary browser input in.
 export function createRoomMediaWorker({
-  rtc, nativePath, selectApprovedSource, onStatus,
+  rtc, nativePath, selectApprovedSource, onStatus, resolveIce = async () => [],
   peerFactory = createRoomVideoPeer, openNdi = openRoomNdiFrames, now = () => Date.now(),
 }) {
   let active;
@@ -40,19 +40,26 @@ export function createRoomMediaWorker({
       stop();
       onStatus({ sessionId: entry.id, status: "failed", error: reason });
     };
-    void peerFactory({
-      rtc,
-      offerSdp: entry.offerSdp,
-      leaseMs: Date.parse(entry.expiresAt) - now(),
-      openFrames({ signal, onFrame }) {
-        return openNdi({ nativePath, exactSource, signal, onFrame, onExit: fail });
-      },
-      onClose(reason) { fail(reason); },
-    }).then((peer) => {
+    void (async () => {
+      const wantsRelay = /^a=candidate:[^\r\n]* typ relay(?:\s|$)/m.test(entry.offerSdp);
+      const iceServers = wantsRelay ? await resolveIce(entry.id) : [];
+      if (active !== current) return null;
+      return peerFactory({
+        iceServers,
+        rtc,
+        offerSdp: entry.offerSdp,
+        leaseMs: Date.parse(entry.expiresAt) - now(),
+        openFrames({ signal, onFrame }) {
+          return openNdi({ nativePath, exactSource, signal, onFrame, onExit: fail });
+        },
+        onClose(reason) { fail(reason); },
+      });
+    })().then((peer) => {
+      if (!peer) return;
       if (active !== current) { peer.close(); return; }
       current.peer = peer;
       onStatus({ sessionId: entry.id, status: "active", answerSdp: peer.answerSdp });
-    }).catch(() => fail("Could not start local Room View."));
+    }).catch(() => fail("Could not establish Room View video."));
   }
   return { sync, stop, activeSession: () => active?.peer ? active.id : null, activeSource: () => active?.peer ? selectApprovedSource(active.sourceKey) : null };
 }

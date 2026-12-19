@@ -1,4 +1,4 @@
-// Video-only peer core. No encoder, network relay, DB writes, audio, or media storage
+// Video-only peer core. No relay server, DB writes, audio, or media storage
 // is owned by this module. A session-scoped NDI producer supplies in-memory I420.
 const MAX_SDP_BYTES = 48_000;
 const MAX_LEASE_MS = 65_000;
@@ -24,7 +24,7 @@ function waitForIce(peer, signal, timeoutMs) {
       if (peer.iceGatheringState === "complete") { cleanup(); resolve(); }
     };
     const abort = () => fail(new Error("Room View session closed."));
-    const timer = setTimeout(() => fail(new Error("Local WebRTC negotiation timed out.")), timeoutMs);
+    const timer = setTimeout(() => { cleanup(); resolve(); }, timeoutMs);
     peer.addEventListener("icegatheringstatechange", onIce);
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
@@ -33,11 +33,11 @@ function waitForIce(peer, signal, timeoutMs) {
 }
 
 export async function createRoomVideoPeer({
-  rtc, offerSdp, openFrames, leaseMs, iceTimeoutMs = 6000, onClose = () => {}, now = () => performance.now(),
+  rtc, offerSdp, iceServers = [], openFrames, leaseMs, iceTimeoutMs = 6000, onClose = () => {}, now = () => performance.now(),
 }) {
   if (!isRoomVideoOffer(offerSdp)) throw new Error("Expected a single receive-only video offer.");
   if (!(leaseMs > 0 && leaseMs <= MAX_LEASE_MS)) throw new Error("Invalid viewer lease.");
-  const peer = new rtc.RTCPeerConnection({ iceServers: [] });
+  const peer = new rtc.RTCPeerConnection({ iceServers });
   const source = new rtc.nonstandard.RTCVideoSource();
   const track = source.createTrack();
   const abort = new AbortController();
@@ -92,7 +92,7 @@ export async function createRoomVideoPeer({
     peer.addTrack(track);
     await peer.setLocalDescription(await peer.createAnswer());
     await waitForIce(peer, abort.signal, iceTimeoutMs);
-    if (abort.signal.aborted || !peer.localDescription?.sdp) throw new Error("Local WebRTC answer unavailable.");
+    if (abort.signal.aborted || !peer.localDescription?.sdp || !/^a=candidate:/m.test(peer.localDescription.sdp)) throw new Error("WebRTC answer unavailable.");
     return { answerSdp: peer.localDescription.sdp, close, renew };
   } catch (error) {
     close("Could not establish Room View.");

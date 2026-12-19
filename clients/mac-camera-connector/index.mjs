@@ -331,6 +331,17 @@ async function run() {
       const rtc = imported.default ?? imported;
       roomMedia = createRoomMediaWorker({
         rtc, nativePath,
+        async resolveIce(sessionId) {
+          try {
+            const response = await fetch(`${config.apiBase}/api/agent/v1/cameras/room-ice`, {
+              method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${config.token}` },
+              body: JSON.stringify({ sessionId }), signal: AbortSignal.timeout(6500), redirect: "error",
+            });
+            if (!response.ok) return [];
+            const data = await response.json();
+            return Array.isArray(data.iceServers) ? data.iceServers : [];
+          } catch { return []; }
+        },
         selectApprovedSource: selectRoomSource = (key) => {
           const c = byKey.get(key);
           if (!c || c.isSimulated || c.isProgramOutput || c.protocol !== "ndi_ptz" ||
