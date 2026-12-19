@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CAMERA_ALIAS_SLOT, ROOM_PRESET_SLOT_PATTERN } from "@/lib/cameras/view-labels";
+import { activeRoomTakeover, isRoomTakeoverOwner, ROOM_TAKEOVER_CAPABILITY } from "@/lib/cameras/room-view-takeover";
 import { freshestRoomSample } from "@/lib/cameras/latest-ptz-input";
 import { getStaffContext } from "@/lib/auth/staff";
 import {
@@ -356,7 +357,8 @@ export async function issueCameraCommandAction(input: unknown, sampledAt?: numbe
   }
 
   const roomRecall = Boolean(roomCapabilities?.roomView && parsed.data.kind === "ptz_preset_recall");
-  const deviceId = gesture || roomRecall ? camera.device_id : await resolveLiveCameraDeviceId(
+  const roomMotion = Boolean(roomCapabilities?.roomView && ["ptz_move","ptz_zoom","ptz_stop","ptz_preset_recall"].includes(parsed.data.kind));
+  const deviceId = gesture || roomMotion ? camera.device_id : await resolveLiveCameraDeviceId(
     gate.supabase,
     gate.context.venue.id,
     camera.device_id,
@@ -384,12 +386,22 @@ export async function issueCameraCommandAction(input: unknown, sampledAt?: numbe
 
   const { data: device } = await gate.supabase
     .from("camera_connector_devices")
-    .select("id, remote_control_enabled, revoked_at, last_seen_at")
+    .select("id, remote_control_enabled, revoked_at, last_seen_at, status_detail")
     .eq("id", deviceId)
     .maybeSingle();
   if (!device || device.revoked_at) return { ok: false, message: "Mac connector is not paired." };
   if (!device.remote_control_enabled) {
-    return { ok: false, message: "Remote control is disabled on the Mac." };
+    const { context } = gate;
+    const db = roomMotion && device.status_detail?.startsWith(ROOM_TAKEOVER_CAPABILITY) &&
+      isRoomTakeoverOwner(context.userId) ? createServiceRoleClient() : null;
+    const now = new Date().toISOString();
+    const viewer = db ? (await db.from("camera_preview_sessions").select("id")
+      .eq("venue_id",context.venue.id).eq("camera_id",camera.id).eq("device_id",deviceId)
+      .eq("requester_user_id",context.userId).eq("mode","webrtc").eq("status","active").gt("expires_at",now)
+      .order("created_at",{ascending:false}).limit(1).maybeSingle()).data : null;
+    if (!db || !viewer || !(await activeRoomTakeover(db,viewer.id,context.userId,now))) {
+      return { ok: false, message: "External controls are off on the booth Mac." };
+    }
   }
 
   if (roomRecall) {

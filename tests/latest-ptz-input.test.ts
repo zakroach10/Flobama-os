@@ -40,7 +40,9 @@ it("discards a held input that is stale before it can leave the browser",async()
 it("caps the sender clock to server receipt and rejects expired gestures",()=>{
  expect(freshestRoomSample(2050,2000)).toBe(2000);
  expect(freshestRoomSample(1150,2000)).toBe(1150);
- expect(freshestRoomSample(1100,2000)).toBeNull();
+ expect(freshestRoomSample(800,2000)).toBe(800);
+ expect(freshestRoomSample(201,2000)).toBe(201);
+ expect(freshestRoomSample(200,2000)).toBeNull();
  expect(freshestRoomSample(3500,2000)).toBeNull();
  expect(freshestRoomSample("2000",2000)).toBeNull();
 });

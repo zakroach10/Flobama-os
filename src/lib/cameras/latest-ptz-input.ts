@@ -1,4 +1,5 @@
-export const ROOM_GESTURE_MAX_AGE_MS = 900;
+// Total browser-to-camera budget; keep the booth worker's post-queue age cap separate.
+export const ROOM_GESTURE_MAX_AGE_MS = 1800;
 
 export function freshestRoomSample(sampledAt: unknown, now: number): number | null {
   if (typeof sampledAt !== "number" || !Number.isSafeInteger(sampledAt)) return null;

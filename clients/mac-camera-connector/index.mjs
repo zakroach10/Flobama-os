@@ -269,7 +269,7 @@ async function run() {
     startMenubarHelper(log);
   }
 
-  let roomPtz = null, roomPtzSource = null;
+  let roomPtz = null, roomPtzSource = null, roomMedia = null, takeover = null;
   function stopRoomPtz() {
     roomPtz?.close();
     roomPtz = null;
@@ -294,7 +294,8 @@ async function run() {
   });
 
   const stopWhenBlocked = setInterval(() => {
-    if (!externalCommandsAllowed(config)) { stopRoomPtz(); watchdog.stopAll(); }
+    if (!allowRoomPtz()) stopRoomPtz();
+    if (!externalCommandsAllowed(config)) watchdog.stopAll();
   }, 150);
   stopWhenBlocked.unref();
 
@@ -318,7 +319,6 @@ async function run() {
   await log("Discovering NDI sources on this Mac and merging with Cameras inventory.");
 
   const roomUpdates = new Map();
-  let roomMedia = null;
   let selectRoomSource = () => null;
   const nativePath = join(homedir(), "Library", "Application Support", "FloBama Mac Camera", "room-native");
   if (process.env.FLOBAMA_LAN_ROOM_VIEW === "1") {
@@ -354,30 +354,57 @@ async function run() {
       await log(`Room View disabled: ${error instanceof Error ? error.message : "bench setup incomplete"}`);
     }
   }
+  function allowRoomPtz() {
+    return externalCommandsAllowed(config) ||
+      Boolean(takeover && takeover.id === roomMedia?.activeSession() && takeover.until > Date.now());
+  }
+  function prepareRoomPtz() {
+    const exactSource = roomMedia?.activeSource();
+    if (!exactSource || exactSource !== roomPtzSource || !allowRoomPtz()) stopRoomPtz();
+    if (!exactSource || roomPtz || !allowRoomPtz()) return;
+    roomPtzSource = exactSource;
+    roomPtz = createRoomPtzWorker({
+      nativePath, exactSource,
+      canMove: () => allowRoomPtz() && roomMedia?.activeSource() === exactSource,
+    });
+  }
   let motionSession = null;
   let motionResults = [];
   let motionInFlight = false;
+  let nextLockedMotionPoll = 0;
   const pollRoomMotion = async () => {
     const sessionId = roomMedia?.activeSession();
-    const worker = roomPtz;
-    if (!sessionId || !worker || !externalCommandsAllowed(config) || motionInFlight) return;
+    if (!sessionId || motionInFlight) return;
+    if (!allowRoomPtz()) {
+      if (Date.now() < nextLockedMotionPoll) return;
+      nextLockedMotionPoll = Date.now() + 1000;
+    }
     motionInFlight = true;
     if (sessionId !== motionSession) {
       motionSession = sessionId;
       motionResults = [];
     }
-    const stillActive = () => roomMedia.activeSession() === sessionId && roomPtz === worker && externalCommandsAllowed(config);
     try {
       const response = await fetch(`${config.apiBase}/api/agent/v1/cameras/room-motion`,{
         method:"POST", headers:{"content-type":"application/json",authorization:`Bearer ${config.token}`},
         body:JSON.stringify({sessionId,results:motionResults}), signal:AbortSignal.timeout(1600),
       });
-      if (!response.ok || !stillActive()) {
-        void worker.issue({kind:"ptz_stop"});
+      if (!response.ok) {
+        takeover = null;
+        void roomPtz?.issue({kind:"ptz_stop"});
         return;
       }
-      const {commands = []} = await response.json();
+      const {commands = [], takeoverUntil} = await response.json();
+      if (roomMedia.activeSession() !== sessionId) return;
+      // Refresh continuously; a disconnection can't leave the soft lock bypassed.
+      const deadline = typeof takeoverUntil === "string" ? Date.parse(takeoverUntil) : NaN;
+      takeover = Number.isFinite(deadline) && deadline > Date.now()
+        ? {id:sessionId,until:Math.min(deadline, Date.now()+1650)} : null;
+      prepareRoomPtz();
+      const worker = roomPtz;
       motionResults = [];
+      if (!worker || !allowRoomPtz()) return;
+      const stillActive = () => roomMedia.activeSession() === sessionId && roomPtz === worker && allowRoomPtz();
       const latest = commands.at(-1);
       for (const command of commands) {
         if (!stillActive()) return;
@@ -390,7 +417,8 @@ async function run() {
         if (result.ok) void log(`Room View ${command.kind} ${command.payload?.direction ?? ""}`.trim());
       }
     } catch {
-      void worker.issue({kind:"ptz_stop"});
+      takeover = null;
+      void roomPtz?.issue({kind:"ptz_stop"});
     } finally {
       motionInFlight = false;
     }
@@ -454,7 +482,7 @@ async function run() {
 
       // Status detail for the server; menu bar Connected only after a 2xx response.
       const statusDetailForServer = [
-        roomMedia && cameras.some(c=>selectRoomSource(c.sourceKey)) ? "Room View ready" : "",
+        roomMedia && cameras.some(c=>selectRoomSource(c.sourceKey)) ? "Room View ready · PTZ takeover v1" : "",
         `Mac ${VERSION}`,
         ndiNote,
         discoveredNdi.length ? `${discoveredNdi.length} NDI on LAN` : "0 NDI on LAN",
@@ -529,15 +557,7 @@ async function run() {
       }
 
       roomMedia?.sync(desired.previewSessions ?? []);
-      const exactRoomSource = roomMedia?.activeSource();
-      if (!exactRoomSource || exactRoomSource !== roomPtzSource || !externalCommandsAllowed(config)) stopRoomPtz();
-      if (exactRoomSource && !roomPtz && externalCommandsAllowed(config)) {
-        roomPtzSource = exactRoomSource;
-        roomPtz = createRoomPtzWorker({
-          nativePath, exactSource: exactRoomSource,
-          canMove: () => externalCommandsAllowed(config) && roomMedia?.activeSource() === exactRoomSource,
-        });
-      }
+      prepareRoomPtz();
       const commands = desired.commands ?? [];
       const now = Date.now();
       for (const command of commands) {

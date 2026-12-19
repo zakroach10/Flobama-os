@@ -19,7 +19,7 @@ export async function authenticateCameraDevice(token: string) {
   const { data: device, error } = await admin
     .from("camera_connector_devices")
     .select(
-      "id, venue_id, label, token_hash, revoked_at, remote_control_enabled, last_seen_at, connector_version, hostname",
+      "id, venue_id, label, token_hash, revoked_at, remote_control_enabled, last_seen_at, connector_version, hostname, status_detail",
     )
     .eq("token_hash", tokenHash)
     .maybeSingle();

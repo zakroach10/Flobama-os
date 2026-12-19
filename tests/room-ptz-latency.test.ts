@@ -36,7 +36,13 @@ describe("Room View camera controls", () => {
 });
 
 it("does not reset a movement's age when a delayed browser request enters the queue",()=>{
- const move = { ...sample("ptz_move","left",1400), payload:{direction:"left",speed:12,roomSampleAt:1000} };
- expect(roomQueueDisposition(move,move,1800)).toBeNull();
- expect(roomQueueDisposition(move,move,1900)).toBe("expired");
+ const move = { ...sample("ptz_move","left",2200), payload:{direction:"left",speed:12,roomSampleAt:1000} };
+ expect(roomQueueDisposition(move,move,2300)).toBeNull();
+ expect(roomQueueDisposition(move,move,2800)).toBe("expired");
+});
+
+it("rejects a stale booth queue even if the total gesture age is otherwise allowed",()=>{
+ const move = { ...sample("ptz_move","left",1500), payload:{direction:"left",speed:12,roomSampleAt:1400} };
+ expect(roomQueueDisposition(move,move,2399)).toBeNull();
+ expect(roomQueueDisposition(move,move,2400)).toBe("expired");
 });

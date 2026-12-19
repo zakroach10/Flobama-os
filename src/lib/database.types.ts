@@ -3264,6 +3264,12 @@ export type Database = {
         };
         Relationships: [];
       };
+      room_view_ptz_takeovers: {
+        Row: { session_id: string; confirmed_at: string; expires_at: string };
+        Insert: { session_id: string; confirmed_at: string; expires_at: string };
+        Update: { confirmed_at?: string; expires_at?: string };
+        Relationships: [];
+      };
       camera_hidden_sources: {
         Row: {
           venue_id: string;

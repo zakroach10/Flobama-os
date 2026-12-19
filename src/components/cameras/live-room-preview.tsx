@@ -17,7 +17,7 @@ function measureStartup(current: Active, step: string) {
   current.startupStepAt = now;
 }
 export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = false }: {
-  cameraId: string; title: string; onLiveChange?: (live: boolean) => void; autoStart?: boolean;
+  cameraId: string; title: string; onLiveChange?: (live: boolean, sessionId?: string) => void; autoStart?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -41,7 +41,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
   }, []);
 
   useEffect(() => {
-    onLiveChange?.(state === "live");
+    onLiveChange?.(state === "live", state === "live" ? active.current?.id : undefined);
     return () => onLiveChange?.(false);
   }, [state, onLiveChange]);
 

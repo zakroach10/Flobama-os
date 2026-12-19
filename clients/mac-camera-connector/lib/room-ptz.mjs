@@ -11,6 +11,7 @@ export const BOOTH_REVERSED_PAN = "PTZ4K-NDI-X30 (HX-Stream-192.168.1.85)";
 export const ROOM_CONTROL_POLL_MS = 200;
 const MOVE_TTL_MS = 2500; // server camera command lifetime
 const MAX_MOVE_AGE_MS = 900;
+const MAX_GESTURE_AGE_MS = 1800;
 
 export function roomQueueDisposition(command, latest, now) {
   const expiry = Date.parse(command.expiresAt);
@@ -18,8 +19,8 @@ export function roomQueueDisposition(command, latest, now) {
   if (command.kind === "ptz_move" || command.kind === "ptz_zoom") {
     const sampledAt = command.payload?.roomSampleAt;
     const issuedAt = expiry - MOVE_TTL_MS;
-    const freshness = Number.isSafeInteger(sampledAt) ? Math.min(sampledAt,issuedAt) : issuedAt;
-    if (command !== latest || now - freshness >= MAX_MOVE_AGE_MS) return "expired";
+    if (command !== latest || now - issuedAt >= MAX_MOVE_AGE_MS ||
+        (Number.isSafeInteger(sampledAt) && now - sampledAt >= MAX_GESTURE_AGE_MS)) return "expired";
   }
   return null;
 }

@@ -20,6 +20,7 @@ import type { CameraLeaseRow } from "@/lib/queries/cameras";
 import type { StaffCameraDevice, StaffCameraInventoryItem, StaffCameraSource } from "@/lib/cameras/types";
 import { describeCameraConnectorLink, formatCameraHeartbeat } from "@/lib/cameras/status";
 import { linkStatusLabel } from "@/lib/cameras/map";
+import { RoomTakeoverControl } from "@/components/cameras/room-takeover-control";
 import { LiveRoomPreview } from "@/components/cameras/live-room-preview";
 import { CameraViewLabels } from "@/components/cameras/camera-view-labels";
 import { CameraPtzPad } from "@/components/cameras/camera-ptz-pad";
@@ -38,6 +39,7 @@ export function CamerasWorkspace({
   currentUserId,
   canOperate,
   canConfigure,
+  canTakeOver = false,
   allowLiveRoom = false,
   apiBase,
 }: {
@@ -48,6 +50,7 @@ export function CamerasWorkspace({
   currentUserId: string;
   canOperate: boolean;
   canConfigure: boolean;
+  canTakeOver?: boolean;
   allowLiveRoom?: boolean;
   apiBase: string;
 }) {
@@ -69,8 +72,11 @@ export function CamerasWorkspace({
   const roomEligible = acceptsRoomView(selected);
   const roomDevice = devices.find(device=>device.id===selected?.deviceId);
   const [liveCameraId,setLiveCameraId] = useState<string|null>(null);
-  const roomBecameLive = useCallback((live: boolean) => {
+  const [liveRoomSession,setLiveRoomSession] = useState<string|null>(null);
+  const [takeoverSession,setTakeoverSession] = useState<string|null>(null);
+  const roomBecameLive = useCallback((live: boolean, sessionId?: string) => {
     setLiveCameraId(live ? resolvedSelectedId : null);
+    setLiveRoomSession(live ? sessionId ?? null : null);
   }, [resolvedSelectedId]);
   const activeDevice = useMemo(() => {
     const live = devices.filter((device) => !device.revokedAt);
@@ -357,6 +363,12 @@ export function CamerasWorkspace({
               </div>
               )}
 
+              {canTakeOver && roomEligible && liveCameraId===selected.id && liveRoomSession && (
+                <RoomTakeoverControl key={liveRoomSession} sessionId={liveRoomSession}
+                  supported={Boolean(roomDevice?.statusDetail?.startsWith("Room View ready · PTZ takeover v1 ·"))}
+                  localControlsOn={roomDevice?.remoteControlEnabled === true}
+                  onApproval={setTakeoverSession} />
+              )}
               {canOperate && selected.supportsPtz && !selected.isProgramOutput ? (
                 <CameraPtzPad
                   key={selected.id}
@@ -372,7 +384,8 @@ export function CamerasWorkspace({
                   disabled={
                     (roomEligible && liveCameraId!==selected.id) ||
                     !link.online ||
-                    !(roomEligible ? roomDevice : activeDevice)?.remoteControlEnabled ||
+                    (!(roomEligible ? roomDevice : activeDevice)?.remoteControlEnabled &&
+                      !(roomEligible && liveRoomSession && takeoverSession === liveRoomSession)) ||
                     selected.linkStatus === "ndi_pending" ||
                     selected.linkStatus === "visca_pending"
                   }
