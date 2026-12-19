@@ -216,7 +216,7 @@ export async function POST(request: Request) {
     });
   }
 
-  const allowRoomView = roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV);
+  const allowRoomView = roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, device.venue_id);
   // Preview updates
   for (const update of parsed.data.previewUpdates ?? []) {
     const { data: session } = await admin

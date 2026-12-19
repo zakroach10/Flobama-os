@@ -60,7 +60,7 @@ export default async function CamerasPage() {
       currentUserId={context.userId}
       canOperate={canOperateCameras(context.role)}
       canConfigure={canConfigureCameraConnector(context.role)}
-      allowLiveRoom={roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV) && canConfigureCameraConnector(context.role)}
+      allowLiveRoom={roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, context.venue.id) && canConfigureCameraConnector(context.role)}
       apiBase={getPublicAppUrl() ?? ""}
     />
   );

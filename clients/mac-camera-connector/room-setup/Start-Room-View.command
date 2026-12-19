@@ -26,14 +26,21 @@ if [[ -r "$SUPPORT/connector.pid" ]]; then
   fi
 fi
 
-printf '%s\n' 'Room View test setup. Use only a paired test Mac and a spare NDI camera.'   'This does not change the LED wall, OBS, or Ecamm. External movement starts blocked.'
-printf 'To continue, type TEST ROOM VIEW: '
+printf '%s\n' 'Room View is a single-view LAN pilot. Set it up on an idle booth or test Mac.' 'This does not change the LED wall, OBS, or Ecamm. External movement starts blocked.'
+printf 'Type TEST ROOM VIEW for the bench, or PILOT ROOM VIEW for the FloBama booth: '
 IFS= read -r accepted
-[[ "$accepted" == "TEST ROOM VIEW" ]] || exit 0
+case "$accepted" in
+  "TEST ROOM VIEW") pilot=0 ;;
+  "PILOT ROOM VIEW") pilot=1; CONFIG="$SUPPORT/room-view-pilot.config.json" ;;
+  *) exit 0 ;;
+esac
 printf 'Exact NDI name for camera 1: '
 IFS= read -r first
-printf 'Exact NDI name for camera 2 (optional): '
-IFS= read -r second
+second=""
+if [[ "$pilot" == 0 ]]; then
+  printf 'Exact NDI name for camera 2 (optional): '
+  IFS= read -r second
+fi
 export FLOBAMA_ROOM_VIEW_NDI_SOURCES
 FLOBAMA_ROOM_VIEW_NDI_SOURCES="$("$NODE" --input-type=module -e '
   const names=process.argv.slice(1).map(s=>s.trim()).filter(Boolean);
@@ -55,20 +62,24 @@ trap clean EXIT
 trap 'exit 130' INT TERM
 touch "$SUPPORT/external-control-disabled"
 if [[ ! -f "$CONFIG" ]]; then
-  printf 'Test FloBama dashboard origin (not the live site): '
-  IFS= read -r origin
+  if [[ "$pilot" == 1 ]]; then
+    origin="https://admin.flobamadowntown.com"
+  else
+    printf 'Test FloBama dashboard origin (not the live site): '
+    IFS= read -r origin
+  fi
   "$NODE" --input-type=module -e '
     import {writeFileSync} from "node:fs";
-    const [file,address]=process.argv.slice(1);
+    const [file,address,pilot]=process.argv.slice(1);
     try {
       const url=new URL(address);
       const blocked=["admin.flobamadowntown.com","flobama-os.vercel.app","flobamadowntown.com"];
       const isLoopback=["localhost","127.0.0.1"].includes(url.hostname);
-      if (blocked.includes(url.hostname) || url.username || url.password || url.pathname!=="/" ||
+      if ((pilot==="1" ? url.origin!=="https://admin.flobamadowntown.com" : blocked.includes(url.hostname)) || url.username || url.password || url.pathname!=="/" ||
           url.search || url.hash || !(url.protocol==="https:" || (isLoopback && url.protocol==="http:"))) throw Error();
-      writeFileSync(file,JSON.stringify({apiBase:url.origin,label:"Room View Test Mac",remoteControlEnabled:true,useSimulatedCameras:false,menubarEnabled:false},null,2)+"\n",{mode:0o600,flag:"wx"});
-    } catch { console.error("Enter a separate test origin, not a production hostname.");process.exit(1); }' "$CONFIG" "$origin"
-  printf 'Private one-time camera pairing code from that test dashboard: '
+      writeFileSync(file,JSON.stringify({apiBase:url.origin,label:pilot==="1"?"FloBama Room View Booth":"Room View Test Mac",remoteControlEnabled:true,useSimulatedCameras:false,menubarEnabled:false},null,2)+"\n",{mode:0o600,flag:"wx"});
+    } catch { console.error("Enter a separate test origin, not a production hostname.");process.exit(1); }' "$CONFIG" "$origin" "$pilot"
+  printf 'Private one-time camera pairing code from that dashboard: '
   IFS= read -rs pairing
   printf '\n'
   if ! printf '%s\n' "$pairing" | "$NODE" "$BUNDLE/index.mjs" --pair --pair-code-stdin "$CONFIG"; then
@@ -80,10 +91,11 @@ if [[ ! -f "$CONFIG" ]]; then
 else
   "$NODE" --input-type=module -e '
     import {readFileSync} from "node:fs";
-    const c=JSON.parse(readFileSync(process.argv[1],"utf8")),u=new URL(c.apiBase);
-    if (!c.token||["admin.flobamadowntown.com","flobama-os.vercel.app","flobamadowntown.com"].includes(u.hostname)) {
-      console.error("Room View setup requires a paired test backend, not production.");process.exit(1);
-    }' "$CONFIG"
+    const c=JSON.parse(readFileSync(process.argv[1],"utf8")),u=new URL(c.apiBase),pilot=process.argv[2];
+    const production=["admin.flobamadowntown.com","flobama-os.vercel.app","flobamadowntown.com"];
+    if (!c.token || (pilot==="1" ? u.origin!=="https://admin.flobamadowntown.com" : production.includes(u.hostname))) {
+      console.error("This saved pairing does not match the selected Room View mode.");process.exit(1);
+    }' "$CONFIG" "$pilot"
 fi
 printf '%s\n' 'Installing the pinned connector dependencies in the versioned FloBama worker folder…'
 (cd "$BUNDLE" && npm ci --omit=dev --ignore-scripts --no-bin-links --no-fund --no-audit)

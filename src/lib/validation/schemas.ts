@@ -446,6 +446,7 @@ const cameraCapabilitySchema = z.object({
   presetSave: z.boolean().optional(),
   focus: z.boolean().optional(),
   preview: z.boolean().optional(),
+  roomView: z.boolean().optional(),
   speeds: z.array(z.number().int().min(1).max(24)).max(12).optional(),
   presetsList: z
     .array(

@@ -24,6 +24,7 @@ export type CameraCapabilities = {
   presetSave: boolean;
   focus: boolean;
   preview: boolean;
+  roomView?: boolean;
   speeds: number[];
   presetsList: Array<{ id: string; label: string }>;
 };

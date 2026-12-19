@@ -19,6 +19,7 @@ export function defaultCapabilities(partial?: Partial<CameraCapabilities>): Came
     presetSave: partial?.presetSave ?? false,
     focus: partial?.focus ?? false,
     preview: partial?.preview ?? true,
+    ...(partial?.roomView === true ? { roomView:true } : {}),
     speeds: partial?.speeds?.length ? partial.speeds : DEFAULT_SPEEDS,
     presetsList: partial?.presetsList ?? [],
   };
@@ -74,6 +75,7 @@ function parseCapabilities(
     presetSave: Boolean(raw.presetSave ?? row.supports_preset_save),
     focus: Boolean(raw.focus ?? row.supports_focus),
     preview: raw.preview === false ? false : true,
+    roomView: raw.roomView === true,
     speeds: speeds.length ? speeds : DEFAULT_SPEEDS,
     presetsList,
   });
@@ -170,6 +172,7 @@ export function normalizeReportedCamera(input: ConnectorReportedCamera, index: n
     presetSave: input.supportsPresetSave ?? input.capabilities?.presetSave ?? false,
     focus: input.supportsFocus ?? input.capabilities?.focus ?? false,
     preview: input.capabilities?.preview ?? true,
+    roomView: input.capabilities?.roomView === true,
     speeds: input.capabilities?.speeds,
     presetsList: input.capabilities?.presetsList,
   });

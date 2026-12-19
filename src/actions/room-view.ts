@@ -12,9 +12,9 @@ const sourceRequest = z.object({ cameraId: z.string().uuid(), offerSdp: z.string
 const fail = (message = "Room View is unavailable.") => ({ ok: false as const, message });
 
 async function roomAdmin() {
-  if (!roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV)) return null;
   const user = await getStaffContext();
-  if (user.status !== "ok" || !canConfigureCameraConnector(user.role)) return null;
+  if (user.status !== "ok" || !canConfigureCameraConnector(user.role) ||
+      !roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, user.venue.id)) return null;
   const db = createServiceRoleClient();
   return db ? { db, venueId: user.venue.id, userId: user.userId } : null;
 }
@@ -34,10 +34,13 @@ export async function openLiveRoomAction(input: unknown) {
   const { db, venueId, userId } = admin;
   const now = Date.now();
   const { data: camera } = await db.from("camera_sources")
-    .select("id,device_id").eq("id",parsed.data.cameraId).eq("venue_id",venueId)
+    .select("id,device_id,capabilities").eq("id",parsed.data.cameraId).eq("venue_id",venueId)
     .eq("online",true).eq("is_simulated",false).eq("is_program_output",false)
     .eq("protocol","ndi_ptz").maybeSingle();
-  if (!camera?.device_id) return fail("The selected physical NDI camera is not available.");
+  if (!camera?.device_id || !camera.capabilities || typeof camera.capabilities !== "object" ||
+      Array.isArray(camera.capabilities) || camera.capabilities.roomView !== true) {
+    return fail("The selected physical NDI camera is not opted in on the booth Mac.");
+  }
   const { data: connector } = await db.from("camera_connector_devices")
     .select("id").eq("id",camera.device_id).eq("venue_id",venueId)
     .is("revoked_at",null).like("status_detail",ROOM_VIEW_READY_MARKER+" ·%").gt("last_seen_at",new Date(now - CAMERA_CONNECTOR_STALE_MS).toISOString())

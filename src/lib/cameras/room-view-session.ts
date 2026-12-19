@@ -12,7 +12,9 @@ export function roomViewCanContinue(visible: boolean, lastActivity: number, now:
     now - lastActivity < ROOM_VIEW_IDLE_MS;
 }
 
-/** Production staging: only an explicitly enabled non-production host may serve camera sessions. */
-export function roomViewHostEnabled(flag: string | undefined, deployment: string | undefined) {
-  return flag === "1" && deployment !== "production";
+export const FLOBAMA_ROOM_VIEW_PILOT_VENUE = "11111111-1111-4111-8111-111111111111";
+/** Production signaling is limited to this venue and still requires its signed-in admin. */
+export function roomViewHostEnabled(flag: string | undefined, deployment: string | undefined, venueId?: string | null) {
+  if (deployment === "production") return venueId === FLOBAMA_ROOM_VIEW_PILOT_VENUE;
+  return flag === "1";
 }

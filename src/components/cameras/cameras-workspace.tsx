@@ -61,7 +61,7 @@ export function CamerasWorkspace({
   const selected = cameras.find((camera) => camera.id === resolvedSelectedId) ?? null;
   function acceptsRoomView(camera: StaffCameraSource | null) {
     return Boolean(allowLiveRoom && camera?.protocol === "ndi_ptz" && !camera.isProgramOutput &&
-      !camera.isSimulated && camera.online && camera.inventoryId &&
+      !camera.isSimulated && camera.online && camera.capabilities.roomView &&
       devices.some(device => device.id === camera.deviceId && roomViewDeviceReady(device)));
   }
   const roomEligible = acceptsRoomView(selected);

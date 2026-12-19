@@ -6,6 +6,7 @@ import {
   roomViewCanContinue,
   roomViewHostEnabled,
   roomViewDeviceReady,
+  FLOBAMA_ROOM_VIEW_PILOT_VENUE,
 } from "../src/lib/cameras/room-view-session";
 import { createMoveWatchdog } from "../clients/mac-camera-connector/lib/watchdog.mjs";
 
@@ -36,8 +37,10 @@ it("sends a real stop callback to each moving source on local block or transport
   } finally { vi.useRealTimers(); }
 });
 
-it("cannot enable Room View just by setting a flag on production", () => {
+it("keeps the production pilot limited to the FloBama venue", () => {
   expect(roomViewHostEnabled("1", "production")).toBe(false);
+  expect(roomViewHostEnabled("1", "production", "unrelated")).toBe(false);
+  expect(roomViewHostEnabled(undefined, "production", FLOBAMA_ROOM_VIEW_PILOT_VENUE)).toBe(true);
   expect(roomViewHostEnabled(undefined, "preview")).toBe(false);
   expect(roomViewHostEnabled("1", "preview")).toBe(true);
 });

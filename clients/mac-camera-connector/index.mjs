@@ -333,7 +333,7 @@ async function run() {
         rtc, nativePath,
         selectApprovedSource: selectRoomSource = (key) => {
           const c = byKey.get(key);
-          if (!c || !c.inventoryId || c.isSimulated || c.isProgramOutput || c.protocol !== "ndi_ptz" ||
+          if (!c || c.isSimulated || c.isProgramOutput || c.protocol !== "ndi_ptz" ||
               c.linkStatus !== "ndi_live" || !sourceNames.has(c.connectionTarget)) return null;
           return discoveredNdi.filter(s => s.name === c.connectionTarget).length === 1 ? c.connectionTarget : null;
         },
@@ -343,6 +343,11 @@ async function run() {
       await log(`Room View disabled: ${error instanceof Error ? error.message : "bench setup incomplete"}`);
     }
   }
+  const reportCamera = (camera) => {
+    const report=toReport(camera);
+    if (!roomMedia || !selectRoomSource(camera.sourceKey)) return report;
+    return {...report,supportsPtz:true,supportsZoom:true,capabilities:{...report.capabilities,ptz:true,zoom:true,roomView:true}};
+  };
   let lastNdiLog = "";
   let syncFailStreak = 0;
   let firstDiscover = true;
@@ -413,7 +418,7 @@ async function run() {
         body: JSON.stringify({
           ...syncPayloadBase,
           statusDetail: statusDetailForServer,
-          cameras: cameras.map(toReport),
+          cameras: cameras.map(reportCamera),
           commandResults: [],
           previewUpdates: [],
         }),
@@ -502,7 +507,7 @@ async function run() {
         let result;
         if (camera.isSimulated || camera.protocol === "simulated") {
           result = applySimCommand(camera, command.kind, command.payload);
-        } else if (camera.protocol === "ndi_ptz" && roomPtz && roomPtzSource === camera.connectionTarget && camera.supportsPtz) {
+        } else if (camera.protocol === "ndi_ptz" && roomPtz && roomPtzSource === camera.connectionTarget && selectRoomSource(camera.sourceKey) === roomPtzSource) {
           result = await roomPtz.issue(command);
         } else if (camera.linkStatus === "ndi_pending" || camera.linkStatus === "visca_pending") {
           result = {
@@ -544,7 +549,7 @@ async function run() {
         if (!camera) {
           continue;
         }
-        if (session.mode === "webrtc") continue;
+        if (session.mode === "webrtc" || roomMedia) continue;
         try {
           const allowNdiCapture = ndiCapturesLeft > 0 && camera.linkStatus === "ndi_live";
           if (allowNdiCapture) ndiCapturesLeft -= 1;
@@ -589,7 +594,7 @@ async function run() {
         body: JSON.stringify({
           ...syncPayloadBase,
           statusDetail: statusDetailForServer,
-          cameras: cameras.map(toReport),
+          cameras: cameras.map(reportCamera),
           commandResults,
           previewUpdates,
         }),
