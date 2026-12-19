@@ -54,5 +54,5 @@ export function createRoomMediaWorker({
       onStatus({ sessionId: entry.id, status: "active", answerSdp: peer.answerSdp });
     }).catch(() => fail("Could not start local Room View."));
   }
-  return { sync, stop, activeSource: () => active?.peer ? selectApprovedSource(active.sourceKey) : null };
+  return { sync, stop, activeSession: () => active?.peer ? active.id : null, activeSource: () => active?.peer ? selectApprovedSource(active.sourceKey) : null };
 }

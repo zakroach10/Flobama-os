@@ -343,6 +343,48 @@ async function run() {
       await log(`Room View disabled: ${error instanceof Error ? error.message : "bench setup incomplete"}`);
     }
   }
+  let motionSession = null;
+  let motionResults = [];
+  let motionInFlight = false;
+  const pollRoomMotion = async () => {
+    const sessionId = roomMedia?.activeSession();
+    const worker = roomPtz;
+    if (!sessionId || !worker || !externalCommandsAllowed(config) || motionInFlight) return;
+    motionInFlight = true;
+    if (sessionId !== motionSession) {
+      motionSession = sessionId;
+      motionResults = [];
+    }
+    const stillActive = () => roomMedia.activeSession() === sessionId && roomPtz === worker && externalCommandsAllowed(config);
+    try {
+      const response = await fetch(`${config.apiBase}/api/agent/v1/cameras/room-motion`,{
+        method:"POST", headers:{"content-type":"application/json",authorization:`Bearer ${config.token}`},
+        body:JSON.stringify({sessionId,results:motionResults}), signal:AbortSignal.timeout(1600),
+      });
+      if (!response.ok || !stillActive()) {
+        void worker.issue({kind:"ptz_stop"});
+        return;
+      }
+      const {commands = []} = await response.json();
+      motionResults = [];
+      const latest = commands.at(-1);
+      for (const command of commands) {
+        if (!stillActive()) return;
+        if (command !== latest || roomQueueDisposition(command,latest,Date.now())) {
+          motionResults.push({id:command.id,status:"expired",reason:"Stale or superseded Room View command."});
+          continue;
+        }
+        const result = await worker.issue(command);
+        motionResults.push({id:command.id,status:result.ok?"completed":"rejected",reason:result.reason});
+        if (result.ok) void log(`Room View ${command.kind} ${command.payload?.direction ?? ""}`.trim());
+      }
+    } catch {
+      void worker.issue({kind:"ptz_stop"});
+    } finally {
+      motionInFlight = false;
+    }
+  };
+  if (roomMedia) setInterval(() => void pollRoomMotion(), ROOM_CONTROL_POLL_MS).unref();
   const reportCamera = (camera) => {
     const report=toReport(camera);
     if (!roomMedia || !selectRoomSource(camera.sourceKey)) return report;
@@ -486,21 +528,10 @@ async function run() {
         });
       }
       const commands = desired.commands ?? [];
-      // A newer sample (including Stop) supersedes a pending older movement
-      // for the exact Room View source. Never replay a queued sweep of gestures.
-      const latestRoomCommand = new Map();
-      for (const command of commands) {
-        if (selectRoomSource(command.sourceKey) && ["ptz_move", "ptz_zoom", "ptz_stop"].includes(command.kind)) {
-          latestRoomCommand.set(command.sourceKey, command);
-        }
-      }
       const now = Date.now();
       for (const command of commands) {
         const roomSource = selectRoomSource(command.sourceKey);
-        if (roomSource && roomQueueDisposition(command, latestRoomCommand.get(command.sourceKey), Date.now())) {
-          commandResults.push({ id: command.id, status: "expired", rejectReason: "Stale or superseded Room View command." });
-          continue;
-        }
+        if (roomSource && ["ptz_move", "ptz_zoom", "ptz_stop"].includes(command.kind)) continue;
         if (Date.parse(command.expiresAt) <= now) {
           commandResults.push({
             id: command.id,
@@ -565,8 +596,7 @@ async function run() {
       if (roomMedia) {
         // Results and signaling ride on the next fetch. The old second RPC
         // fetched commands that the caller discarded and added another round trip.
-        await delay(roomMedia.activeSource() && externalCommandsAllowed(config)
-          ? Math.min(config.pollMs, ROOM_CONTROL_POLL_MS) : config.pollMs);
+        await delay(config.pollMs);
         continue;
       }
 
