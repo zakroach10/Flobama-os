@@ -39,6 +39,14 @@ if [[ ! -f "$runner_home/index.mjs" && -d "$SRC/runner-bundle" ]]; then
   cp -R "$SRC/runner-bundle" "$staging/runner-bundle"
   mv "$staging/runner-bundle" "$runner_home"
 fi
+# Store the pending Room View worker separately. The wall upgrade never starts
+# a second camera connector or installs its native dependencies.
+room_home="$APP/room-worker-bundles/$runner_version"
+if [[ ! -d "$room_home" && -d "$SRC/room-worker-bundle" ]]; then
+  mkdir -p "$APP/room-worker-bundles"
+  cp -R "$SRC/room-worker-bundle" "$staging/room-worker-bundle"
+  mv "$staging/room-worker-bundle" "$room_home"
+fi
 # Upgrade/fresh installation stops only the desktop control service and disarms cameras.
 rm -f "$APP/armed.json" "$APP/ui.json"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true

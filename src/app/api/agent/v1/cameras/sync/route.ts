@@ -215,15 +215,16 @@ export async function POST(request: Request) {
     });
   }
 
+  const allowRoomView = process.env.FLOBAMA_LAN_ROOM_VIEW === "1";
   // Preview updates
   for (const update of parsed.data.previewUpdates ?? []) {
     const { data: session } = await admin
       .from("camera_preview_sessions")
-      .select("id, venue_id, status, expires_at")
+      .select("id, venue_id, status, expires_at, mode")
       .eq("id", update.sessionId)
       .eq("device_id", device.id)
       .maybeSingle();
-    if (!session || session.status === "ended") continue;
+    if (!session || session.status === "ended" || (session.mode === "webrtc" && !allowRoomView)) continue;
     if (Date.parse(session.expires_at) <= now.getTime()) {
       await admin.from("camera_preview_sessions").update({ status: "ended" }).eq("id", session.id);
       continue;
@@ -281,7 +282,7 @@ export async function POST(request: Request) {
     }
   }
 
-  if ((parsed.data.previewUpdates?.length ?? 0) > 0 || process.env.FLOBAMA_LAN_ROOM_VIEW === "1") {
+  if (allowRoomView) {
     // Expired live viewers must not leave old signaling attached to the device.
     await admin.from("camera_preview_sessions")
       .update({ status:"ended", offer_sdp:null, answer_sdp:null, ice_trickle:[] })
@@ -289,7 +290,7 @@ export async function POST(request: Request) {
       .in("status",["requested","active","failed"]);
   }
 
-  const { data: previewSessions } = await admin
+  const previewQuery = admin
     .from("camera_preview_sessions")
     .select("id, camera_id, mode, status, offer_sdp, expires_at")
     .eq("device_id", device.id)
@@ -297,6 +298,7 @@ export async function POST(request: Request) {
     .gt("expires_at", seenAt)
     .order("created_at", { ascending: true })
     .limit(8);
+  const { data: previewSessions } = await (allowRoomView ? previewQuery : previewQuery.eq("mode", "snapshot"));
 
   const { data: sources } = await admin
     .from("camera_sources")

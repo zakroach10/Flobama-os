@@ -22,8 +22,8 @@ import {
   CAMERA_COMMAND_TTL_MS,
   CAMERA_LEASE_TTL_MS,
   CAMERA_PAIRING_TTL_MS,
+  CAMERA_PREVIEW_TTL_MS,
 } from "@/lib/cameras/types";
-import { ROOM_VIEW_LEASE_MS } from "@/lib/cameras/room-view-session";
 import { CAMERA_CONNECTOR_SQL, CAMERA_DELETE_SQL, CAMERA_INVENTORY_SQL } from "@/lib/constants";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
@@ -452,7 +452,7 @@ export async function startCameraPreviewAction(input: unknown): Promise<CameraAc
     .eq("requester_user_id", gate.context.userId)
     .in("status", ["requested", "active"]);
 
-  const expiresAt = new Date(Date.now() + ROOM_VIEW_LEASE_MS).toISOString();
+  const expiresAt = new Date(Date.now() + CAMERA_PREVIEW_TTL_MS).toISOString();
   const { data: session, error: insertError } = await gate.supabase
     .from("camera_preview_sessions")
     .insert({
@@ -483,26 +483,6 @@ export async function startCameraPreviewAction(input: unknown): Promise<CameraAc
     previewSessionId: session.id,
     previewUrl: `/api/media/v1/cameras/preview/${session.id}`,
   };
-}
-
-export async function renewCameraPreviewAction(input: unknown): Promise<CameraActionResult> {
-  const gate = await staffGate("operate");
-  if (!gate.ok) return { ok: false, message: gate.message };
-  const parsed = z.object({ sessionId: z.string().uuid() }).safeParse(input);
-  if (!parsed.success) return { ok: false, message: "Invalid preview session." };
-
-  const now = Date.now();
-  const { data, error } = await gate.supabase.from("camera_preview_sessions")
-    .update({ expires_at: new Date(now + ROOM_VIEW_LEASE_MS).toISOString() })
-    .eq("id", parsed.data.sessionId)
-    .eq("venue_id", gate.context.venue.id)
-    .eq("requester_user_id", gate.context.userId)
-    .in("status", ["requested", "active"])
-    .gt("expires_at", new Date(now).toISOString())
-    .select("id")
-    .maybeSingle();
-  if (error || !data) return { ok: false, message: "Preview disconnected. Start it again to reconnect." };
-  return { ok: true, message: "Preview lease renewed." };
 }
 
 export async function endCameraPreviewAction(input: unknown): Promise<CameraActionResult> {

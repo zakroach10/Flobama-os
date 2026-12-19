@@ -46,7 +46,15 @@ try{
       const dest=path.join(target,name);await mkdir(path.dirname(dest),{recursive:true});await cp(path.join(source,name),dest);
       if(name.endsWith(".sh"))await chmod(dest,0o755);
     }
-    if(target===resources)await cp(runnerBundle,path.join(target,"runner-bundle"),{recursive:true});
+    if(target===resources) {
+      await cp(runnerBundle,path.join(target,"runner-bundle"),{recursive:true});
+      const room = path.join(target,"room-worker-bundle");
+      const connector = path.join(root,"clients","mac-camera-connector");
+      await mkdir(room,{recursive:true});
+      for(const name of ["index.mjs","package.json","package-lock.json","lib","config.example.json"])
+        await cp(path.join(connector,name),path.join(room,name),{recursive:true});
+      // Source and lockfile only. No install/start during the wall upgrade.
+    }
   }
   await rm(runnerBundle,{recursive:true,force:true});
   await mkdir(path.join(contents,"MacOS"),{recursive:true});

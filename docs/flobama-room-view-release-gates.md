@@ -11,3 +11,7 @@ This draft builds on the 0.6.8 LED-wall candidate. The video path is wired in th
 5. **Separate open issues:** 0.6.8 fixes a rendering race and stalled ad playback; it reports hidden windows, but does not recover them or change idle settings. Server Station command delivery is a separate investigation and is not fixed by Room View.
 
 Bench enablement requires both staging web and test connector to set FLOBAMA_LAN_ROOM_VIEW=1, and the test Mac connector selects exact local camera names from FLOBAMA_ROOM_VIEW_NDI_SOURCES (JSON list, max two). Use only non-production pairing, with the restrictive migration in place before enabling. No user browser provides the hardware target.
+
+## Production staging, 0.6.9
+
+The Mac download carries the worker source and pinned lockfile; install copies them to a separate versioned folder but never installs dependencies or starts a worker. Production keeps FLOBAMA_LAN_ROOM_VIEW unset: no live panel, no Room View signaling delivery, no live database migration. Ordinary legacy snapshots and 0.6.8 wall fixes are unchanged. Do not call this a functional camera release.
