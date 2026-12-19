@@ -1,4 +1,5 @@
 import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,9 @@ const MAX_NDI_CAPTURES_PER_TICK = 1;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const configPath = resolve(args.find((arg) => arg.endsWith(".json")) || join(__dirname, "mac-camera.config.json"));
+
+const remoteBlockPath = join(homedir(), "Library", "Application Support", "FloBama Mac Camera", "external-control-disabled");
+const externalCommandsAllowed = (config) => config.remoteControlEnabled && !existsSync(remoteBlockPath);
 
 function expandHome(path) {
   if (path.startsWith("~/")) return join(homedir(), path.slice(2));
@@ -140,7 +144,7 @@ async function publishStatus(config, cameras, controlledKeys, syncOk, ndiNote, d
   let title = "Cam ○";
   let detail = "Mac connector offline from FloBama OS";
   if (syncOk) {
-    if (!config.remoteControlEnabled) {
+    if (!externalCommandsAllowed(config)) {
       title = "Cam ✕";
       detail = "Connected · remote PTZ disabled on this Mac";
     } else if (controlling) {
@@ -275,6 +279,11 @@ async function run() {
     },
   });
 
+  const stopWhenBlocked = setInterval(() => {
+    if (!externalCommandsAllowed(config)) watchdog.stopAll();
+  }, 150);
+  stopWhenBlocked.unref();
+
   async function reloadRemoteFlag() {
     try {
       const fresh = await loadConfig();
@@ -335,7 +344,7 @@ async function run() {
       const syncPayloadBase = {
         hostname: hostname(),
         connectorVersion: VERSION,
-        remoteControlEnabled: config.remoteControlEnabled,
+        remoteControlEnabled: externalCommandsAllowed(config),
         discoveredNdi: discoveredNdi.map((source) => ({
           name: source.name,
           urlAddress: source.urlAddress || null,
@@ -375,8 +384,8 @@ async function run() {
         await log(`Sync failed (${response.status}): ${text}`);
         for (const camera of cameras) {
           applySimCommand(camera, "ptz_stop", {});
-          watchdog.clear(camera.sourceKey);
         }
+        watchdog.stopAll();
         await publishStatus(
           config,
           cameras,
@@ -429,7 +438,7 @@ async function run() {
           });
           continue;
         }
-        if (!config.remoteControlEnabled && command.kind !== "ptz_stop") {
+        if (!externalCommandsAllowed(config) && command.kind !== "ptz_stop") {
           commandResults.push({
             id: command.id,
             status: "rejected",
@@ -459,6 +468,8 @@ async function run() {
 
         if (command.kind === "ptz_move" || command.kind === "ptz_zoom") {
           watchdog.arm(camera.sourceKey);
+          // A local pause could have arrived while the adapter was sending the move.
+          if (!externalCommandsAllowed(config)) watchdog.stopAll();
         } else if (command.kind === "ptz_stop") {
           watchdog.clear(camera.sourceKey);
         }
@@ -545,7 +556,7 @@ async function run() {
       for (const camera of cameras) {
         applySimCommand(camera, "ptz_stop", {});
       }
-      watchdog.clearAll();
+      watchdog.stopAll();
       await publishStatus(config, cameras, [], false, "Connector tick failed", discoveredNdi);
     }
     await delay(config.pollMs);

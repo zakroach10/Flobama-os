@@ -237,6 +237,7 @@ body.wall-dashboard{overflow:hidden}
 </section>
 <section id="settingsPanel" hidden><div class="panel">
 <div class="settings-row" id="ndiSettingsRow"><div><h3>NDI camera helper</h3><p id="settingsHelper">Required for AI camera analysis only.</p></div><button class="button" id="repairNDI">Set up / repair NDI</button></div>
+<div class="settings-row" id="roomControlRow" hidden><div><h3>External camera controls</h3><p id="roomControlStatus" role="status">Applies to the updated Mac Camera connector on this Mac; previews are unaffected.</p></div><label><input id="roomControlBlock" type="checkbox" disabled> Block external control</label></div>
 <div class="settings-row"><div><h3>Venue controls</h3><p>Native account session; permissions are managed by FloBama OS.</p></div><button class="button" data-module="admin">Venue settings</button></div>
 </div>
 <section class="panel" id="runnerSetupPanel" style="margin-top:16px" hidden>
@@ -308,7 +309,26 @@ function showPage(page){
  text("pageSubtitle",{dashboard:"FloBama Music Hall · Mac control station",wall:"Live production · FloBama Music Hall",settings:"Local modules and connection",stage:"Off-air rehearsal · local on this Mac"}[page]);
  if(page==="wall")window.venueUI?.open("wall");
  if(page==="settings"&&current?.desktop?.configureRunner)void refreshDirectWall();
+ if(page==="settings")void updateRoomControl("read");
 }
+async function updateRoomControl(operation){
+ const native=window.webkit?.messageHandlers?.roomViewExternalControl;
+ const modules=current?.desktop?.modules||[];
+ const row=$("roomControlRow"), toggle=$("roomControlBlock");
+ row.hidden=!native||!modules.includes("admin")||!modules.includes("cameras");
+ if(row.hidden)return;
+ toggle.disabled=true;
+ try{
+   const result=await native.postMessage(operation);
+   if(!result?.ok){text("roomControlStatus",result?.message||"Local camera control is unavailable.");return;}
+   toggle.checked=result.blocked===true;
+   text("roomControlStatus",result.blocked
+     ?"Block saved on this Mac. Requires the updated Mac Camera connector."
+     :"Local block is off. The connector still applies its pairing and permissions.");
+   toggle.disabled=false;
+ }catch{text("roomControlStatus","Could not read or save the local camera setting.");}
+}
+$("roomControlBlock").onchange=()=>void updateRoomControl($("roomControlBlock").checked?"block":"allow");
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 function showNativeModule(key){
  if(!current?.desktop?.modules?.includes(key))return;

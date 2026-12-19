@@ -269,11 +269,14 @@ export async function POST(request: Request) {
       const { error: previewError } = await admin
         .from("camera_preview_sessions")
         .update(patch)
-        .eq("id", session.id);
+        .eq("id", session.id)
+        .in("status", ["requested", "active"])
+        .gt("expires_at", seenAt);
       // Older DBs without snapshot_base64: retry without that column.
       if (previewError && /snapshot_base64/i.test(previewError.message)) {
         const { snapshot_base64: _drop, ...withoutInline } = patch;
-        await admin.from("camera_preview_sessions").update(withoutInline).eq("id", session.id);
+        await admin.from("camera_preview_sessions").update(withoutInline).eq("id", session.id)
+          .in("status", ["requested", "active"]).gt("expires_at", seenAt);
       }
     }
   }

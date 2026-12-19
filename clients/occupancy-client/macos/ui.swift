@@ -359,6 +359,28 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
             }
             return
         }
+        if message.name == "roomViewExternalControl" {
+            guard validLocal(message), authenticated, allowedModules.contains("admin"),
+                  allowedModules.contains("cameras"), Date().timeIntervalSince(lastGrantAt)<110,
+                  let operation=message.body as? String, ["read","block","allow"].contains(operation) else {
+                replyHandler(["ok":false,"message":"FloBama OS administrator access is required."],nil);return
+            }
+            let fm=FileManager.default
+            let dir=fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/FloBama Mac Camera",isDirectory:true)
+            let file=dir.appendingPathComponent("external-control-disabled",isDirectory:false)
+            do {
+                if operation == "block" {
+                    try fm.createDirectory(at:dir,withIntermediateDirectories:true)
+                    try Data().write(to:file,options:.atomic)
+                }else if operation == "allow" && fm.fileExists(atPath:file.path) {
+                    try fm.removeItem(at:file)
+                }
+                replyHandler(["ok":true,"blocked":fm.fileExists(atPath:file.path)],nil)
+            } catch {
+                replyHandler(["ok":false,"message":"Could not save the local camera-control switch."],nil)
+            }
+            return
+        }
         if message.name == "stageLocalNetwork" {
             guard validLocal(message), authenticated, NSApp.isActive, window?.isVisible==true,
                   allowedModules.contains("cameras"), allowedModules.contains("production"),
@@ -508,6 +530,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         config.mediaTypesRequiringUserActionForPlayback = .audio
         for name in ["openLogs","signOut","copyDiagnostics","restartForUpdate"] { config.userContentController.add(self,name:name) }
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"stageLocalNetwork")
+        config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"roomViewExternalControl")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"venueApi")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"syphonPreview")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"directWall")

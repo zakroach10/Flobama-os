@@ -27,5 +27,12 @@ export function createMoveWatchdog({ timeoutMs, onFire, log }) {
     for (const key of [...timers.keys()]) clear(key);
   }
 
-  return { arm, clear, clearAll };
+  function stopAll() {
+    for (const key of [...timers.keys()]) {
+      clear(key);
+      onFire(key);
+    }
+  }
+
+  return { arm, clear, clearAll, stopAll };
 }

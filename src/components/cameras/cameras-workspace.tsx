@@ -10,6 +10,7 @@ import {
   endCameraPreviewAction,
   issueCameraCommandAction,
   releaseCameraLeaseAction,
+  renewCameraPreviewAction,
   renewCameraLeaseAction,
   revokeCameraDeviceAction,
   startCameraPreviewAction,
@@ -26,6 +27,7 @@ import { CameraInventoryForm } from "@/components/cameras/camera-inventory-form"
 import { MacCameraDownload } from "@/components/cameras/mac-camera-download";
 import { CAMERA_CONNECTOR_VERSION } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { ROOM_VIEW_IDLE_MS, ROOM_VIEW_KEEPALIVE_MS, roomViewCanContinue } from "@/lib/cameras/room-view-session";
 
 export function CamerasWorkspace({
   devices,
@@ -72,32 +74,103 @@ export function CamerasWorkspace({
         revokedAt: activeDevice.revokedAt,
       })
     : { online: false, label: "Not paired", tone: "muted" as const };
-  const autoPreviewKey = useRef<string | null>(null);
+  const activePreview = useRef<{ id: string; cameraId: string } | null>(null);
+  const previewVersion = useRef(0);
+  const lastActivity = useRef(0);
+  const [previewNotice, setPreviewNotice] = useState("");
+  const previewPanel = useRef<HTMLElement | null>(null);
 
-  const startPreview = useCallback(
-    async (cameraId: string) => {
-      if (!canOperate) return;
-      setPreviewSessionId((previous) => {
-        if (previous) {
-          void endCameraPreviewAction({ sessionId: previous }).catch(() => {});
-        }
-        return null;
-      });
+  const stopPreview = useCallback((reason = "") => {
+    previewVersion.current++;
+    const session = activePreview.current;
+    activePreview.current = null;
+    setPreviewSessionId(null);
+    setPreviewNotice(reason);
+    if (session) {
+      void endCameraPreviewAction({ sessionId: session.id }).catch(() => {});
+      void issueCameraCommandAction({ cameraId: session.cameraId, kind: "ptz_stop" }).catch(() => {});
+    }
+  }, []);
+
+  const startPreview = useCallback(async (cameraId: string) => {
+    if (!canOperate || document.visibilityState !== "visible") return;
+    stopPreview();
+    const version = previewVersion.current;
+    lastActivity.current = Date.now();
+    try {
       const result = await startCameraPreviewAction({ cameraId, mode: "snapshot" });
-      if (!result.ok) {
+      if (version !== previewVersion.current || document.visibilityState !== "visible") {
+        if (result.previewSessionId) void endCameraPreviewAction({ sessionId: result.previewSessionId }).catch(() => {});
+        return;
+      }
+      if (!result.ok || !result.previewSessionId) {
         toast.error(result.message);
         return;
       }
-      setPreviewSessionId(result.previewSessionId ?? null);
-      toast.success("Preview requested — waiting for Mac frames…");
-      if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
-        window.requestAnimationFrame(() => {
-          document.getElementById("camera-live")?.scrollIntoView({ behavior: "smooth", block: "start" });
-        });
+      activePreview.current = { id: result.previewSessionId, cameraId };
+      setPreviewSessionId(result.previewSessionId);
+    } catch {
+      if (version === previewVersion.current) setPreviewNotice("Could not connect to the Mac. Start the preview again.");
+    }
+  }, [canOperate, stopPreview]);
+
+  useEffect(() => {
+    const hide = () => {
+      if (document.visibilityState !== "visible") stopPreview("Preview stopped while this tab was hidden.");
+    };
+    const leave = () => stopPreview();
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [stopPreview]);
+
+  useEffect(() => {
+    if (!previewSessionId) return;
+    let disposed = false;
+    let refreshing = false;
+    let idleTimer = 0;
+    const checkIdle = () => {
+      const now = Date.now();
+      if (!roomViewCanContinue(document.visibilityState === "visible", lastActivity.current, now)) {
+        stopPreview("Preview disconnected. Select Resume Preview to reconnect.");
+        return false;
       }
-    },
-    [canOperate],
-  );
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(checkIdle, ROOM_VIEW_IDLE_MS - (now - lastActivity.current));
+      return true;
+    };
+    const activity = (event: Event) => {
+      if (!event.isTrusted || !checkIdle()) return;
+      lastActivity.current = Date.now();
+      checkIdle();
+    };
+    const panel = previewPanel.current;
+    const events = ["pointerdown", "keydown", "wheel"];
+    for (const event of events) panel?.addEventListener(event, activity);
+    const timer = window.setInterval(async () => {
+      if (disposed || refreshing || !checkIdle()) return;
+      refreshing = true;
+      try {
+        const result = await renewCameraPreviewAction({ sessionId: previewSessionId });
+        if (!disposed && !result.ok) stopPreview(result.message);
+      } catch {
+        if (!disposed) stopPreview("Preview disconnected. Select Resume Preview to reconnect.");
+      } finally {
+        refreshing = false;
+      }
+    }, ROOM_VIEW_KEEPALIVE_MS);
+    checkIdle();
+    return () => {
+      disposed = true;
+      window.clearTimeout(idleTimer);
+      window.clearInterval(timer);
+      for (const event of events) panel?.removeEventListener(event, activity);
+    };
+  }, [previewSessionId, stopPreview]);
 
   useEffect(() => {
     // iPhone: refresh less often while a preview is open so Safari isn't fighting
@@ -110,24 +183,12 @@ export function CamerasWorkspace({
     return () => window.clearInterval(id);
   }, [router, previewSessionId]);
 
-  // Auto-start preview for the selected camera once the Mac is online (phones often
-  // land on the page without realizing they need an extra tap).
-  useEffect(() => {
-    if (!canOperate || !resolvedSelectedId || !link.online) return;
-    const key = `${resolvedSelectedId}:${link.online}`;
-    if (autoPreviewKey.current === key) return;
-    if (previewSessionId) {
-      autoPreviewKey.current = key;
-      return;
-    }
-    autoPreviewKey.current = key;
-    void startPreview(resolvedSelectedId);
-  }, [canOperate, resolvedSelectedId, link.online, previewSessionId, startPreview]);
-
   useEffect(() => {
     if (!canOperate || !selected || !iHoldLease) return;
     const id = window.setInterval(() => {
-      void renewCameraLeaseAction({ cameraId: selected.id });
+      if (document.visibilityState === "visible" && activePreview.current?.cameraId === selected.id) {
+        void renewCameraLeaseAction({ cameraId: selected.id });
+      }
     }, 8_000);
     return () => window.clearInterval(id);
   }, [canOperate, selected, iHoldLease]);
@@ -138,19 +199,6 @@ export function CamerasWorkspace({
     if (!result.ok) toast.error(result.message);
   }, [selected, canOperate]);
 
-  useEffect(() => {
-    // Do NOT use window.blur — iOS Safari fires it while interacting with the page
-    // (and when the chrome shows), which was killing PTZ mid-hold.
-    const onHidden = () => {
-      if (document.visibilityState === "hidden") void stopAll();
-    };
-    document.addEventListener("visibilitychange", onHidden);
-    window.addEventListener("pagehide", onHidden);
-    return () => {
-      document.removeEventListener("visibilitychange", onHidden);
-      window.removeEventListener("pagehide", onHidden);
-    };
-  }, [stopAll]);
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
@@ -351,8 +399,8 @@ export function CamerasWorkspace({
                     <button
                       type="button"
                       onClick={() => {
+                        if (camera.id !== resolvedSelectedId) stopPreview();
                         setSelectedId(camera.id);
-                        if (canOperate) void startPreview(camera.id);
                       }}
                       className={cn(
                         "w-full px-3 py-3 text-left transition-colors",
@@ -410,8 +458,7 @@ export function CamerasWorkspace({
                             if (!window.confirm(`Delete “${camera.title}”?`)) return;
                             startTransition(async () => {
                               if (previewSessionId && resolvedSelectedId === camera.id) {
-                                await endCameraPreviewAction({ sessionId: previewSessionId });
-                                setPreviewSessionId(null);
+                                stopPreview();
                               }
                               const result = await deleteCameraSourceAction({ cameraId: camera.id });
                               if (!result.ok) toast.error(result.message);
@@ -434,7 +481,7 @@ export function CamerasWorkspace({
           )}
         </section>
 
-        <section id="camera-live" className="order-2 space-y-4 rounded-xl border bg-card p-4 sm:p-5 scroll-mt-16">
+        <section id="camera-live" ref={previewPanel} className="order-2 space-y-4 rounded-xl border bg-card p-4 sm:p-5 scroll-mt-16">
           {!selected ? (
             <p className="text-sm text-muted-foreground">Select a camera to preview and control.</p>
           ) : (
@@ -476,7 +523,7 @@ export function CamerasWorkspace({
                 <div className="flex flex-wrap gap-2">
                   {canOperate ? (
                     <Button type="button" variant="outline" onClick={() => void startPreview(selected.id)}>
-                      Refresh preview
+                      {previewSessionId ? "Restart preview" : previewNotice ? "Resume Preview" : "Start preview"}
                     </Button>
                   ) : (
                     <p className="text-sm text-muted-foreground">View-only role</p>
@@ -491,8 +538,7 @@ export function CamerasWorkspace({
                         if (!window.confirm(`Delete “${selected.title}”?`)) return;
                         startTransition(async () => {
                           if (previewSessionId) {
-                            await endCameraPreviewAction({ sessionId: previewSessionId });
-                            setPreviewSessionId(null);
+                            stopPreview();
                           }
                           const result = await deleteCameraSourceAction({ cameraId: selected.id });
                           if (!result.ok) toast.error(result.message);
@@ -524,7 +570,7 @@ export function CamerasWorkspace({
                     {!link.online
                       ? "Mac Camera app is not heartbeating. Open FloBama Mac Camera on the venue Mac until Cam ● appears, then tap Refresh preview."
                       : canOperate
-                        ? "Select a camera or tap Refresh preview."
+                        ? previewNotice || "Select a camera, then start its preview."
                         : "Operators can start an authorized preview session."}
                   </div>
                 )}
@@ -539,6 +585,7 @@ export function CamerasWorkspace({
                   supportsFocus={selected.supportsFocus}
                   supportsPresetSave={selected.supportsPresetSave}
                   disabled={
+                    !previewSessionId ||
                     !link.online ||
                     !activeDevice?.remoteControlEnabled ||
                     selected.linkStatus === "ndi_pending" ||
