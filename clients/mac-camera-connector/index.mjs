@@ -13,6 +13,8 @@ import {
   ndiRuntimeStatus,
   probeLocalNetworkPermission,
 } from "./lib/adapters.mjs";
+import { createRoomPtzWorker } from "./lib/room-ptz.mjs";
+import { createRoomMediaWorker } from "./lib/room-media-worker.mjs";
 import { createMoveWatchdog } from "./lib/watchdog.mjs";
 import { encodeRgbaPng, renderCameraPreviewPng } from "./lib/preview-render.mjs";
 import { startMenubarHelper, writeMenubarStatus } from "./lib/menubar.mjs";
@@ -265,6 +267,12 @@ async function run() {
     startMenubarHelper(log);
   }
 
+  let roomPtz = null, roomPtzSource = null;
+  function stopRoomPtz() {
+    roomPtz?.close();
+    roomPtz = null;
+    roomPtzSource = null;
+  }
   const watchdog = createMoveWatchdog({
     timeoutMs: config.moveWatchdogMs,
     log: (message) => {
@@ -273,6 +281,10 @@ async function run() {
     onFire: (sourceKey) => {
       const camera = byKey.get(sourceKey);
       if (!camera) return;
+      if (roomPtz && camera.connectionTarget === roomPtzSource) {
+        void roomPtz.issue({kind:"ptz_stop"});
+        return;
+      }
       applySimCommand(camera, "ptz_stop", {});
       const adapter = createAdapter(camera);
       void adapter.stop();
@@ -280,7 +292,7 @@ async function run() {
   });
 
   const stopWhenBlocked = setInterval(() => {
-    if (!externalCommandsAllowed(config)) watchdog.stopAll();
+    if (!externalCommandsAllowed(config)) { stopRoomPtz(); watchdog.stopAll(); }
   }, 150);
   stopWhenBlocked.unref();
 
@@ -303,6 +315,31 @@ async function run() {
   );
   await log("Discovering NDI sources on this Mac and merging with Cameras inventory.");
 
+  const roomUpdates = new Map();
+  let roomMedia = null;
+  const nativePath = join(homedir(), "Library", "Application Support", "FloBamaOccupancy", "client", "native", "stage-native");
+  if (process.env.FLOBAMA_LAN_ROOM_VIEW === "1") {
+    try {
+      const configured = JSON.parse(process.env.FLOBAMA_ROOM_VIEW_NDI_SOURCES || "[]");
+      const sourceNames = new Set(Array.isArray(configured)
+        ? configured.filter(s => typeof s === "string" && s.trim() && s.length <= 200).slice(0, 2) : []);
+      if (!sourceNames.size || !existsSync(nativePath)) throw Error("Configure exact local source names and the SDK helper first.");
+      const imported = await import("@roamhq/wrtc");
+      const rtc = imported.default ?? imported;
+      roomMedia = createRoomMediaWorker({
+        rtc, nativePath,
+        selectApprovedSource(key) {
+          const c = byKey.get(key);
+          if (!c || !c.inventoryId || c.isSimulated || c.isProgramOutput || c.protocol !== "ndi_ptz" ||
+              c.linkStatus !== "ndi_live" || !sourceNames.has(c.connectionTarget)) return null;
+          return discoveredNdi.filter(s => s.name === c.connectionTarget).length === 1 ? c.connectionTarget : null;
+        },
+        onStatus(update) { roomUpdates.set(update.sessionId, update); },
+      });
+    } catch (error) {
+      await log(`Room View disabled: ${error instanceof Error ? error.message : "bench setup incomplete"}`);
+    }
+  }
   let lastNdiLog = "";
   let syncFailStreak = 0;
   let firstDiscover = true;
@@ -379,6 +416,7 @@ async function run() {
       });
 
       if (!response.ok) {
+        roomMedia?.stop();stopRoomPtz();roomUpdates.clear();
         const text = await response.text();
         syncFailStreak += 1;
         await log(`Sync failed (${response.status}): ${text}`);
@@ -419,6 +457,16 @@ async function run() {
         byKey.set(camera.sourceKey, camera);
       }
 
+      roomMedia?.sync(desired.previewSessions ?? []);
+      const exactRoomSource = roomMedia?.activeSource();
+      if (!exactRoomSource || exactRoomSource !== roomPtzSource || !externalCommandsAllowed(config)) stopRoomPtz();
+      if (exactRoomSource && !roomPtz && externalCommandsAllowed(config)) {
+        roomPtzSource = exactRoomSource;
+        roomPtz = createRoomPtzWorker({
+          nativePath, exactSource: exactRoomSource,
+          canMove: () => externalCommandsAllowed(config) && roomMedia?.activeSource() === exactRoomSource,
+        });
+      }
       const now = Date.now();
       for (const command of desired.commands ?? []) {
         if (Date.parse(command.expiresAt) <= now) {
@@ -450,6 +498,8 @@ async function run() {
         let result;
         if (camera.isSimulated || camera.protocol === "simulated") {
           result = applySimCommand(camera, command.kind, command.payload);
+        } else if (camera.protocol === "ndi_ptz" && roomPtz && roomPtzSource === camera.connectionTarget && camera.supportsPtz) {
+          result = await roomPtz.issue(command);
         } else if (camera.linkStatus === "ndi_pending" || camera.linkStatus === "visca_pending") {
           result = {
             ok: false,
@@ -490,14 +540,7 @@ async function run() {
         if (!camera) {
           continue;
         }
-        if (session.mode === "webrtc") {
-          previewUpdates.push({
-            sessionId: session.id,
-            status: "failed",
-            error: "WebRTC preview requires TURN/media worker; snapshot mode is active.",
-          });
-          continue;
-        }
+        if (session.mode === "webrtc") continue;
         try {
           const allowNdiCapture = ndiCapturesLeft > 0 && camera.linkStatus === "ndi_live";
           if (allowNdiCapture) ndiCapturesLeft -= 1;
@@ -530,6 +573,8 @@ async function run() {
         }
       }
 
+      const pendingRoom = [...roomUpdates.values()];
+      previewUpdates.push(...pendingRoom);
       // Push command/preview results; heartbeat already confirmed above.
       const followUp = await fetch(`${config.apiBase}/api/agent/v1/cameras/sync`, {
         method: "POST",
@@ -546,11 +591,14 @@ async function run() {
         }),
       });
       if (!followUp.ok) {
+        roomMedia?.stop();stopRoomPtz();roomUpdates.clear();
         await log(`Follow-up sync failed (${followUp.status}): ${await followUp.text()}`);
       } else {
+        for (const update of pendingRoom) if (roomUpdates.get(update.sessionId) === update) roomUpdates.delete(update.sessionId);
         await publishStatus(config, cameras, controlledKeys, true, ndiNote, discoveredNdi);
       }
     } catch (error) {
+      roomMedia?.stop();stopRoomPtz();roomUpdates.clear();
       syncFailStreak += 1;
       await log(error instanceof Error ? error.message : "Connector tick failed.");
       for (const camera of cameras) {

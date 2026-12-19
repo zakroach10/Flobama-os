@@ -9,6 +9,9 @@
     "pair": "node index.mjs --pair",
     "doctor": "node index.mjs --doctor"
   },
+  "optionalDependencies": {
+    "@roamhq/wrtc": "0.10.0"
+  },
   "dependencies": {
     "grandi": "^2.0.2"
   }

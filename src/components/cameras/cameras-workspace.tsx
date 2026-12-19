@@ -21,6 +21,7 @@ import type { CameraLeaseRow } from "@/lib/queries/cameras";
 import type { StaffCameraDevice, StaffCameraInventoryItem, StaffCameraSource } from "@/lib/cameras/types";
 import { describeCameraConnectorLink, formatCameraHeartbeat } from "@/lib/cameras/status";
 import { linkStatusLabel } from "@/lib/cameras/map";
+import { LiveRoomPreview } from "@/components/cameras/live-room-preview";
 import { CameraPtzPad } from "@/components/cameras/camera-ptz-pad";
 import { CameraPreviewFrame } from "@/components/cameras/camera-preview-frame";
 import { CameraInventoryForm } from "@/components/cameras/camera-inventory-form";
@@ -37,6 +38,7 @@ export function CamerasWorkspace({
   currentUserId,
   canOperate,
   canConfigure,
+  allowLiveRoom = false,
   apiBase,
 }: {
   devices: StaffCameraDevice[];
@@ -46,6 +48,7 @@ export function CamerasWorkspace({
   currentUserId: string;
   canOperate: boolean;
   canConfigure: boolean;
+  allowLiveRoom?: boolean;
   apiBase: string;
 }) {
   const router = useRouter();
@@ -78,6 +81,8 @@ export function CamerasWorkspace({
   const previewVersion = useRef(0);
   const lastActivity = useRef(0);
   const [previewNotice, setPreviewNotice] = useState("");
+  const [roomLive, setRoomLive] = useState(false);
+  const roomEligible = allowLiveRoom && selected?.protocol === "ndi_ptz" && !selected?.isProgramOutput && !selected?.isSimulated;
   const previewPanel = useRef<HTMLElement | null>(null);
 
   const stopPreview = useCallback((reason = "") => {
@@ -399,7 +404,7 @@ export function CamerasWorkspace({
                     <button
                       type="button"
                       onClick={() => {
-                        if (camera.id !== resolvedSelectedId) stopPreview();
+                        if (camera.id !== resolvedSelectedId) { stopPreview(); setRoomLive(false); }
                         setSelectedId(camera.id);
                       }}
                       className={cn(
@@ -521,13 +526,13 @@ export function CamerasWorkspace({
                         : "Preview-only source (no PTZ)."}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {canOperate ? (
+                  {canOperate && !roomEligible ? (
                     <Button type="button" variant="outline" onClick={() => void startPreview(selected.id)}>
                       {previewSessionId ? "Restart preview" : previewNotice ? "Resume Preview" : "Start preview"}
                     </Button>
-                  ) : (
+                  ) : !canOperate ? (
                     <p className="text-sm text-muted-foreground">View-only role</p>
-                  )}
+                  ) : null}
                   {canOperate ? (
                     <Button
                       type="button"
@@ -556,6 +561,9 @@ export function CamerasWorkspace({
                 </div>
               </div>
 
+              {roomEligible ? (
+                <LiveRoomPreview key={selected.id} cameraId={selected.id} title={selected.title} onLiveChange={setRoomLive} />
+              ) : (
               <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
                 {previewSessionId && canOperate ? (
                   <CameraPreviewFrame
@@ -575,17 +583,18 @@ export function CamerasWorkspace({
                   </div>
                 )}
               </div>
+              )}
 
               {canOperate && selected.supportsPtz && !selected.isProgramOutput ? (
                 <CameraPtzPad
                   speed={speed}
                   speeds={selected.capabilities.speeds}
-                  presets={selected.supportsPresets ? selected.capabilities.presetsList : []}
+                  presets={!roomEligible && selected.supportsPresets ? selected.capabilities.presetsList : []}
                   supportsZoom={selected.supportsZoom}
-                  supportsFocus={selected.supportsFocus}
-                  supportsPresetSave={selected.supportsPresetSave}
+                  supportsFocus={!roomEligible && selected.supportsFocus}
+                  supportsPresetSave={!roomEligible && selected.supportsPresetSave}
                   disabled={
-                    !previewSessionId ||
+                    (roomEligible ? !roomLive : !previewSessionId) ||
                     !link.online ||
                     !activeDevice?.remoteControlEnabled ||
                     selected.linkStatus === "ndi_pending" ||

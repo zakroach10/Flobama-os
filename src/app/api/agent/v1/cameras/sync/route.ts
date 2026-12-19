@@ -281,6 +281,14 @@ export async function POST(request: Request) {
     }
   }
 
+  if ((parsed.data.previewUpdates?.length ?? 0) > 0 || process.env.FLOBAMA_LAN_ROOM_VIEW === "1") {
+    // Expired live viewers must not leave old signaling attached to the device.
+    await admin.from("camera_preview_sessions")
+      .update({ status:"ended", offer_sdp:null, answer_sdp:null, ice_trickle:[] })
+      .eq("device_id",device.id).eq("mode","webrtc").lt("expires_at",seenAt)
+      .in("status",["requested","active","failed"]);
+  }
+
   const { data: previewSessions } = await admin
     .from("camera_preview_sessions")
     .select("id, camera_id, mode, status, offer_sdp, expires_at")

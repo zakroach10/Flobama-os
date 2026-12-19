@@ -4,6 +4,7 @@ on:
     paths:
       - 'clients/occupancy-client/**'
       - 'clients/local-runner/**'
+      - 'clients/mac-camera-connector/**'
       - 'scripts/build-occupancy-app.mjs'
       - 'public/downloads/**'
       - '.github/workflows/desktop-mac-check.yml'
@@ -45,3 +46,19 @@ jobs:
           path: public/downloads/FloBama-OS-Mac.zip
           if-no-files-found: error
           retention-days: 14
+  room-preview-bench:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    if: startsWith(github.head_ref, 'feat/room-view')
+    defaults:
+      run:
+        working-directory: clients/mac-camera-connector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install pinned peer and SDK packages for the bench
+        run: npm ci --ignore-scripts --no-fund --no-audit
+      - name: Send synthetic video between two local peers
+        run: node tests/room-peer-smoke.mjs
