@@ -14,4 +14,4 @@ Bench enablement requires both staging web and test connector to set FLOBAMA_LAN
 
 ## Production staging, 0.6.9
 
-The Mac download carries the worker source and pinned lockfile; install copies them to a separate versioned folder but never installs dependencies or starts a worker. Production keeps FLOBAMA_LAN_ROOM_VIEW unset: no live panel, no Room View signaling delivery, no live database migration. Ordinary legacy snapshots and 0.6.8 wall fixes are unchanged. Do not call this a functional camera release.
+The Mac download carries the worker source and pinned lockfile; install copies them to a separate versioned folder but never installs dependencies or starts a worker. The toggle is ignored on Vercel production in this release: no live panel, no Room View signaling delivery, no live database migration. Ordinary legacy snapshots and 0.6.8 wall fixes are unchanged. Do not call this a functional camera release.

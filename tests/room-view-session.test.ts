@@ -4,6 +4,7 @@ import {
   ROOM_VIEW_LEASE_MS,
   ROOM_VIEW_KEEPALIVE_MS,
   roomViewCanContinue,
+  roomViewHostEnabled,
 } from "../src/lib/cameras/room-view-session";
 import { createMoveWatchdog } from "../clients/mac-camera-connector/lib/watchdog.mjs";
 
@@ -32,4 +33,10 @@ it("sends a real stop callback to each moving source on local block or transport
     vi.advanceTimersByTime(1300);
     expect(stop.mock.calls).toEqual([["stage"],["room"]]);
   } finally { vi.useRealTimers(); }
+});
+
+it("cannot enable Room View just by setting a flag on production", () => {
+  expect(roomViewHostEnabled("1", "production")).toBe(false);
+  expect(roomViewHostEnabled(undefined, "preview")).toBe(false);
+  expect(roomViewHostEnabled("1", "preview")).toBe(true);
 });

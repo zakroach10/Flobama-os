@@ -3,6 +3,7 @@ import { getStaffContext } from "@/lib/auth/staff";
 import { canConfigureCameraConnector, canOperateCameras } from "@/lib/auth/permissions";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { CAMERA_CONNECTOR_SQL, CAMERA_INVENTORY_SQL } from "@/lib/constants";
+import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 import { getPublicAppUrl } from "@/lib/env";
 import {
   listActiveCameraLeases,
@@ -59,7 +60,7 @@ export default async function CamerasPage() {
       currentUserId={context.userId}
       canOperate={canOperateCameras(context.role)}
       canConfigure={canConfigureCameraConnector(context.role)}
-      allowLiveRoom={process.env.FLOBAMA_LAN_ROOM_VIEW === "1" && canConfigureCameraConnector(context.role)}
+      allowLiveRoom={roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV) && canConfigureCameraConnector(context.role)}
       apiBase={getPublicAppUrl() ?? ""}
     />
   );

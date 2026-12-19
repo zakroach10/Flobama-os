@@ -1,3 +1,4 @@
+import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 import { NextResponse } from "next/server";
 import { authenticateCameraDevice, readBearerToken } from "@/lib/cameras/agent-auth";
 import { isCommandExpired } from "@/lib/cameras/commands";
@@ -215,7 +216,7 @@ export async function POST(request: Request) {
     });
   }
 
-  const allowRoomView = process.env.FLOBAMA_LAN_ROOM_VIEW === "1";
+  const allowRoomView = roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV);
   // Preview updates
   for (const update of parsed.data.previewUpdates ?? []) {
     const { data: session } = await admin

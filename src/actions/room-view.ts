@@ -5,14 +5,14 @@ import { getStaffContext } from "@/lib/auth/staff";
 import { canConfigureCameraConnector } from "@/lib/auth/permissions";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { CAMERA_CONNECTOR_STALE_MS } from "@/lib/cameras/types";
-import { ROOM_VIEW_LEASE_MS } from "@/lib/cameras/room-view-session";
+import { ROOM_VIEW_LEASE_MS, roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 
 const sessionId = z.string().uuid();
 const sourceRequest = z.object({ cameraId: z.string().uuid(), offerSdp: z.string().min(10).max(48_000) });
 const fail = (message = "Room View is unavailable.") => ({ ok: false as const, message });
 
 async function roomAdmin() {
-  if (process.env.FLOBAMA_LAN_ROOM_VIEW !== "1") return null;
+  if (!roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV)) return null;
   const user = await getStaffContext();
   if (user.status !== "ok" || !canConfigureCameraConnector(user.role)) return null;
   const db = createServiceRoleClient();
