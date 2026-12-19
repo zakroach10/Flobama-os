@@ -317,7 +317,7 @@ async function run() {
 
   const roomUpdates = new Map();
   let roomMedia = null;
-  const nativePath = join(homedir(), "Library", "Application Support", "FloBamaOccupancy", "client", "native", "stage-native");
+  const nativePath = join(homedir(), "Library", "Application Support", "FloBama Mac Camera", "room-native");
   if (process.env.FLOBAMA_LAN_ROOM_VIEW === "1") {
     try {
       const configured = JSON.parse(process.env.FLOBAMA_ROOM_VIEW_NDI_SOURCES || "[]");
