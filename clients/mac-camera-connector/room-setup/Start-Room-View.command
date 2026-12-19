@@ -4,7 +4,17 @@ set -euo pipefail
 APP="$HOME/Library/Application Support/FloBamaOccupancy"
 SUPPORT="$HOME/Library/Application Support/FloBama Mac Camera"
 CONFIG="$SUPPORT/room-view-test.config.json"
+# An explicitly opened staged worker must run its own version, not the
+# version of the desktop shell. The standalone launcher still uses the
+# installed version when it has no colocated application-support bundle.
+SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_BUNDLE="$(dirname "$SCRIPT_DIR")"
+BUNDLE_ROOT="$(cd -P "$APP/room-worker-bundles" 2>/dev/null && pwd || true)"
 VERSION="$(cat "$APP/VERSION" 2>/dev/null || true)"
+if [[ -n "$BUNDLE_ROOT" && "$SCRIPT_DIR" == "$SCRIPT_BUNDLE/room-setup" &&
+      "$(dirname "$SCRIPT_BUNDLE")" == "$BUNDLE_ROOT" ]]; then
+  VERSION="$(basename "$SCRIPT_BUNDLE")"
+fi
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Open FloBama OS once to install its local files."; exit 1; }
 BUNDLE="$APP/room-worker-bundles/$VERSION"
 [[ -s "$BUNDLE/package-lock.json" && -s "$BUNDLE/native/build.sh" && -s "$BUNDLE/index.mjs" ]] ||
@@ -26,6 +36,7 @@ if [[ -r "$SUPPORT/connector.pid" ]]; then
   fi
 fi
 
+printf 'FloBama Room View worker %s\n' "$VERSION"
 printf '%s\n' 'Room View is a single-view LAN pilot. Set it up on an idle booth or test Mac.' 'This does not change the LED wall, OBS, or Ecamm. External movement starts blocked.'
 printf 'Type TEST ROOM VIEW for the bench, or PILOT ROOM VIEW for the FloBama booth: '
 IFS= read -r accepted

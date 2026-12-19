@@ -39,3 +39,31 @@ it("setup never pairs to the production website", () => {
     rmSync(home,{recursive:true,force:true});
   }
 });
+
+it("launches the explicitly opened staged worker despite an older desktop shell", () => {
+  const home = mkdtempSync(join(tmpdir(), "flobama-staged-room-"));
+  try {
+    const bin = join(home,"bin");
+    const app = join(home,"Library","Application Support","FloBamaOccupancy");
+    const staged = join(app,"room-worker-bundles","0.6.13");
+    const sdk = join(home,"sdk");
+    for (const dir of [bin, join(staged,"native"),join(staged,"room-setup"),join(sdk,"include")]) mkdirSync(dir,{recursive:true});
+    writeFileSync(join(bin,"uname"),"#!/bin/sh\necho Darwin\n",{mode:0o755});
+    writeFileSync(join(bin,"xcode-select"),"#!/bin/sh\nexit 0\n",{mode:0o755});
+    writeFileSync(join(bin,"npm"),"#!/bin/sh\nexit 75\n",{mode:0o755});
+    symlinkSync(process.execPath,join(bin,"node"));
+    writeFileSync(join(app,"node-path"),join(bin,"node")+"\n");
+    writeFileSync(join(app,"VERSION"),"0.6.10\n");
+    writeFileSync(join(staged,"package-lock.json"),"{}");
+    writeFileSync(join(staged,"index.mjs"),"process.exit(78);");
+    writeFileSync(join(staged,"native","build.sh"),"exit 79");
+    writeFileSync(join(sdk,"include","Processing.NDI.Lib.h"),"");
+    const script = join(staged,"room-setup","Start-Room-View.command");
+    writeFileSync(script,readFileSync(resolve("clients/mac-camera-connector/room-setup/Start-Room-View.command")));
+    const stdout = execFileSync("bash",[script],{input:"CANCEL\n",env:{...process.env,HOME:home,PATH:bin+":"+process.env.PATH,NDI_SDK_DIR:sdk},encoding:"utf8",timeout:5000,stdio:"pipe"});
+    expect(stdout).toContain("FloBama Room View worker 0.6.13");
+    expect(stdout).not.toContain("worker 0.6.10");
+  } finally {
+    rmSync(home,{recursive:true,force:true});
+  }
+});
