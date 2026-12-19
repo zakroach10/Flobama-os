@@ -13,7 +13,7 @@ import {
   ndiRuntimeStatus,
   probeLocalNetworkPermission,
 } from "./lib/adapters.mjs";
-import { createRoomPtzWorker } from "./lib/room-ptz.mjs";
+import { createRoomPtzWorker, roomQueueDisposition, ROOM_CONTROL_POLL_MS } from "./lib/room-ptz.mjs";
 import { createRoomMediaWorker } from "./lib/room-media-worker.mjs";
 import { createMoveWatchdog } from "./lib/watchdog.mjs";
 import { encodeRgbaPng, renderCameraPreviewPng } from "./lib/preview-render.mjs";
@@ -348,6 +348,7 @@ async function run() {
     if (!roomMedia || !selectRoomSource(camera.sourceKey)) return report;
     return {...report,supportsPtz:true,supportsZoom:true,capabilities:{...report.capabilities,ptz:true,zoom:true,roomView:true}};
   };
+  let pendingRoomCommandResults = [];
   let lastNdiLog = "";
   let syncFailStreak = 0;
   let firstDiscover = true;
@@ -409,7 +410,9 @@ async function run() {
         .join(" · ")
         .slice(0, 500);
 
+      const sentRoomUpdates = [...roomUpdates.values()];
       const response = await fetch(`${config.apiBase}/api/agent/v1/cameras/sync`, {
+        ...(roomMedia ? { signal: AbortSignal.timeout(3500) } : {}),
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -419,8 +422,8 @@ async function run() {
           ...syncPayloadBase,
           statusDetail: statusDetailForServer,
           cameras: cameras.map(reportCamera),
-          commandResults: [],
-          previewUpdates: [],
+          commandResults: roomMedia ? pendingRoomCommandResults : [],
+          previewUpdates: roomMedia ? sentRoomUpdates : [],
         }),
       });
 
@@ -445,6 +448,12 @@ async function run() {
         continue;
       }
       syncFailStreak = 0;
+      if (roomMedia) {
+        pendingRoomCommandResults = commandResults;
+        for (const update of sentRoomUpdates) {
+          if (roomUpdates.get(update.sessionId) === update) roomUpdates.delete(update.sessionId);
+        }
+      }
       await publishStatus(config, cameras, controlledKeys, true, ndiNote, discoveredNdi);
 
       const desired = await response.json();
@@ -476,8 +485,22 @@ async function run() {
           canMove: () => externalCommandsAllowed(config) && roomMedia?.activeSource() === exactRoomSource,
         });
       }
+      const commands = desired.commands ?? [];
+      // A newer sample (including Stop) supersedes a pending older movement
+      // for the exact Room View source. Never replay a queued sweep of gestures.
+      const latestRoomCommand = new Map();
+      for (const command of commands) {
+        if (selectRoomSource(command.sourceKey) && ["ptz_move", "ptz_zoom", "ptz_stop"].includes(command.kind)) {
+          latestRoomCommand.set(command.sourceKey, command);
+        }
+      }
       const now = Date.now();
-      for (const command of desired.commands ?? []) {
+      for (const command of commands) {
+        const roomSource = selectRoomSource(command.sourceKey);
+        if (roomSource && roomQueueDisposition(command, latestRoomCommand.get(command.sourceKey), Date.now())) {
+          commandResults.push({ id: command.id, status: "expired", rejectReason: "Stale or superseded Room View command." });
+          continue;
+        }
         if (Date.parse(command.expiresAt) <= now) {
           commandResults.push({
             id: command.id,
@@ -507,8 +530,10 @@ async function run() {
         let result;
         if (camera.isSimulated || camera.protocol === "simulated") {
           result = applySimCommand(camera, command.kind, command.payload);
-        } else if (camera.protocol === "ndi_ptz" && roomPtz && roomPtzSource === camera.connectionTarget && selectRoomSource(camera.sourceKey) === roomPtzSource) {
-          result = await roomPtz.issue(command);
+        } else if (roomSource) {
+          result = roomPtz && roomPtzSource === roomSource
+            ? await roomPtz.issue(command)
+            : command.kind === "ptz_stop" ? { ok: true } : { ok: false, reason: "Start Live View before moving this camera." };
         } else if (camera.linkStatus === "ndi_pending" || camera.linkStatus === "visca_pending") {
           result = {
             ok: false,
@@ -535,6 +560,14 @@ async function run() {
 
         commandResults.push({ id: command.id, status: "completed" });
         await log(`Command ${command.kind} on ${camera.sourceKey} (${camera.title})`);
+      }
+
+      if (roomMedia) {
+        // Results and signaling ride on the next fetch. The old second RPC
+        // fetched commands that the caller discarded and added another round trip.
+        await delay(roomMedia.activeSource() && externalCommandsAllowed(config)
+          ? Math.min(config.pollMs, ROOM_CONTROL_POLL_MS) : config.pollMs);
+        continue;
       }
 
       // Always push a labeled frame quickly so the browser never sits on 404s.

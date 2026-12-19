@@ -6,7 +6,22 @@ const axes = new Map([
   ["up_left",[-1,1]],["up_right",[1,1]],["down_left",[-1,-1]],["down_right",[1,-1]],
 ]);
 
-export function nativeVelocity(command) {
+// Camera-facing left for the booth's .85 head has the opposite NDI x polarity.
+export const BOOTH_REVERSED_PAN = "PTZ4K-NDI-X30 (HX-Stream-192.168.1.85)";
+export const ROOM_CONTROL_POLL_MS = 200;
+const MOVE_TTL_MS = 2500; // server camera command lifetime
+const MAX_MOVE_AGE_MS = 900;
+
+export function roomQueueDisposition(command, latest, now) {
+  const expiry = Date.parse(command.expiresAt);
+  if (!Number.isFinite(expiry) || expiry <= now) return "expired";
+  if (command.kind === "ptz_move" || command.kind === "ptz_zoom") {
+    if (command !== latest || now - (expiry - MOVE_TTL_MS) > MAX_MOVE_AGE_MS) return "expired";
+  }
+  return null;
+}
+
+export function nativeVelocity(command, exactSource) {
   if (command.kind === "ptz_stop") return "stop";
   const speed = command.payload?.speed;
   if (!Number.isInteger(speed) || speed < 1 || speed > 24) return null;
@@ -14,7 +29,7 @@ export function nativeVelocity(command) {
   const d = command.payload?.direction;
   if (command.kind === "ptz_move" && axes.has(d)) {
     const [pan,tilt]=axes.get(d);
-    return `move ${pan*v} ${tilt*v} 0`;
+    return `move ${pan*v*(exactSource === BOOTH_REVERSED_PAN ? -1 : 1)} ${tilt*v} 0`;
   }
   if (command.kind === "ptz_zoom" && ["in","out"].includes(d)) return `move 0 0 ${d==="in"?v:-v}`;
   return null;
@@ -49,14 +64,14 @@ export function createRoomPtzWorker({ nativePath, exactSource, canMove, spawnChi
   }
   lines.on("line",(line) => {
     if (line === "ready" && !ready) { ready = true; clearTimeout(setupTimer); return; }
-    if (request) finish(line===request.ack,"The camera rejected the PTZ command.");
+    if (request && line !== "stopped") finish(line===request.ack,"The camera rejected the PTZ command.");
   });
   child.stdin.on("error",close);
   child.on("error",close);
   child.on("exit",close);
 
   async function issue(command) {
-    const sample = nativeVelocity(command);
+    const sample = nativeVelocity(command, exactSource);
     if (!sample || closed || !ready) return {ok:false,reason:"Room View PTZ isn’t ready or does not support that command."};
     if (sample === "stop") {
       // Send stop even while waiting for a movement acknowledgement. Do not
