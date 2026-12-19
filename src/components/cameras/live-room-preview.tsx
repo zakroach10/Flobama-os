@@ -6,7 +6,16 @@ import { openRoomBrowserPeer } from "@/lib/cameras/room-view-browser-peer";
 import { ROOM_VIEW_IDLE_MS, ROOM_VIEW_KEEPALIVE_MS, roomViewCanContinue } from "@/lib/cameras/room-view-session";
 import { Button } from "@/components/ui/button";
 
-type Active = { peer?: ReturnType<typeof openRoomBrowserPeer>; id?: string; startedAt: number };
+type Active = { peer?: ReturnType<typeof openRoomBrowserPeer>; id?: string; startedAt: number; startupStepAt: number; sawFrame?: boolean };
+
+// Local browser timings only. No camera or session data is attached.
+function measureStartup(current: Active, step: string) {
+  const now = performance.now();
+  const name = `room-view:${step}`;
+  performance.clearMeasures(name);
+  performance.measure(name, { start: current.startupStepAt, end: now });
+  current.startupStepAt = now;
+}
 export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = false }: {
   cameraId: string; title: string; onLiveChange?: (live: boolean) => void; autoStart?: boolean;
 }) {
@@ -62,12 +71,13 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
     lastActivity.current = Date.now();
     setState("connecting");
     setNotice("");
-    const current: Active = { startedAt: Date.now() };
+    const current: Active = { startedAt: Date.now(), startupStepAt: performance.now() };
     active.current = current;
     void (async () => {
       try {
         const ice = await getRoomViewerIceAction(cameraId);
         if (active.current !== current) return;
+        measureStartup(current, "relay-credentials");
         if (!ice.ok) { end(ice.message); return; }
         const peer = current.peer = openRoomBrowserPeer({
           iceServers: ice.iceServers,
@@ -85,6 +95,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
         });
         const offerSdp = await peer.offer();
         if (active.current !== current) return;
+        measureStartup(current, "browser-candidates");
         const opened = await openLiveRoomAction({cameraId,offerSdp});
         if (!opened.ok) {
           if (active.current === current) end(opened.message);
@@ -95,12 +106,17 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
           return;
         }
         current.id = opened.sessionId;
+        measureStartup(current, "request-session");
         const deadline = Date.now() + 25_000;
         while (active.current === current && Date.now() < deadline) {
           const answer = await pollLiveRoomAction(current.id);
           if (active.current !== current) return;
           if (!answer.ok) { end(answer.message); return; }
-          if (answer.answerSdp) { await peer.accept(answer.answerSdp); return; }
+          if (answer.answerSdp) {
+            measureStartup(current, "booth-answer");
+            await peer.accept(answer.answerSdp);
+            return;
+          }
           await new Promise((resolve) => setTimeout(resolve, 650));
         }
         if (active.current === current) end("Could not reach the booth Mac. Select Resume to try again.");
@@ -145,15 +161,24 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
         end(lastFrame ? "No fresh camera frames." : "No camera frames arrived. Check your connection and try again.");
       }
     }, 1000);
+    const onFrame = () => {
+      const current = active.current;
+      if (!current) return;
+      if (!current.sawFrame) {
+        current.sawFrame = true;
+        measureStartup(current, "answer-to-picture");
+      }
+      lastFrame = Date.now();
+      setState("live");
+    };
     const fallbackFrame = () => {
       if (active.current && el && !el.paused && el.readyState >= 2 && el.videoWidth > 0) {
-        lastFrame = Date.now();
-        setState("live");
+        onFrame();
       }
     };
     if (el && typeof el.requestVideoFrameCallback === "function") {
       const frame = () => {
-        if (active.current) { lastFrame = Date.now(); setState("live"); }
+        onFrame();
         frameRequest = el.requestVideoFrameCallback(frame);
       };
       frameRequest = el.requestVideoFrameCallback(frame);
@@ -199,7 +224,14 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
           ? <Button type="button" variant="outline" onClick={() => end()}>Stop Live View</Button>
           : <Button type="button" onClick={start}>{state === "stopped" ? "Resume Live View" : "Start Live View"}</Button>}
       </div>
-      <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className="aspect-video w-full bg-black object-contain" />
+      <div className="relative">
+        <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className="aspect-video w-full bg-black object-contain" />
+        {state === "connecting" && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-white">
+            Connecting to the booth…
+          </div>
+        )}
+      </div>
       <p role="status" className="text-sm text-muted-foreground">
         {notice || (state === "live" ? "Live · no audio or recording" :
           state === "connecting" ? "Connecting to the venue Mac…" : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`)}

@@ -42,13 +42,26 @@ export function openRoomBrowserPeer({
         const settle = (error?: Error) => {
           clearTimeout(timeout);
           pc.removeEventListener("icegatheringstatechange", onIce);
+          pc.removeEventListener("icecandidate", onCandidate);
           abort.signal.removeEventListener("abort", onAbort);
           if (error) reject(error); else resolve();
         };
         const onIce = () => { if (pc.iceGatheringState === "complete") settle(); };
+        // Once the offer contains both a UDP relay and a TLS relay, it can
+        // proceed without waiting for other redundant TURN endpoints.
+        // Browsers that don't expose relayProtocol keep the full wait.
+        const relays = new Set<string>();
+        const onCandidate = ({ candidate }: RTCPeerConnectionIceEvent) => {
+          const relay = candidate as (RTCIceCandidate & { relayProtocol?: string }) | null;
+          if (relay?.type !== "relay" || !relay.relayProtocol ||
+              !relay.candidate || !pc.localDescription?.sdp.includes(relay.candidate)) return;
+          relays.add(relay.relayProtocol);
+          if (relays.has("udp") && relays.has("tls")) settle();
+        };
         const onAbort = () => settle(new Error("Viewer closed."));
         const timeout = setTimeout(() => settle(), 6500);
         pc.addEventListener("icegatheringstatechange", onIce);
+        if (iceServers.length) pc.addEventListener("icecandidate", onCandidate);
         abort.signal.addEventListener("abort", onAbort, { once: true });
         if (abort.signal.aborted) onAbort(); else onIce();
       });
