@@ -258,7 +258,6 @@ function renderTimer() {
 }
 
 const stage = document.getElementById("stage");
-let revision = "";
 /** null until first /api/playback poll — never assume 1 (venue nonce is often higher). */
 let reloadNonce = null;
 let mode = "idle";
@@ -268,8 +267,6 @@ let index = 0;
 let apiBase = "";
 let trivia = null;
 let audience = null;
-/** Tracks url readiness so we re-render when cache finishes under the same revision. */
-let playlistReadyKey = "";
 let heldMedia = null;
 
 /** Performance-mode state (authoritative controls come from /api/playback). */
@@ -277,21 +274,41 @@ let performanceItem = null;
 let performanceSeekToken = null;
 let performanceVideo = null;
 let lastProgressPost = 0;
+let renderedMediaKey = null;
+let adVideoHealth = null;
+let refreshing = false;
 
-function playlistSignature(items) {
-  return (items || [])
-    .map((item) => `${item.id || ""}:${item.url || ""}:${item.kind || ""}:${item.mediaKind || ""}`)
-    .join("|");
+function mediaKey(item, loop) {
+  return item?.url ? JSON.stringify([item.id, item.url, item.mediaKind, loop]) : null;
+}
+
+function checkAdVideo(now = performance.now()) {
+  const state = adVideoHealth;
+  if (!state || !state.video.isConnected || state.video.ended) return;
+  const video = state.video;
+  if (Math.abs(video.currentTime - state.position) > 0.01) {
+    state.position = video.currentTime;
+    state.lastProgress = now;
+    state.retried = false;
+  } else if (!state.retried && now - state.lastProgress >= 10000) {
+    // Recover this media element once, not the wall page or the Runner.
+    state.retried = true;
+    video.load();
+    state.position = video.currentTime;
+    void video.play().catch(() => {});
+  }
 }
 
 async function fetchJson(url) {
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(4500) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
 function clearStage() {
   stage.replaceChildren();
+  renderedMediaKey = null;
+  adVideoHealth = null;
   performanceVideo = null;
 }
 
@@ -433,8 +450,10 @@ function renderMedia(item, { loop = true } = {}) {
   }
   if (item.mediaKind === "youtube") {
     renderYoutube(item);
+    renderedMediaKey = mediaKey(item, loop);
     return;
   }
+  renderedMediaKey = mediaKey(item, loop);
   if (item.mediaKind === "video") {
     const video = document.createElement("video");
     video.src = item.url;
@@ -444,6 +463,7 @@ function renderMedia(item, { loop = true } = {}) {
     video.loop = loop;
     video.preload = "auto";
     stage.appendChild(video);
+    adVideoHealth = { video, position: video.currentTime, lastProgress: performance.now(), retried: false };
     void video.play().catch(() => {});
     return;
   }
@@ -649,6 +669,8 @@ async function refreshOverlays() {
 }
 
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
   try {
     const data = await fetchJson("/api/playback");
     if (typeof data.reloadNonce === "number") {
@@ -665,7 +687,6 @@ async function refresh() {
       }
     }
     apiBase = data.apiBase || apiBase;
-    const nextRevision = data.revision || "idle";
     const nextMode = data.mode || "idle";
 
     if (nextMode === "performance") {
@@ -680,7 +701,6 @@ async function refresh() {
         performanceItem.paused !== item?.paused ||
         performanceItem.seekToken !== item?.seekToken;
       mode = "performance";
-      revision = nextRevision;
       playlist = data.items || [];
       performanceItem = item;
       startedAt = data.startedAt || null;
@@ -703,21 +723,14 @@ async function refresh() {
     const nextPlaylist = data.playlist || data.items || [];
     const nextStartedAt = data.startedAt || null;
 
-    const nextReadyKey = playlistSignature(nextPlaylist);
-    const visibleBefore = chooseVisibleItem(playlist, mode === "playlist" ? index : 0, heldMedia);
     const resolvedStartedAt =
       nextMode === "playlist" && mode === "playlist"
         ? resolveLedPlaylistStartedAt(playlist, startedAt, nextPlaylist, nextStartedAt)
         : nextStartedAt;
-    const clockChanged = startedAt !== resolvedStartedAt;
-    const revisionChanged = nextRevision !== revision || nextMode !== mode;
-    const readyChanged = nextReadyKey !== playlistReadyKey;
 
-    revision = nextRevision;
     mode = nextMode;
     playlist = nextPlaylist;
     startedAt = nextMode === "playlist" ? resolvedStartedAt : nextStartedAt;
-    playlistReadyKey = nextReadyKey;
     if (nextMode === "playlist") {
       index = ledPlaylistIndexAt(playlist, startedAt);
     } else {
@@ -726,12 +739,10 @@ async function refresh() {
 
     const visibleAfter = chooseVisibleItem(playlist, mode === "playlist" ? index : 0, heldMedia);
     if (visibleAfter?.url) heldMedia = visibleAfter;
-    const sameFrame =
-      visibleBefore &&
-      visibleAfter &&
-      visibleBefore.id === visibleAfter.id &&
-      visibleBefore.url === visibleAfter.url;
-    if (!timerSnapshot?.active && (revisionChanged || readyChanged || clockChanged) && !sameFrame) {
+    const desiredKey = mediaKey(visibleAfter, nextMode !== "playlist" || playlist.length <= 1);
+    // The poll may cross the boundary before the timer tick. Compare to the
+    // actual rendered frame, not the in-memory index the poll just advanced.
+    if (!timerSnapshot?.active && (desiredKey !== renderedMediaKey || (!desiredKey && !stage.firstChild))) {
       render();
     }
     await refreshOverlays();
@@ -743,12 +754,15 @@ async function refresh() {
     if (timerChanged || stage.querySelector("[data-timer]")) render();
   } catch {
     /* keep current frame */
+  } finally {
+    refreshing = false;
   }
 }
 
 setInterval(() => {
   // Ad rotation only — never advance performances or a timer takeover on this tick.
   if (timerSnapshot?.active || mode === "performance") return;
+  if (!trivia && !audience?.tool) checkAdVideo();
   if (mode === "playlist" && playlist.length && !trivia && !audience?.tool) {
     const next = ledPlaylistIndexAt(playlist, startedAt);
     if (next !== index) {

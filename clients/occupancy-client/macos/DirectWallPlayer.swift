@@ -97,8 +97,16 @@ final class DirectWallPlayer: NSObject, WKNavigationDelegate {
             return ["id":String(id),"name":screenName(screen)+(canOpen ? "" : " (mirrored)"),
                     "main":id == CGMainDisplayID(),"selectable":canOpen,"startupEligible":startupIdentity(screen) != nil]
         }
+        var message=statusMessage
+        if visible,let w=output,let id=displayID {
+            if !w.isVisible || w.screen.flatMap({ screenID($0) }) != id {
+                message="The LED player is open but no longer visible on the selected display."
+            } else if !w.occlusionState.contains(.visible) {
+                message="macOS reports the LED player is covered or not currently visible."
+            }
+        }
         return ["ok":true,"displays":displays,"activeID":visible ? (displayID.map { String($0) } ?? "") : "",
-                "message":statusMessage,"startupEnabled":startupEnabled,"startupDisplayID":startupDisplayID().map { String($0) } ?? ""]
+                "message":message,"startupEnabled":startupEnabled,"startupDisplayID":startupDisplayID().map { String($0) } ?? ""]
     }
 
     // Read the active local player's playhead, never control or reconfigure the wall.
