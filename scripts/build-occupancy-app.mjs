@@ -51,7 +51,7 @@ try{
       const room = path.join(target,"room-worker-bundle");
       const connector = path.join(root,"clients","mac-camera-connector");
       await mkdir(room,{recursive:true});
-      for(const name of ["index.mjs","package.json","package-lock.json","lib","native","config.example.json"])
+      for(const name of ["index.mjs","package.json","package-lock.json","lib","native","room-setup","config.example.json"])
         await cp(path.join(connector,name),path.join(room,name),{recursive:true});
       // Source and lockfile only. No install/start during the wall upgrade.
     }
@@ -66,9 +66,14 @@ try{
   const fallback=path.join(staging,"Open FloBama OS.command");
   await writeFile(fallback,'#!/bin/bash\nset -e\ncd "$(dirname "$0")"\nexec "FloBama OS.app/Contents/MacOS/occupancy-launcher"\n');
   await chmod(fallback,0o755);
+  const roomSetup=path.join(staging,"Start Room View.command");
+  await cp(path.join(root,"clients","mac-camera-connector","room-setup","Start-Room-View.command"),roomSetup);
+  await chmod(roomSetup,0o755);
+  // The root setup shortcut is only in the manual archive; in-app updates
+  // retain the same archive allowlist and carry it inside Resources.
   await mkdir(path.dirname(output),{recursive:true});
   await normalizeTimes(staging);
-  await archive(output,["FloBama OS.app","Read Me.md","Open FloBama OS.command"]);
+  await archive(output,["FloBama OS.app","Read Me.md","Open FloBama OS.command","Start Room View.command"]);
   // Existing Mac installs expect this bundle name and endpoint. It contains
   // the identical new app, not the retired scan engine or standalone CLI.
   await rename(path.join(staging,"FloBama OS.app"),path.join(staging,"FloBama Occupancy.app"));

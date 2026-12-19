@@ -53,6 +53,11 @@ log_line() {
   echo "$1"
 }
 
+if [[ -d "$SUPPORT/room-view-running" ]]; then
+  alert "Room View is already using the paired camera connector. Close the Room View Terminal window first."
+  exit 1
+fi
+
 # Stop a previous instance started by this app.
 if [[ -f "$PID_FILE" ]]; then
   old_pid="$(tr -d '[:space:]' < "$PID_FILE" || true)"

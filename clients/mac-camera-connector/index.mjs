@@ -62,7 +62,9 @@ async function ensureLog(config) {
 
 async function pair(config, log) {
   const codeArg = args.find((arg) => arg.startsWith("--code="));
-  const code = codeArg ? codeArg.slice("--code=".length) : args[args.indexOf("--pair") + 1];
+  const code = args.includes("--pair-code-stdin")
+    ? (await readFile("/dev/stdin", "utf8")).trim()
+    : codeArg ? codeArg.slice("--code=".length) : args[args.indexOf("--pair") + 1];
   if (!code || code.startsWith("-")) {
     console.error("Usage: node index.mjs --pair --code=ABCD1234");
     process.exit(1);

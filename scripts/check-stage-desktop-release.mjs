@@ -21,7 +21,7 @@ try {
     const names = list(file), client = bundle + "/Contents/Resources/client/";
     assert.ok(!names.some(name=>/\/(?:live-monitor\.mjs|occupancy\.mm|arm\.mjs)$/.test(name)));
     assert.ok(!names.some(name=>name.startsWith("FloBama-Occupancy-Client/")));
-    for(const path of ["stage-director.mjs","stage-preview.mjs","stage-ecamm.mjs","stage-ui.js","native/stage.mm","runner-bundle/index.mjs","room-worker-bundle/index.mjs","room-worker-bundle/package-lock.json","room-worker-bundle/lib/room-media-worker.mjs","room-worker-bundle/native/room.cc"]){
+    for(const path of ["stage-director.mjs","stage-preview.mjs","stage-ecamm.mjs","stage-ui.js","native/stage.mm","runner-bundle/index.mjs","room-worker-bundle/index.mjs","room-worker-bundle/package-lock.json","room-worker-bundle/lib/room-media-worker.mjs","room-worker-bundle/native/room.cc","room-worker-bundle/room-setup/Start-Room-View.command"]){
       assert.ok(names.includes(client+path),path);
       const bundled=execFileSync("unzip",["-p",file,client+path]);
       const twin = file===branded?execFileSync("unzip",["-p",update,"FloBama Occupancy.app/Contents/Resources/client/"+path]):bundled;
