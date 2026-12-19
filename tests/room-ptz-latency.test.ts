@@ -34,3 +34,9 @@ describe("Room View camera controls", () => {
     expect(ROOM_CONTROL_POLL_MS).toBe(200);
   });
 });
+
+it("does not reset a movement's age when a delayed browser request enters the queue",()=>{
+ const move = { ...sample("ptz_move","left",1400), payload:{direction:"left",speed:12,roomSampleAt:1000} };
+ expect(roomQueueDisposition(move,move,1800)).toBeNull();
+ expect(roomQueueDisposition(move,move,1900)).toBe("expired");
+});

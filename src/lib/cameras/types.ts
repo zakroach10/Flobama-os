@@ -25,6 +25,7 @@ export type CameraCapabilities = {
   focus: boolean;
   preview: boolean;
   roomView?: boolean;
+  roomPresetRecall?: boolean;
   speeds: number[];
   presetsList: Array<{ id: string; label: string }>;
 };
@@ -46,6 +47,8 @@ export type StaffCameraSource = {
   deviceId?: string | null;
   sourceKey: string;
   title: string;
+  reportedTitle?: string;
+  roomPresets?: Array<{ id: string; label: string }>;
   protocol: CameraProtocol;
   isSimulated: boolean;
   isProgramOutput: boolean;

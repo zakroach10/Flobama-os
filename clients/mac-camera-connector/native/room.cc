@@ -95,8 +95,20 @@ static void runRoomPtz(Receiver& recv) {
     }
     std::istringstream in(line);
     std::string op, extra;
+    in >> op;
+    if (op == "recall") {
+      int slot = -1;
+      moving = false;
+      const bool valid = (in >> slot) && !(in >> extra) && slot >= 0 && slot <= 99;
+      // Recall an existing camera position at a moderate speed. Never store a
+      // preset here: NDI cannot inspect whether a slot is occupied or shared.
+      const bool stopped = stop();
+      const bool ok = valid && stopped && NDIlib_recv_ptz_recall_preset(recv.ptr, slot, .35f);
+      std::cout << (ok ? "recalled" : "error") << std::endl;
+      return;
+    }
     float pan = 0, tilt = 0, zoom = 0;
-    if (!(in >> op >> pan >> tilt >> zoom) || op != "move" || (in >> extra) ||
+    if (op != "move" || !(in >> pan >> tilt >> zoom) || (in >> extra) ||
         !std::isfinite(pan) || !std::isfinite(tilt) || !std::isfinite(zoom) ||
         std::abs(pan) > 1 || std::abs(tilt) > 1 || std::abs(zoom) > 1) {
       stop(); moving = false;

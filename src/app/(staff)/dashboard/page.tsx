@@ -5,12 +5,16 @@ import { loadDashboard, type MissingLogoArtist } from "@/lib/queries/dashboard";
 import { artistNames } from "@/lib/queries/events";
 import { getLedWallAgentStatus, getLedWallRuntime, listLedWallScenes } from "@/lib/queries/led-wall";
 import { listStaffDisplayDevices } from "@/lib/queries/display-devices";
+import { listCameraDevices, listCameraSources } from "@/lib/queries/cameras";
+import { dashboardRoomSources } from "@/lib/cameras/dashboard-room-view";
+import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 import { formatVenueDate, formatVenueTime, formatVenueTodayHeading } from "@/lib/timezone";
-import { canConfigureLedWall, canManageProgramming, canManageScreensControls } from "@/lib/auth/permissions";
+import { canConfigureCameraConnector, canConfigureLedWall, canManageProgramming, canManageScreensControls } from "@/lib/auth/permissions";
 import { LED_WALL_SQL, type EventStatus } from "@/lib/constants";
 import { describeLedRunnerLink, freshestLedRunner } from "@/lib/display-devices/types";
 import { isAgentStale, ledSceneKindLabel } from "@/lib/screens/led-wall";
 import { Button } from "@/components/ui/button";
+import { DashboardRoomView } from "@/components/dashboard/dashboard-room-view";
 import { LedWallControl } from "@/components/dashboard/led-wall-control";
 import { ExportWeekSocialButton } from "@/components/print/export-week-social-button";
 import { PrintWeekFlyerButton } from "@/components/print/print-week-flyer-button";
@@ -30,13 +34,20 @@ export default async function DashboardPage() {
   const supabase = await createServerSupabaseClient();
   if (!supabase) redirect("/login");
 
-  const [{ data, error }, scenesRes, runtimeRes, agentRes, devicesRes] = await Promise.all([
+  const allowRoomView = canConfigureCameraConnector(context.role) &&
+    roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, context.venue.id);
+  const cameraResults = allowRoomView
+    ? Promise.all([listCameraSources(supabase, context.venue.id), listCameraDevices(supabase, context.venue.id)])
+    : Promise.resolve(null);
+  const [{ data, error }, scenesRes, runtimeRes, agentRes, devicesRes, room] = await Promise.all([
     loadDashboard(supabase, context.venue.id, context.venue.timezone),
     listLedWallScenes(supabase, context.venue.id),
     getLedWallRuntime(supabase, context.venue.id),
     getLedWallAgentStatus(supabase, context.venue.id),
     listStaffDisplayDevices(supabase, context.venue.id),
+    cameraResults,
   ]);
+  const roomCameras = room ? dashboardRoomSources(room[0].cameras, room[1].devices) : [];
   const ledMissing = scenesRes.missingTable || runtimeRes.missingTable || agentRes.missingTable;
   const ledError = scenesRes.error || runtimeRes.error || agentRes.error;
   const ledScenes = scenesRes.scenes
@@ -110,7 +121,8 @@ export default async function DashboardPage() {
       )}
 
       <div className="grid min-h-0 gap-3 lg:flex-1 lg:grid-cols-12">
-        <div className="flex min-h-0 flex-col gap-3 lg:col-span-7">
+        <div className="flex min-h-0 flex-col gap-3 lg:col-span-7 lg:overflow-y-auto">
+          {allowRoomView ? <DashboardRoomView cameras={roomCameras} /> : null}
           <Panel
             title="Today"
             href="/programming"

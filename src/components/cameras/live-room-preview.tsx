@@ -7,8 +7,8 @@ import { ROOM_VIEW_IDLE_MS, ROOM_VIEW_KEEPALIVE_MS, roomViewCanContinue } from "
 import { Button } from "@/components/ui/button";
 
 type Active = { peer: ReturnType<typeof openRoomBrowserPeer>; id?: string; startedAt: number };
-export function LiveRoomPreview({ cameraId, title, onLiveChange }: {
-  cameraId: string; title: string; onLiveChange?: (live: boolean) => void;
+export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = false }: {
+  cameraId: string; title: string; onLiveChange?: (live: boolean) => void; autoStart?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -34,13 +34,14 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange }: {
     return () => onLiveChange?.(false);
   }, [state, onLiveChange]);
 
-  function start() {
+  const start = useCallback(() => {
     if (document.visibilityState !== "visible" || active.current) return;
     lastActivity.current = Date.now();
     setState("connecting");
     setNotice("");
     let current: Active;
-    const peer = openRoomBrowserPeer({
+    let peer: Active["peer"];
+    try { peer = openRoomBrowserPeer({
       onTrack(track) {
         if (active.current !== current || !video.current) return;
         video.current.srcObject = new MediaStream([track]);
@@ -48,6 +49,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange }: {
       },
       onDisconnected: () => { if (active.current === current) end("The live connection was lost."); },
     });
+    } catch { end("This browser could not open live video."); return; }
     current = { peer, startedAt: Date.now() };
     active.current = current;
     void (async () => {
@@ -77,14 +79,14 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange }: {
         if (active.current === current) end("Could not start live video. Check the venue network.");
       }
     })();
-  }
+  }, [cameraId,end]);
 
   useEffect(() => {
     let pollPending = false;
     let lastFrame = 0;
     let frameRequest: number | undefined;
     const el = video.current;
-    const view = root.current;
+    const view = root.current?.closest("[data-room-view-activity]") ?? root.current;
     const activity = (event: Event) => {
       if (event.isTrusted && active.current && document.visibilityState === "visible") lastActivity.current = Date.now();
     };
@@ -94,7 +96,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange }: {
       const current = active.current;
       if (!current) return;
       if (!roomViewCanContinue(document.visibilityState === "visible", lastActivity.current, Date.now())) {
-        end("Paused after 90 minutes without activity."); return;
+        end("Paused after one hour without activity."); return;
       }
       if (pollPending || !current.id) return;
       pollPending = true;
@@ -108,7 +110,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange }: {
       if (!active.current) { lastFrame = 0; return; }
       const now = Date.now();
       if (!roomViewCanContinue(document.visibilityState === "visible", lastActivity.current, now)) {
-        end("Paused after 90 minutes without activity.");
+        end("Paused after one hour without activity.");
       } else if (now - (lastFrame || active.current.startedAt) > (lastFrame ? 5500 : 25_000)) {
         end("No fresh camera frames.");
       }
@@ -135,6 +137,14 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange }: {
     };
   }, [end]);
 
+  useEffect(() => {
+    if (!autoStart) return;
+    // Deferring an explicitly opened view avoids duplicate signaling during
+    // StrictMode's mount/cleanup/re-mount. No listener restarts it after idle.
+    const timer = window.setTimeout(start, 0);
+    return () => window.clearTimeout(timer);
+  }, [autoStart,start]);
+
   return (
     <div ref={root} className="space-y-3">
       <div className="flex flex-wrap justify-between gap-2">
@@ -146,7 +156,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange }: {
       <video ref={video} aria-label={`Room View of ${title}`} muted playsInline className="aspect-video w-full bg-black object-contain" />
       <p role="status" className="text-sm text-muted-foreground">
         {notice || (state === "live" ? "Live on the venue network · no audio or recording" :
-          state === "connecting" ? "Connecting to the venue Mac…" : `Starts only when requested. Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes.`)}
+          state === "connecting" ? "Connecting to the venue Mac…" : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`)}
       </p>
     </div>
   );

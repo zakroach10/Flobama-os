@@ -3071,6 +3071,12 @@ export type Database = {
         };
         Relationships: [];
       };
+      camera_view_labels: {
+        Row: { venue_id: string; source_key: string; slot: number; label: string };
+        Insert: { venue_id: string; source_key: string; slot: number; label: string };
+        Update: { label?: string };
+        Relationships: [];
+      };
       camera_sources: {
         Row: {
           id: string;

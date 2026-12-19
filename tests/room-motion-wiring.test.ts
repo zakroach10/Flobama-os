@@ -11,7 +11,15 @@ it("limits the fast path to the paired enabled device, pilot, live viewer and th
 });
 it("polls independently, stops on errors, and never replays opted-in movement from the status sync",()=>{
   expect(worker).toContain("motionInFlight");
-  expect(worker).toContain('if (roomSource && ["ptz_move", "ptz_zoom", "ptz_stop"].includes(command.kind)) continue');
+  expect(worker).toContain('if (roomSource && ["ptz_move", "ptz_zoom", "ptz_stop", "ptz_preset_recall"].includes(command.kind)) continue');
   expect(worker).toContain("setInterval(() => void pollRoomMotion(), ROOM_CONTROL_POLL_MS)");
   expect(worker).toContain('void worker.issue({kind:"ptz_stop"})');
+});
+
+it("routes explicit Room View recalls through the same live-view fast path, with no native store command", () => {
+  const native = readFileSync("clients/mac-camera-connector/native/room.cc", "utf8");
+  expect(route).toContain('"ptz_preset_recall"');
+  expect(route).not.toContain('"ptz_preset_save"');
+  expect(native).toContain("NDIlib_recv_ptz_recall_preset");
+  expect(native).not.toContain("NDIlib_recv_ptz_store_preset");
 });

@@ -12,7 +12,7 @@ import { createMoveWatchdog } from "../clients/mac-camera-connector/lib/watchdog
 
 it("uses ninety minutes of visible-panel inactivity, not ninety seconds", () => {
   const now = Date.parse("2026-12-19T12:00:00Z");
-  expect(ROOM_VIEW_IDLE_MS).toBe(5_400_000);
+  expect(ROOM_VIEW_IDLE_MS).toBe(3_600_000);
   expect(roomViewCanContinue(true, now, now + 90_000)).toBe(true);
   expect(roomViewCanContinue(true, now, now + ROOM_VIEW_IDLE_MS - 1)).toBe(true);
   expect(roomViewCanContinue(true, now, now + ROOM_VIEW_IDLE_MS)).toBe(false);

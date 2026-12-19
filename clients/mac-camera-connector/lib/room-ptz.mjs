@@ -16,13 +16,20 @@ export function roomQueueDisposition(command, latest, now) {
   const expiry = Date.parse(command.expiresAt);
   if (!Number.isFinite(expiry) || expiry <= now) return "expired";
   if (command.kind === "ptz_move" || command.kind === "ptz_zoom") {
-    if (command !== latest || now - (expiry - MOVE_TTL_MS) > MAX_MOVE_AGE_MS) return "expired";
+    const sampledAt = command.payload?.roomSampleAt;
+    const issuedAt = expiry - MOVE_TTL_MS;
+    const freshness = Number.isSafeInteger(sampledAt) ? Math.min(sampledAt,issuedAt) : issuedAt;
+    if (command !== latest || now - freshness >= MAX_MOVE_AGE_MS) return "expired";
   }
   return null;
 }
 
 export function nativeVelocity(command, exactSource) {
   if (command.kind === "ptz_stop") return "stop";
+  if (command.kind === "ptz_preset_recall") {
+    const slot = command.payload?.presetId;
+    return typeof slot === "string" && /^(?:0|[1-9]\d?)(?![\s\S])/.test(slot) ? `recall ${slot}` : null;
+  }
   const speed = command.payload?.speed;
   if (!Number.isInteger(speed) || speed < 1 || speed > 24) return null;
   const v = Number((speed / 24).toFixed(4));
@@ -83,7 +90,7 @@ export function createRoomPtzWorker({ nativePath, exactSource, canMove, spawnChi
     if (!canMove()) return {ok:false,reason:"External control is disabled on the Mac."};
     if (request) return {ok:false,reason:"Waiting for the camera’s last sample."};
     return new Promise((resolve) => {
-      request = {resolve,ack:"moving",timer:setTimeout(close,650)};
+      request = {resolve,ack:command.kind === "ptz_preset_recall" ? "recalled" : "moving",timer:setTimeout(close,650)};
       child.stdin.write(sample+"\n");
     });
   }

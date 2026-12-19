@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { CAMERA_ALIAS_SLOT, ROOM_PRESET_SLOT_PATTERN } from "@/lib/cameras/view-labels";
+import { freshestRoomSample } from "@/lib/cameras/latest-ptz-input";
 import { getStaffContext } from "@/lib/auth/staff";
 import {
   authorizeCameraConfigure,
@@ -319,16 +321,19 @@ export async function releaseCameraLeaseAction(input: unknown): Promise<CameraAc
   return { ok: true, message: "Control released." };
 }
 
-export async function issueCameraCommandAction(input: unknown): Promise<CameraActionResult> {
+export async function issueCameraCommandAction(input: unknown, sampledAt?: number): Promise<CameraActionResult> {
+  const arrivalSample = sampledAt === undefined ? undefined : freshestRoomSample(sampledAt,Date.now());
+  if (arrivalSample === null) return {ok:true, message:"Stale movement ignored."};
   const gate = await staffGate("operate");
   if (!gate.ok) return { ok: false, message: gate.message };
   const parsed = cameraControlCommandSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: fieldMessage(parsed.error) };
+  const gesture = (parsed.data.kind === "ptz_move" || parsed.data.kind === "ptz_zoom") && arrivalSample !== undefined;
 
   const { data: camera, error } = await gate.supabase
     .from("camera_sources")
     .select(
-      "id, device_id, is_program_output, supports_ptz, supports_zoom, supports_presets, supports_preset_save, supports_focus, online",
+      "id, device_id, is_program_output, supports_ptz, supports_zoom, supports_presets, supports_preset_save, supports_focus, online, capabilities, source_key",
     )
     .eq("id", parsed.data.cameraId)
     .eq("venue_id", gate.context.venue.id)
@@ -336,7 +341,22 @@ export async function issueCameraCommandAction(input: unknown): Promise<CameraAc
   if (error) return { ok: false, message: cameraSqlMessage(error.message) };
   if (!camera) return { ok: false, message: "Camera not found." };
 
-  const deviceId = await resolveLiveCameraDeviceId(
+  const roomCapabilities = camera.capabilities as { roomView?: boolean; roomPresetRecall?: boolean } | null;
+  if (roomCapabilities?.roomView && parsed.data.kind === "ptz_preset_save") {
+    return { ok: false, message: "Room View cannot write to camera preset slots." };
+  }
+  if (roomCapabilities?.roomView && parsed.data.kind === "ptz_preset_recall") {
+    if (!roomCapabilities.roomPresetRecall || !ROOM_PRESET_SLOT_PATTERN.test(parsed.data.payload.presetId)) {
+      return { ok: false, message: "This Room View camera can only recall named existing preset slots." };
+    }
+    const { data: preset, error: presetError } = await gate.supabase.from("camera_view_labels")
+      .select("slot").eq("venue_id", gate.context.venue.id).eq("source_key", camera.source_key)
+      .eq("slot", Number(parsed.data.payload.presetId)).maybeSingle();
+    if (presetError || !preset) return { ok: false, message: "Link this existing camera preset in Camera setup first." };
+  }
+
+  const roomRecall = Boolean(roomCapabilities?.roomView && parsed.data.kind === "ptz_preset_recall");
+  const deviceId = gesture || roomRecall ? camera.device_id : await resolveLiveCameraDeviceId(
     gate.supabase,
     gate.context.venue.id,
     camera.device_id,
@@ -372,6 +392,14 @@ export async function issueCameraCommandAction(input: unknown): Promise<CameraAc
     return { ok: false, message: "Remote control is disabled on the Mac." };
   }
 
+  if (roomRecall) {
+    const { data: viewers, error: viewerError } = await gate.supabase.from("camera_preview_sessions")
+      .select("id").eq("venue_id", gate.context.venue.id).eq("camera_id", camera.id)
+      .eq("device_id", deviceId).eq("requester_user_id", gate.context.userId)
+      .eq("mode", "webrtc").eq("status", "active").gt("expires_at", new Date().toISOString()).limit(1);
+    if (viewerError || !viewers?.length) return { ok: false, message: "Start Live View before recalling a Room View preset." };
+  }
+
   const lease = await ensureControlLease(gate.supabase, {
     venueId: gate.context.venue.id,
     cameraId: camera.id,
@@ -380,7 +408,11 @@ export async function issueCameraCommandAction(input: unknown): Promise<CameraAc
   if (!lease.ok) return { ok: false, message: lease.message };
 
   const expiresAt = cameraCommandExpiresAt();
-  const payload = ("payload" in parsed.data ? parsed.data.payload : {}) ?? {};
+  const fresh = gesture ? freshestRoomSample(arrivalSample,Date.now()) : null;
+  if (gesture && fresh === null) return {ok:true, message:"Stale movement ignored."};
+  const payload = { ...(("payload" in parsed.data ? parsed.data.payload : {}) ?? {}),
+    ...(fresh !== null ? {roomSampleAt:fresh} : {}),
+  };
   const { data: command, error: insertError } = await gate.supabase
     .from("camera_commands")
     .insert({
@@ -727,4 +759,43 @@ export async function deleteCameraSourceAction(input: unknown): Promise<CameraAc
   });
   revalidateCameras();
   return { ok: true, message: `${source.title} deleted.` };
+}
+
+const cameraViewLabelSchema = z.object({
+  cameraId: z.string().uuid(),
+  slot: z.number().int().min(CAMERA_ALIAS_SLOT).max(99),
+  label: z.string().trim().max(64),
+});
+
+export async function setCameraViewLabelAction(input: unknown): Promise<CameraActionResult> {
+  const gate = await staffGate("configure");
+  if (!gate.ok) return { ok: false, message: gate.message };
+  const parsed = cameraViewLabelSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: fieldMessage(parsed.error) };
+  const { cameraId, slot, label } = parsed.data;
+  const venueId = gate.context.venue.id;
+  const { data: camera, error: loadError } = await gate.supabase.from("camera_sources")
+    .select("source_key, protocol, is_simulated, is_program_output")
+    .eq("venue_id", venueId).eq("id", cameraId).maybeSingle();
+  if (loadError || !camera) return { ok: false, message: "Camera not found." };
+  if (slot >= 0 && (camera.is_program_output || camera.is_simulated || camera.protocol !== "ndi_ptz")) {
+    return { ok: false, message: "Named Room View slots are only available for NDI PTZ cameras." };
+  }
+  const table = gate.supabase.from("camera_view_labels");
+  const { error } = label
+    ? await table.upsert({ venue_id: venueId, source_key: camera.source_key, slot, label },
+      { onConflict: "venue_id,source_key,slot" })
+    : await table.delete().eq("venue_id", venueId).eq("source_key", camera.source_key).eq("slot", slot);
+  if (error) {
+    if (isMissingCameraRelation(error.message)) {
+      return { ok: false, message: "Camera names require the camera view labels database update." };
+    }
+    return { ok: false, message: "Could not update the FloBama camera label." };
+  }
+  await writeAudit(venueId, gate.context.userId, "camera_view_label_updated", { slot, removed: !label }, { cameraId });
+  revalidateCameras();
+  revalidatePath("/dashboard");
+  return { ok: true, message: slot === CAMERA_ALIAS_SLOT
+    ? (label ? "Camera renamed in FloBama OS." : "Original camera name restored.")
+    : (label ? "Existing preset linked in FloBama OS." : "Preset link removed in FloBama OS.") };
 }

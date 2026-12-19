@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     device_id: device.id, venue_id: device.venue_id, camera_id: viewer.camera_id,
     issued_by: viewer.requester_user_id, status: "pending" as const,
   };
-  const supported = ["ptz_move", "ptz_zoom", "ptz_stop"] as const;
+  const supported = ["ptz_move", "ptz_zoom", "ptz_stop", "ptz_preset_recall"] as const;
   const acknowledgements = await Promise.all(parsed.data.results.map(r => admin.from("camera_commands")
     .update({ status:r.status, reject_reason:r.reason ?? null, completed_at:now })
     .match(forViewer).in("kind",supported).eq("id",r.id)));

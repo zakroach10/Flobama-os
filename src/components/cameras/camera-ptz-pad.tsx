@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, type PointerEventHandler } from "react";
+import { useEffect, useRef, type PointerEventHandler } from "react";
 import { Button } from "@/components/ui/button";
+import { createLatestPtzInput } from "@/lib/cameras/latest-ptz-input";
 import { Label } from "@/components/ui/label";
 import type { CameraCommandKind, PtzDirection, ZoomDirection } from "@/lib/cameras/types";
 
@@ -36,6 +37,7 @@ export function CameraPtzPad({
   supportsFocus,
   supportsPresetSave,
   disabled,
+  roomView,
   onSpeedChange,
   onCommand,
   onStop,
@@ -48,31 +50,52 @@ export function CameraPtzPad({
   supportsFocus: boolean;
   supportsPresetSave: boolean;
   disabled?: boolean;
+  roomView?: boolean;
   onSpeedChange: (speed: number) => void;
-  onCommand: (kind: CameraCommandKind, payload?: CommandPayload) => void | Promise<void>;
-  onStop: () => void;
+  onCommand: (kind: CameraCommandKind, payload?: CommandPayload, sampledAt?: number) => void | Promise<void>;
+  onStop: () => void | Promise<void>;
   onRelease: () => void | Promise<void>;
 }) {
   const holding = useRef(false);
   const activePointer = useRef<number | null>(null);
+  const roomInput = useRef<ReturnType<typeof createLatestPtzInput> | null>(null);
+  const input = roomInput.current ?? (roomInput.current = createLatestPtzInput());
+
+  useEffect(() => {
+    const dropHidden = () => { if (document.hidden) input.clear(); };
+    document.addEventListener("visibilitychange",dropHidden);
+    return () => { input.clear(); document.removeEventListener("visibilitychange",dropHidden); };
+  }, [input]);
+  useEffect(() => { if (disabled) input.clear(); }, [disabled,input]);
+
+  function motion(kind: "ptz_move" | "ptz_zoom", payload: CommandPayload) {
+    if (!roomView) { void onCommand(kind,payload); return; }
+    const sampledAt = Date.now();
+    input.move(sampledAt, () => onCommand(kind,payload,sampledAt));
+  }
+
+  function releaseMotion() {
+    if (roomView) input.release(onStop);
+    else void onStop();
+  }
 
   function beginMove(direction: PtzDirection) {
     if (disabled) return;
     holding.current = true;
-    void onCommand("ptz_move", { direction, speed });
+    motion("ptz_move", { direction, speed });
   }
 
   function endMove() {
     if (!holding.current) return;
     holding.current = false;
     activePointer.current = null;
-    onStop();
+    releaseMotion();
   }
 
   function beginZoom(direction: ZoomDirection) {
     if (disabled || !supportsZoom) return;
     holding.current = true;
-    void onCommand("ptz_zoom", { direction, speed });
+    motion("ptz_zoom", { direction, speed });
   }
 
   function bindHold(
@@ -85,7 +108,7 @@ export function CameraPtzPad({
   } {
     return {
       onPointerDown: (event) => {
-        if (disabled) return;
+        if (disabled || activePointer.current !== null) return;
         // iOS Safari: prevent synthetic mouse events + scrolling while holding.
         event.preventDefault();
         activePointer.current = event.pointerId;
@@ -141,7 +164,7 @@ export function CameraPtzPad({
           onClick={() => {
             holding.current = false;
             activePointer.current = null;
-            onStop();
+            releaseMotion();
           }}
         >
           Stop

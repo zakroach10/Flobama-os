@@ -21,6 +21,7 @@ import type { StaffCameraDevice, StaffCameraInventoryItem, StaffCameraSource } f
 import { describeCameraConnectorLink, formatCameraHeartbeat } from "@/lib/cameras/status";
 import { linkStatusLabel } from "@/lib/cameras/map";
 import { LiveRoomPreview } from "@/components/cameras/live-room-preview";
+import { CameraViewLabels } from "@/components/cameras/camera-view-labels";
 import { CameraPtzPad } from "@/components/cameras/camera-ptz-pad";
 import { CameraPreviewFrame } from "@/components/cameras/camera-preview-frame";
 import { CameraInventoryForm } from "@/components/cameras/camera-inventory-form";
@@ -52,18 +53,19 @@ export function CamerasWorkspace({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [selectedId, setSelectedId] = useState<string | null>(cameras[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [speed, setSpeed] = useState(8);
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [previewSessionId, setPreviewSessionId] = useState<string | null>(null);
-  const resolvedSelectedId =
-    selectedId && cameras.some((camera) => camera.id === selectedId) ? selectedId : (cameras[0]?.id ?? null);
-  const selected = cameras.find((camera) => camera.id === resolvedSelectedId) ?? null;
   function acceptsRoomView(camera: StaffCameraSource | null) {
     return Boolean(allowLiveRoom && camera?.protocol === "ndi_ptz" && !camera.isProgramOutput &&
       !camera.isSimulated && camera.online && camera.capabilities.roomView &&
       devices.some(device => device.id === camera.deviceId && roomViewDeviceReady(device)));
   }
+  const preferredCamera = cameras.find((camera) => canOperate && acceptsRoomView(camera)) ?? cameras[0];
+  const resolvedSelectedId =
+    selectedId && cameras.some((camera) => camera.id === selectedId) ? selectedId : (preferredCamera?.id ?? null);
+  const selected = cameras.find((camera) => camera.id === resolvedSelectedId) ?? null;
   const roomEligible = acceptsRoomView(selected);
   const roomDevice = devices.find(device=>device.id===selected?.deviceId);
   const [liveCameraId,setLiveCameraId] = useState<string|null>(null);
@@ -172,11 +174,9 @@ export function CamerasWorkspace({
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Cameras</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Remote preview and PTZ for FloBama cameras through the venue Mac. The connector discovers NDI
-          sources on that Mac and merges them with cameras you create here. Ecamm program output stays
-          separate from controllable camera sources.
+          Choose a camera to view or control. Pairing, names and preset setup are below.
         </p>
-        <div className="flex flex-wrap items-center gap-2 lg:hidden">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge
             variant={link.tone === "ok" ? "default" : "secondary"}
             className={cn(
@@ -194,154 +194,7 @@ export function CamerasWorkspace({
         </div>
       </header>
 
-      <section className="order-2 rounded-xl border bg-card p-5 lg:order-1">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h2 className="text-lg font-semibold">Mac connector</h2>
-            <p className="text-sm text-muted-foreground">
-              {activeDevice
-                ? `${activeDevice.label}${activeDevice.hostname ? ` · ${activeDevice.hostname}` : ""}`
-                : "No Mac paired yet."}
-            </p>
-            <p className="text-sm text-muted-foreground">{formatCameraHeartbeat(activeDevice?.lastSeenAt ?? null)}</p>
-            {!link.online && activeDevice && !activeDevice.revokedAt ? (
-              <p className="text-sm text-amber-700 dark:text-amber-400">
-                No recent heartbeat from this Mac credential. If the menu bar says Connected, reinstall Mac
-                Camera {CAMERA_CONNECTOR_VERSION} (or create a new pairing code — older zombie credentials are
-                ignored in favor of the newest heartbeat).
-              </p>
-            ) : null}
-            {activeDevice?.statusDetail ? (
-              <p className="text-sm text-muted-foreground">Mac status: {activeDevice.statusDetail}</p>
-            ) : null}
-            <p className="text-xs text-muted-foreground">
-              Connector on Mac:{" "}
-              <span className="font-mono">{activeDevice?.connectorVersion || "not reported yet"}</span>
-              {activeDevice?.connectorVersion &&
-              activeDevice.connectorVersion !== CAMERA_CONNECTOR_VERSION ? (
-                <span className="text-amber-700 dark:text-amber-400"> · outdated — reinstall below</span>
-              ) : null}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              On the Mac, look for <span className="font-medium">Cam ●</span> in the menu bar while the
-              connector is running (click it for NDI names). Local Network must be allowed for{" "}
-              <span className="font-medium">FloBama Mac Camera</span> — macOS will not let you add it
-              manually; open the app once so it appears in System Settings → Privacy &amp; Security → Local
-              Network.
-            </p>
-          </div>
-          <Badge
-            variant={link.tone === "ok" ? "default" : "secondary"}
-            className={cn(
-              link.tone === "error" && "bg-destructive text-destructive-foreground",
-              link.tone === "warn" && "bg-amber-600 text-white",
-            )}
-          >
-            {link.label}
-          </Badge>
-        </div>
-
-        <div className="mt-4 rounded-lg border bg-muted/30 p-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-sm font-semibold tracking-wide uppercase">NDI sources on Mac</h3>
-            <p className="text-xs text-muted-foreground">
-              {activeDevice?.discoveredNdi?.length
-                ? `${activeDevice.discoveredNdi.length} broadcast source${activeDevice.discoveredNdi.length === 1 ? "" : "s"}`
-                : link.online
-                  ? "None reported yet"
-                  : "Waiting for Mac heartbeat"}
-            </p>
-          </div>
-          {activeDevice?.discoveredNdi && activeDevice.discoveredNdi.length > 0 ? (
-            <ul className="mt-3 space-y-2">
-              {activeDevice.discoveredNdi.map((source) => (
-                <li
-                  key={source.sourceKey}
-                  className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border bg-background px-3 py-2 text-sm"
-                >
-                  <div>
-                    <p className="font-medium">{source.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {source.urlAddress || "No URL address reported"}
-                      {" · "}
-                      <span className="font-mono">{source.sourceKey}</span>
-                    </p>
-                  </div>
-                  <Badge variant="secondary">Live on LAN</Badge>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 text-sm text-muted-foreground">
-              {link.online
-                ? activeDevice?.connectorVersion &&
-                  activeDevice.connectorVersion !== CAMERA_CONNECTOR_VERSION
-                  ? `Mac is on connector ${activeDevice.connectorVersion}, which cannot report NDI correctly. Reinstall Mac Camera ${CAMERA_CONNECTOR_VERSION} (delete the old app in Applications first).`
-                  : "The Mac has not listed any NDI broadcasts yet. Allow Local Network for FloBama Mac Camera, and confirm cameras/Ecamm are publishing NDI on the same LAN."
-                : `Pair and start Mac Camera ${CAMERA_CONNECTOR_VERSION} to see LAN NDI source names here.`}
-            </p>
-          )}
-        </div>
-
-        <div className="mt-4">
-          <MacCameraDownload connectorVersion={activeDevice?.connectorVersion} />
-        </div>
-
-        {canConfigure ? (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                startTransition(async () => {
-                  const result = await createCameraPairingCodeAction();
-                  if (!result.ok) toast.error(result.message);
-                  else {
-                    setPairingCode(result.pairingCode ?? null);
-                    toast.success(result.message);
-                    router.refresh();
-                  }
-                });
-              }}
-            >
-              {pending ? "Creating…" : "Create pairing code"}
-            </Button>
-            {activeDevice && !activeDevice.revokedAt ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  startTransition(async () => {
-                    const result = await revokeCameraDeviceAction({ deviceId: activeDevice.id });
-                    if (!result.ok) toast.error(result.message);
-                    else {
-                      toast.success(result.message);
-                      router.refresh();
-                    }
-                  });
-                }}
-              >
-                Revoke Mac credential
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {pairingCode ? (
-          <div className="mt-4 rounded-lg border border-dashed bg-muted/40 p-4">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">One-time pairing code</p>
-            <p className="mt-1 font-mono text-2xl tracking-[0.25em]">{pairingCode}</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              On the Mac: open the FloBama Mac Camera app from the .dmg and enter this code when prompted.
-              API base should be{" "}
-              <span className="font-mono text-xs">{apiBase || "(set NEXT_PUBLIC_SITE_URL)"}</span>
-            </p>
-          </div>
-        ) : null}
-      </section>
-
-      <div className="order-1 grid gap-6 lg:order-2 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,235px)_minmax(0,1fr)]">
         <section className="rounded-xl border bg-card p-4">
           <h2 className="mb-3 text-sm font-semibold tracking-wide uppercase">Available cameras</h2>
           {cameras.length === 0 ? (
@@ -384,7 +237,6 @@ export function CamerasWorkspace({
                           <p className="font-medium">{camera.title}</p>
                           <p className="text-xs text-muted-foreground">
                             {linkStatusLabel(camera.linkStatus)}
-                            {camera.connectionTarget ? ` · ${camera.connectionTarget}` : ""}
                           </p>
                         </div>
                         <span
@@ -407,7 +259,7 @@ export function CamerasWorkspace({
                         )}
                         {camera.isSimulated ? <Badge variant="outline">Simulated</Badge> : null}
                         {camera.supportsZoom ? <Badge variant="secondary">Zoom</Badge> : null}
-                        {camera.supportsPresets ? <Badge variant="secondary">Presets</Badge> : null}
+                        {(camera.roomPresets?.length ?? 0) > 0 || (!camera.capabilities.roomView && camera.supportsPresets) ? <Badge variant="secondary">Presets</Badge> : null}
                         {lease ? (
                           <Badge variant="outline">
                             {lease.holderUserId === currentUserId ? "You control" : "In use"}
@@ -418,35 +270,6 @@ export function CamerasWorkspace({
                         <p className="mt-2 text-xs text-destructive">{camera.lastError}</p>
                       ) : null}
                     </button>
-                    {canOperate ? (
-                      <div className="border-t px-3 py-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 px-2 text-destructive hover:text-destructive"
-                          disabled={pending}
-                          onClick={() => {
-                            if (!window.confirm(`Delete “${camera.title}”?`)) return;
-                            startTransition(async () => {
-                              if (previewSessionId && resolvedSelectedId === camera.id) {
-                                await endCameraPreviewAction({ sessionId: previewSessionId });
-                                setPreviewSessionId(null);
-                              }
-                              const result = await deleteCameraSourceAction({ cameraId: camera.id });
-                              if (!result.ok) toast.error(result.message);
-                              else {
-                                toast.success(result.message);
-                                if (resolvedSelectedId === camera.id) setSelectedId(null);
-                                router.refresh();
-                              }
-                            });
-                          }}
-                        >
-                          Delete
-                        </Button>
-                      </div>
-                    ) : null}
                   </li>
                 );
               })}
@@ -454,7 +277,7 @@ export function CamerasWorkspace({
           )}
         </section>
 
-        <section id="camera-live" className="order-2 space-y-4 rounded-xl border bg-card p-4 sm:p-5 scroll-mt-16">
+        <section id="camera-live" data-room-view-activity className="order-2 space-y-4 rounded-xl border bg-card p-4 sm:p-5 scroll-mt-16">
           {!selected ? (
             <p className="text-sm text-muted-foreground">Select a camera to preview and control.</p>
           ) : (
@@ -471,7 +294,6 @@ export function CamerasWorkspace({
                 <p className="text-xl font-semibold tracking-tight">{selected.title}</p>
                 <p className="text-sm text-muted-foreground">
                   {linkStatusLabel(selected.linkStatus)}
-                  {selected.connectionTarget ? ` · target “${selected.connectionTarget}”` : ""}
                 </p>
                 {selected.lastError ? (
                   <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">{selected.lastError}</p>
@@ -501,37 +323,11 @@ export function CamerasWorkspace({
                   ) : !canOperate ? (
                     <p className="text-sm text-muted-foreground">View-only role</p>
                   ) : null}
-                  {canOperate ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="text-destructive hover:text-destructive"
-                      disabled={pending}
-                      onClick={() => {
-                        if (!window.confirm(`Delete “${selected.title}”?`)) return;
-                        startTransition(async () => {
-                          if (previewSessionId) {
-                            await endCameraPreviewAction({ sessionId: previewSessionId });
-                            setPreviewSessionId(null);
-                          }
-                          const result = await deleteCameraSourceAction({ cameraId: selected.id });
-                          if (!result.ok) toast.error(result.message);
-                          else {
-                            toast.success(result.message);
-                            setSelectedId(null);
-                            router.refresh();
-                          }
-                        });
-                      }}
-                    >
-                      Delete camera
-                    </Button>
-                  ) : null}
                 </div>
               </div>
 
               {roomEligible ? (
-                <LiveRoomPreview key={selected.id} cameraId={selected.id} title={selected.title} onLiveChange={roomBecameLive} />
+                <LiveRoomPreview key={selected.id} cameraId={selected.id} title={selected.title} onLiveChange={roomBecameLive} autoStart={selectedId === selected.id} />
               ) : (
               <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
                 {previewSessionId && canOperate ? (
@@ -556,12 +352,16 @@ export function CamerasWorkspace({
 
               {canOperate && selected.supportsPtz && !selected.isProgramOutput ? (
                 <CameraPtzPad
+                  key={selected.id}
+                  roomView={roomEligible}
                   speed={speed}
                   speeds={selected.capabilities.speeds}
-                  presets={!roomEligible && selected.supportsPresets ? selected.capabilities.presetsList : []}
+                  presets={selected.capabilities.roomView
+                    ? (roomEligible && selected.capabilities.roomPresetRecall ? selected.roomPresets ?? [] : [])
+                    : (selected.supportsPresets ? selected.capabilities.presetsList : [])}
                   supportsZoom={selected.supportsZoom}
                   supportsFocus={!roomEligible && selected.supportsFocus}
-                  supportsPresetSave={!roomEligible && selected.supportsPresetSave}
+                  supportsPresetSave={false}
                   disabled={
                     (roomEligible && liveCameraId!==selected.id) ||
                     !link.online ||
@@ -570,15 +370,15 @@ export function CamerasWorkspace({
                     selected.linkStatus === "visca_pending"
                   }
                   onSpeedChange={setSpeed}
-                  onCommand={async (kind, payload) => {
+                  onCommand={async (kind, payload, sampledAt) => {
                     const result = await issueCameraCommandAction({
                       cameraId: selected.id,
                       kind,
                       payload,
-                    } as Parameters<typeof issueCameraCommandAction>[0]);
+                    } as Parameters<typeof issueCameraCommandAction>[0], sampledAt);
                     if (!result.ok) toast.error(result.message);
                   }}
-                  onStop={() => void stopAll()}
+                  onStop={stopAll}
                   onRelease={async () => {
                     const result = await releaseCameraLeaseAction({ cameraId: selected.id });
                     if (!result.ok) toast.error(result.message);
@@ -601,9 +401,185 @@ export function CamerasWorkspace({
         </section>
       </div>
 
-      <div className="order-3 lg:order-3">
-        <CameraInventoryForm inventory={inventory} canEdit={canOperate} />
-      </div>
+      <details className="rounded-xl border bg-card">
+        <summary className="cursor-pointer px-4 py-3 font-semibold">Camera setup</summary>
+        <div className="grid gap-5 border-t p-4">
+          {canConfigure && selected ? <CameraViewLabels key={selected.id} camera={selected} /> : null}
+          {canOperate && selected ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-fit text-destructive hover:text-destructive"
+              disabled={pending}
+              onClick={() => {
+                if (!window.confirm(`Delete “${selected.title}”?`)) return;
+                startTransition(async () => {
+                  if (previewSessionId) {
+                    await endCameraPreviewAction({ sessionId: previewSessionId });
+                    setPreviewSessionId(null);
+                  }
+                  const result = await deleteCameraSourceAction({ cameraId: selected.id });
+                  if (!result.ok) toast.error(result.message);
+                  else {
+                    toast.success(result.message);
+                    setSelectedId(null);
+                    router.refresh();
+                  }
+                });
+              }}
+            >
+              Delete selected camera
+            </Button>
+          ) : null}
+          <section className="rounded-lg border p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="text-lg font-semibold">Mac connector</h2>
+                <p className="text-sm text-muted-foreground">
+                  {activeDevice
+                    ? `${activeDevice.label}${activeDevice.hostname ? ` · ${activeDevice.hostname}` : ""}`
+                    : "No Mac paired yet."}
+                </p>
+                <p className="text-sm text-muted-foreground">{formatCameraHeartbeat(activeDevice?.lastSeenAt ?? null)}</p>
+                {!link.online && activeDevice && !activeDevice.revokedAt ? (
+                  <p className="text-sm text-amber-700 dark:text-amber-400">
+                    No recent heartbeat from this Mac credential. If the menu bar says Connected, reinstall Mac
+                    Camera {CAMERA_CONNECTOR_VERSION} (or create a new pairing code — older zombie credentials are
+                    ignored in favor of the newest heartbeat).
+                  </p>
+                ) : null}
+                {activeDevice?.statusDetail ? (
+                  <p className="text-sm text-muted-foreground">Mac status: {activeDevice.statusDetail}</p>
+                ) : null}
+                <p className="text-xs text-muted-foreground">
+                  Connector on Mac:{" "}
+                  <span className="font-mono">{activeDevice?.connectorVersion || "not reported yet"}</span>
+                  {activeDevice?.connectorVersion &&
+                  activeDevice.connectorVersion !== CAMERA_CONNECTOR_VERSION ? (
+                    <span className="text-amber-700 dark:text-amber-400"> · outdated — reinstall below</span>
+                  ) : null}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  On the Mac, look for <span className="font-medium">Cam ●</span> in the menu bar while the
+                  connector is running (click it for NDI names). Local Network must be allowed for{" "}
+                  <span className="font-medium">FloBama Mac Camera</span> — macOS will not let you add it
+                  manually; open the app once so it appears in System Settings → Privacy &amp; Security → Local
+                  Network.
+                </p>
+              </div>
+              <Badge
+                variant={link.tone === "ok" ? "default" : "secondary"}
+                className={cn(
+                  link.tone === "error" && "bg-destructive text-destructive-foreground",
+                  link.tone === "warn" && "bg-amber-600 text-white",
+                )}
+              >
+                {link.label}
+              </Badge>
+            </div>
+
+            <div className="mt-4 rounded-lg border bg-muted/30 p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-sm font-semibold tracking-wide uppercase">NDI sources on Mac</h3>
+                <p className="text-xs text-muted-foreground">
+                  {activeDevice?.discoveredNdi?.length
+                    ? `${activeDevice.discoveredNdi.length} broadcast source${activeDevice.discoveredNdi.length === 1 ? "" : "s"}`
+                    : link.online
+                      ? "None reported yet"
+                      : "Waiting for Mac heartbeat"}
+                </p>
+              </div>
+              {activeDevice?.discoveredNdi && activeDevice.discoveredNdi.length > 0 ? (
+                <ul className="mt-3 space-y-2">
+                  {activeDevice.discoveredNdi.map((source) => (
+                    <li
+                      key={source.sourceKey}
+                      className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border bg-background px-3 py-2 text-sm"
+                    >
+                      <div>
+                        <p className="font-medium">{source.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {source.urlAddress || "No URL address reported"}
+                          {" · "}
+                          <span className="font-mono">{source.sourceKey}</span>
+                        </p>
+                      </div>
+                      <Badge variant="secondary">Live on LAN</Badge>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {link.online
+                    ? activeDevice?.connectorVersion &&
+                      activeDevice.connectorVersion !== CAMERA_CONNECTOR_VERSION
+                      ? `Mac is on connector ${activeDevice.connectorVersion}, which cannot report NDI correctly. Reinstall Mac Camera ${CAMERA_CONNECTOR_VERSION} (delete the old app in Applications first).`
+                      : "The Mac has not listed any NDI broadcasts yet. Allow Local Network for FloBama Mac Camera, and confirm cameras/Ecamm are publishing NDI on the same LAN."
+                    : `Pair and start Mac Camera ${CAMERA_CONNECTOR_VERSION} to see LAN NDI source names here.`}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-4">
+              <MacCameraDownload connectorVersion={activeDevice?.connectorVersion} />
+            </div>
+
+            {canConfigure ? (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    startTransition(async () => {
+                      const result = await createCameraPairingCodeAction();
+                      if (!result.ok) toast.error(result.message);
+                      else {
+                        setPairingCode(result.pairingCode ?? null);
+                        toast.success(result.message);
+                        router.refresh();
+                      }
+                    });
+                  }}
+                >
+                  {pending ? "Creating…" : "Create pairing code"}
+                </Button>
+                {activeDevice && !activeDevice.revokedAt ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => {
+                      startTransition(async () => {
+                        const result = await revokeCameraDeviceAction({ deviceId: activeDevice.id });
+                        if (!result.ok) toast.error(result.message);
+                        else {
+                          toast.success(result.message);
+                          router.refresh();
+                        }
+                      });
+                    }}
+                  >
+                    Revoke Mac credential
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {pairingCode ? (
+              <div className="mt-4 rounded-lg border border-dashed bg-muted/40 p-4">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">One-time pairing code</p>
+                <p className="mt-1 font-mono text-2xl tracking-[0.25em]">{pairingCode}</p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  On the Mac: open the FloBama Mac Camera app from the .dmg and enter this code when prompted.
+                  API base should be{" "}
+                  <span className="font-mono text-xs">{apiBase || "(set NEXT_PUBLIC_SITE_URL)"}</span>
+                </p>
+              </div>
+            ) : null}
+          </section>
+          <CameraInventoryForm inventory={inventory} canEdit={canOperate} />
+        </div>
+      </details>
     </div>
   );
 }

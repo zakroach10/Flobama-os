@@ -388,7 +388,7 @@ async function run() {
   const reportCamera = (camera) => {
     const report=toReport(camera);
     if (!roomMedia || !selectRoomSource(camera.sourceKey)) return report;
-    return {...report,supportsPtz:true,supportsZoom:true,capabilities:{...report.capabilities,ptz:true,zoom:true,roomView:true}};
+    return {...report,supportsPtz:true,supportsZoom:true,supportsPresets:true,supportsPresetSave:false,capabilities:{...report.capabilities,ptz:true,zoom:true,roomView:true,roomPresetRecall:true,presets:true,presetSave:false}};
   };
   let pendingRoomCommandResults = [];
   let lastNdiLog = "";
@@ -531,7 +531,7 @@ async function run() {
       const now = Date.now();
       for (const command of commands) {
         const roomSource = selectRoomSource(command.sourceKey);
-        if (roomSource && ["ptz_move", "ptz_zoom", "ptz_stop"].includes(command.kind)) continue;
+        if (roomSource && ["ptz_move", "ptz_zoom", "ptz_stop", "ptz_preset_recall"].includes(command.kind)) continue;
         if (Date.parse(command.expiresAt) <= now) {
           commandResults.push({
             id: command.id,

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { applyCameraLabels } from "@/lib/cameras/view-labels";
 import type { Database } from "@/lib/database.types";
 import { toStaffCameraSource, toStaffInventoryItem, type CameraSourceRow } from "@/lib/cameras/map";
 import { describeCameraConnectorLink, isMissingCameraRelation } from "@/lib/cameras/status";
@@ -99,6 +100,7 @@ export async function listCameraDevices(supabase: Client, venueId: string) {
 }
 
 export async function listCameraSources(supabase: Client, venueId: string) {
+  const profiles = supabase.from("camera_view_labels").select("source_key, slot, label").eq("venue_id", venueId);
   const { data, error } = await supabase
     .from("camera_sources")
     .select(
@@ -133,7 +135,7 @@ export async function listCameraSources(supabase: Client, venueId: string) {
           inventory_id: null,
         }),
       );
-      return { cameras, missingTable: false, error: null };
+      return { cameras: applyCameraLabels(cameras, (await profiles).data ?? []), missingTable: false, error: null };
     }
     return {
       cameras: [] as StaffCameraSource[],
@@ -143,7 +145,7 @@ export async function listCameraSources(supabase: Client, venueId: string) {
   }
 
   const cameras = (data ?? []).map((row) => toStaffCameraSource(row as CameraSourceRow));
-  return { cameras, missingTable: false, error: null };
+  return { cameras: applyCameraLabels(cameras, (await profiles).data ?? []), missingTable: false, error: null };
 }
 
 export async function listCameraInventory(supabase: Client, venueId: string) {
