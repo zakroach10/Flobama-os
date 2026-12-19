@@ -139,7 +139,7 @@ function toReport(camera) {
   return rest;
 }
 
-async function publishStatus(config, cameras, controlledKeys, syncOk, ndiNote, discoveredNdi = []) {
+async function publishStatus(config, cameras, controlledKeys, syncOk, ndiNote, discoveredNdi = [], roomReady = false) {
   const onlineCount = cameras.filter((c) => c.online).length;
   const pendingNdi = cameras.filter((c) => c.linkStatus === "ndi_pending").length;
   const liveNdi = cameras.filter((c) => c.linkStatus === "ndi_live").length;
@@ -169,6 +169,8 @@ async function publishStatus(config, cameras, controlledKeys, syncOk, ndiNote, d
     title,
     detail,
     syncOk,
+    processId:process.pid,
+    roomReady,
     cameraCount: cameras.length,
     onlineCount,
     pendingNdi,
@@ -481,8 +483,9 @@ async function run() {
       };
 
       // Status detail for the server; menu bar Connected only after a 2xx response.
+      const roomReady = Boolean(roomMedia && cameras.some(c=>selectRoomSource(c.sourceKey)));
       const statusDetailForServer = [
-        roomMedia && cameras.some(c=>selectRoomSource(c.sourceKey)) ? "Room View ready · PTZ takeover v1" : "",
+        roomReady ? "Room View ready · PTZ takeover v1" : "",
         `Mac ${VERSION}`,
         ndiNote,
         discoveredNdi.length ? `${discoveredNdi.length} NDI on LAN` : "0 NDI on LAN",
@@ -535,7 +538,7 @@ async function run() {
           if (roomUpdates.get(update.sessionId) === update) roomUpdates.delete(update.sessionId);
         }
       }
-      await publishStatus(config, cameras, controlledKeys, true, ndiNote, discoveredNdi);
+      await publishStatus(config, cameras, controlledKeys, true, ndiNote, discoveredNdi, roomReady);
 
       const desired = await response.json();
       inventory = desired.inventory ?? [];

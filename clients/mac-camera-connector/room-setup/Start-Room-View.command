@@ -27,6 +27,7 @@ SDK="${NDI_SDK_DIR:-/Library/NDI SDK for Apple}"
 [[ -f "$SDK/include/Processing.NDI.Lib.h" ]] || { echo "Install the official NDI SDK for Apple before starting Room View."; exit 1; }
 xcode-select -p >/dev/null 2>&1 || { echo "Install Apple Command Line Tools before compiling the NDI helper."; exit 1; }
 
+
 # Never replace a running standalone camera connector or reuse its token concurrently.
 if [[ -r "$SUPPORT/connector.pid" ]]; then
   prior="$(tr -d '[:space:]' < "$SUPPORT/connector.pid")"
@@ -36,6 +37,38 @@ if [[ -r "$SUPPORT/connector.pid" ]]; then
   fi
 fi
 
+# Settings explicitly selects an existing paired production worker. Never ask
+# for a pairing code, look at other environments, or change the local PTZ block.
+settings=0
+case "${1:-}" in
+  --prepare-settings|--start-settings)
+    [[ "$SCRIPT_BUNDLE" == "$BUNDLE" ]] || { echo "Use the staged worker bundle."; exit 1; }
+    settings=1; CONFIG="$SUPPORT/room-view-pilot.config.json"
+    "$NODE" --input-type=module -e '
+      import {readFileSync} from "node:fs";
+      try {
+        const c=JSON.parse(readFileSync(process.argv[1],"utf8"));
+        if(c.apiBase!=="https://admin.flobamadowntown.com"||typeof c.token!=="string"||!c.token)process.exit(1);
+      } catch { process.exit(1); }' "$CONFIG" || { echo "The existing booth pairing could not be verified."; exit 1; }
+    if [[ "$1" == --prepare-settings ]]; then
+      umask 077
+      (cd "$BUNDLE" && npm ci --omit=dev --ignore-scripts --no-bin-links --no-fund --no-audit)
+      tmp="$(mktemp "$BUNDLE/room-native.XXXXXX")"
+      trap 'rm -f "$tmp"' EXIT
+      NDI_SDK_DIR="$SDK" ROOM_NATIVE_OUTPUT="$tmp" bash "$BUNDLE/native/build.sh"
+      mv "$tmp" "$BUNDLE/room-native-settings"
+      exit 0
+    fi
+    [[ -x "$BUNDLE/room-native-settings" && -d "$BUNDLE/node_modules" ]] ||
+      { echo "Prepare the worker before starting it."; exit 1; }
+    ;;
+esac
+
+if [[ "$settings" == 1 ]]; then
+  pilot=1
+  second=""
+  IFS= read -r first
+else
 printf 'FloBama Room View worker %s\n' "$VERSION"
 printf '%s\n' 'Room View is a single-view LAN pilot. Set it up on an idle booth or test Mac.' 'This does not change the LED wall, OBS, or Ecamm. External movement starts blocked.'
 printf 'Type TEST ROOM VIEW for the bench, or PILOT ROOM VIEW for the FloBama booth: '
@@ -51,6 +84,7 @@ second=""
 if [[ "$pilot" == 0 ]]; then
   printf 'Exact NDI name for camera 2 (optional): '
   IFS= read -r second
+fi
 fi
 export FLOBAMA_ROOM_VIEW_NDI_SOURCES
 FLOBAMA_ROOM_VIEW_NDI_SOURCES="$("$NODE" --input-type=module -e '
@@ -71,7 +105,7 @@ clean() {
 }
 trap clean EXIT
 trap 'exit 130' INT TERM
-touch "$SUPPORT/external-control-disabled"
+[[ "$settings" == 1 ]] || touch "$SUPPORT/external-control-disabled"
 if [[ ! -f "$CONFIG" ]]; then
   if [[ "$pilot" == 1 ]]; then
     origin="https://admin.flobamadowntown.com"
@@ -108,10 +142,15 @@ else
       console.error("This saved pairing does not match the selected Room View mode.");process.exit(1);
     }' "$CONFIG" "$pilot"
 fi
+built="$lock/room-native"
+if [[ "$settings" == 1 ]]; then
+  cp "$BUNDLE/room-native-settings" "$built"
+else
 printf '%s\n' 'Installing the pinned connector dependencies in the versioned FloBama worker folder…'
 (cd "$BUNDLE" && npm ci --omit=dev --ignore-scripts --no-bin-links --no-fund --no-audit)
-built="$lock/room-native"
 NDI_SDK_DIR="$SDK" ROOM_NATIVE_OUTPUT="$built" bash "$BUNDLE/native/build.sh"
+
+fi
 mv "$built" "$SUPPORT/room-native"
 FLOBAMA_LAN_ROOM_VIEW=1 "$NODE" "$BUNDLE/index.mjs" "$CONFIG" &
 worker=$!

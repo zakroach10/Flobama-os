@@ -11,3 +11,13 @@ This release adds a five-minute PTZ takeover on **Cameras**, while the owner's s
 5. Check the audit trail for takeover/explicit release. No password or secondary session token should appear. Remove the owner setting or restore the previous worker to disable takeover if needed. Neither affects the feed itself.
 
 The same worker release also adds the cellular motion timing fix. It retains the 900 ms cap on time in the queue and the native stop timer, while allowing up to 1.8 seconds total from phone gesture to booth. Verify the down arrow with a deliberate press over cellular, then rapid direction changes and release, with the booth idle. No test should move a camera during a live show or recording.
+
+## 0.6.17 and later: updating from the Mac app
+
+With an existing booth pairing, open **FloBama OS → Settings → Room View camera worker**.
+The row shows the installed desktop bundle and the running camera worker separately. Select the
+existing NDI feed and choose **Update Room View worker** when the booth is idle. The app prepares
+the dependencies before stopping the identified, versioned Room View process. It doesn't
+change pairing, the camera block or the LED wall runner. Wait for the new worker to show as
+online before testing PTZ in the Cameras page. For first-time pairing, use the documented
+booth setup process.

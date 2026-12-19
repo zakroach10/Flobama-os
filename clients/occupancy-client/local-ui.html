@@ -238,6 +238,14 @@ body.wall-dashboard{overflow:hidden}
 <section id="settingsPanel" hidden><div class="panel">
 <div class="settings-row" id="ndiSettingsRow"><div><h3>NDI camera helper</h3><p id="settingsHelper">Required for AI camera analysis only.</p></div><button class="button" id="repairNDI">Set up / repair NDI</button></div>
 <div class="settings-row" id="roomControlRow" hidden><div><h3>External camera controls</h3><p id="roomControlStatus" role="status">Applies to the updated Mac Camera connector on this Mac; previews are unaffected.</p></div><label><input id="roomControlBlock" type="checkbox" disabled> Block external control</label></div>
+<div class="settings-row" id="roomWorkerRow" hidden><div>
+<h3>Room View camera worker</h3>
+<p id="roomWorkerVersions">Checking the booth worker…</p>
+<p id="roomWorkerMessage" role="status">Updates only Room View. Ecamm and the LED wall stay running.</p>
+<div class="actions"><label>NDI camera <select class="venue-input" id="roomWorkerSource"><option value="">Choose the booth camera</option></select></label>
+<button class="button" id="roomWorkerRefresh">Refresh status</button>
+<button class="button primary" id="roomWorkerInstall" disabled>Update Room View worker</button></div>
+</div></div>
 <div class="settings-row"><div><h3>Venue controls</h3><p>Native account session; permissions are managed by FloBama OS.</p></div><button class="button" data-module="admin">Venue settings</button></div>
 </div>
 <section class="panel" id="runnerSetupPanel" style="margin-top:16px" hidden>
@@ -309,7 +317,7 @@ function showPage(page){
  text("pageSubtitle",{dashboard:"FloBama Music Hall · Mac control station",wall:"Live production · FloBama Music Hall",settings:"Local modules and connection",stage:"Off-air rehearsal · local on this Mac"}[page]);
  if(page==="wall")window.venueUI?.open("wall");
  if(page==="settings"&&current?.desktop?.configureRunner)void refreshDirectWall();
- if(page==="settings")void updateRoomControl("read");
+ if(page==="settings"){void updateRoomControl("read");if(current?.roomWorkerAllowed)void control("roomWorkerStatus");}
 }
 async function updateRoomControl(operation){
  const native=window.webkit?.messageHandlers?.roomViewExternalControl;
@@ -329,6 +337,31 @@ async function updateRoomControl(operation){
  }catch{text("roomControlStatus","Could not read or save the local camera setting.");}
 }
 $("roomControlBlock").onchange=()=>void updateRoomControl($("roomControlBlock").checked?"block":"allow");
+let roomWorkerState=null;
+function showRoomWorker(worker){
+ roomWorkerState=worker;
+ const list=$("roomWorkerSource"),before=list.value;
+ list.replaceChildren(new Option("Choose the booth camera",""));
+ const names=[...new Set([...worker.names,...(worker.source?[worker.source]:[])])];
+ for(const name of names)list.append(new Option(name,name));
+ list.value=names.includes(before)?before:(worker.source|| (names.length===1?names[0]:""));
+ text("roomWorkerVersions","Installed "+worker.installed+" · Running "+(worker.running||"none")+" · "+(worker.online?"Online":"Not verified"));
+ $("roomWorkerInstall").textContent=worker.running===worker.installed?"Restart Room View":"Update Room View worker";
+ refreshRoomWorkerButton();
+}
+function refreshRoomWorkerButton(){
+ $("roomWorkerInstall").disabled=!roomWorkerState?.paired||!roomWorkerState?.bundleReady||
+   roomWorkerState.unknown||roomWorkerState.busy||!$("roomWorkerSource").value;
+}
+$("roomWorkerSource").onchange=refreshRoomWorkerButton;
+$("roomWorkerRefresh").onclick=()=>control("roomWorkerStatus");
+$("roomWorkerInstall").onclick=()=>{
+ if(inFlight||$("roomWorkerInstall").disabled||!confirm("Is the booth idle? This briefly disconnects Room View and its camera controls. Ecamm and the LED wall stay running."))return;
+ $("roomWorkerInstall").disabled=true;
+ text("roomWorkerMessage","Preparing the update. The old worker stays running until setup succeeds.");
+ void control("roomWorkerInstall",{source:$("roomWorkerSource").value,confirmation:"IDLE_ROOM_VIEW_WORKER"});
+};
+
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 function showNativeModule(key){
  if(!current?.desktop?.modules?.includes(key))return;
@@ -440,6 +473,7 @@ function renderDesktop(s){
  $("shortcutTitle").hidden=$("shortcutGrid").hidden=!a?.modules?.includes("server");
  $("ndiSettingsRow").hidden=!s.stageAllowed;
  $("runnerSetupPanel").hidden=$("directWallPanel").hidden=!a?.configureRunner;
+ $("roomWorkerRow").hidden=!s.roomWorkerAllowed;
  $("diagnostics").hidden=!a?.localSettings;
  $("saveRunner").disabled=!a?.localSettings;
  document.querySelector('[data-page="stage"]').hidden=!s.stageAllowed;
@@ -534,13 +568,17 @@ async function control(action,extra={}){
   text("globalMessage","");inFlight=true;
   try{const res=await fetch("control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});const data=await res.json();text("globalMessage",data.message||data.error||"");
   if(data.ok&&data.runnerSetup)fillRunnerSetup(data.runnerSetup);
+  if(data.roomWorker)showRoomWorker(data.roomWorker);
+  if(action==="roomWorkerStatus"&&data.roomWorker&&!data.roomWorker.paired)
+    text("roomWorkerMessage","This Mac does not have an existing booth Room View pairing.");
+  if(action==="roomWorkerInstall"||action==="roomWorkerStatus"&&!data.ok)text("roomWorkerMessage",data.message||data.error||"Could not reach the camera worker.");
   if(action==="runnerOpen")text("runnerSetupStatus",data.message||data.error||"Could not start Local Runner.");
   if(data.ok&&data.restart){
     if(window.webkit?.messageHandlers?.restartForUpdate)window.webkit.messageHandlers.restartForUpdate.postMessage("restart");
     else text("globalMessage","Restart the Mac app to continue.");
   }
   return data;}
-  catch{text("globalMessage","Could not reach the local client.");}
+  catch{text("globalMessage","Could not reach the local client.");if(action==="roomWorkerInstall")text("roomWorkerMessage","Could not reach the local client. Refresh status before retrying.");}
   finally{inFlight=false;await poll()}
 }
 async function poll(){

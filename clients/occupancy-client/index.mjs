@@ -9,6 +9,7 @@ import { createUpdater } from "./updater.mjs";
 import { readWallQueue,readWallImage,openWallMonitorVideo } from "./wall-queue.mjs";
 import { directWallPlayerPort, prepareAutomaticWall } from "./direct-wall.mjs";
 import { readRunnerSetup,saveRunnerSetup,runnerPortInUse } from "./runner-setup.mjs";
+import { roomWorkerSettings } from "./room-worker-settings.mjs";
 import { createManagedRunner } from "./managed-runner.mjs";
 import { createDesktopAuthorization } from "./desktop-session.mjs";
 import { readRunnerStatus } from "./venue-desktop.mjs";
@@ -38,6 +39,8 @@ let updating=false;
 const installedVersion=(await readFile(resolve(here,"VERSION"),"utf8")).trim();
 const updater=createUpdater({configDir,current:installedVersion});
 const managedRunner=createManagedRunner({entry:resolve(configDir,"runner-bundles",installedVersion,"index.mjs"),logFile:resolve(configDir,"logs","runner.log")});
+const roomWorker=roomWorkerSettings({configDir,current:installedVersion});
+const canManageRoom=actor=>!updating&&process.platform==="darwin"&&actor?.role==="admin"&&actor.localSettings&&actor.modules.includes("cameras");
 const stageActor=()=>{
   const actor=desktop.active();
   return process.platform==="darwin"&&!updating&&actor?.role==="admin"
@@ -67,6 +70,7 @@ const monitoringTimers=[
 ];
 const state=()=>{const actor=desktop.active();return {
   stageAllowed:Boolean(stageActor()),
+  roomWorkerAllowed:Boolean(canManageRoom(actor)),
   wall:canViewWall()&&wallQueue&&Date.now()-wallQueue.at<8000?{...wallQueue,
     monitor:wallQueue.monitor?{id:wallQueue.monitor.id,loop:wallQueue.monitor.loop,offset:wallQueue.monitor.offset,clockKey:wallQueue.monitor.clockKey}:null,
     items:wallQueue.items.map(({previewAsset,monitorAsset,...item})=>({...item,hasPreview:Boolean(previewAsset)}))}:null,
@@ -112,7 +116,7 @@ const ui=await startLocalUi({
       catch(error){return {ok:false,message:error.message};}
     }
     if(input.action==="updateInstall"){
-      if(updating||runnerSetupBusy||process.platform!=="darwin")return {ok:false,message:"Finish setup before updating on the Mac."};
+      if(updating||runnerSetupBusy||roomWorker.isBusy()||process.platform!=="darwin")return {ok:false,message:"Finish setup before updating on the Mac."};
       updating=true;stage.stop();
       try{await updater.stage(input.version);return {ok:true,message:updater.state().message,restart:true};}
       catch(error){updating=false;return {ok:false,message:error.message};}
@@ -120,6 +124,17 @@ const ui=await startLocalUi({
     if(updating)return {ok:false,message:"Update in progress. Rehearsal previews are disabled."};
     const actor=desktop.active();
     if(!actor)return {ok:false,message:"Sign in to FloBama OS before using venue tools."};
+    if(input.action==="roomWorkerStatus"||input.action==="roomWorkerInstall"){
+      if(!canManageRoom(actor))return {ok:false,message:"Cameras administrator access on this Mac is required."};
+      const authorized=()=>desktop.active()?.userId===actor.userId&&canManageRoom(desktop.active());
+      if(input.action==="roomWorkerInstall"){
+        if(input.confirmation!=="IDLE_ROOM_VIEW_WORKER")return {ok:false,message:"Confirm the booth is idle first."};
+        const result=await roomWorker.replace({source:input.source,authorized});
+        return authorized()?{...result,roomWorker:await roomWorker.status()}:result;
+      }
+      const worker=await roomWorker.status();
+      return authorized()?{ok:true,roomWorker:worker}:{ok:false,message:"Desktop authorization changed."};
+    }
     if(typeof input.action==="string"&&input.action.startsWith("stage")){
       if(input.action==="stageStop"){stage.stop();return {ok:true,message:"Stage previews stopped."};}
       const user=stageActor();

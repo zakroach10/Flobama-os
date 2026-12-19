@@ -50,7 +50,7 @@ fi
 # Upgrade/fresh installation stops only the desktop control service and disarms cameras.
 rm -f "$APP/armed.json" "$APP/ui.json"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/stage-preview.mjs" "$SRC/stage-director.mjs" "$SRC/stage-ecamm.mjs" "$SRC/stage-ui.js" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/managed-runner.mjs" "$SRC/direct-wall.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$SRC/venue-ui.js" "$APP/client/"
+cp "$SRC/VERSION" "$SRC/index.mjs" "$SRC/stage-preview.mjs" "$SRC/stage-director.mjs" "$SRC/stage-ecamm.mjs" "$SRC/stage-ui.js" "$SRC/wall-queue.mjs" "$SRC/runner-setup.mjs" "$SRC/managed-runner.mjs" "$SRC/room-worker-settings.mjs" "$SRC/direct-wall.mjs" "$SRC/desktop-session.mjs" "$SRC/venue-desktop.mjs" "$SRC/updater.mjs" "$SRC/local-ui.mjs" "$SRC/local-ui.html" "$SRC/venue-ui.js" "$APP/client/"
 rm -f "$APP/client/lib.mjs" "$APP/client/live-monitor.mjs" "$APP/client/macos/arm.mjs" "$APP/client/native/occupancy-native"
 if [[ -x "$staging/stage-native" ]]; then
   cp "$staging/stage-native" "$APP/client/native/stage-native"
