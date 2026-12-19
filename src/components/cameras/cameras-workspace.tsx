@@ -222,9 +222,16 @@ export function CamerasWorkspace({
                         setSelectedId(camera.id);
                         if (canOperate && !acceptsRoomView(camera)) {
                           void startPreview(camera.id);
-                        } else if (previewSessionId) {
-                          void endCameraPreviewAction({sessionId:previewSessionId});
-                          setPreviewSessionId(null);
+                        } else {
+                          if (previewSessionId) {
+                            void endCameraPreviewAction({sessionId:previewSessionId});
+                            setPreviewSessionId(null);
+                          }
+                          if (acceptsRoomView(camera) && window.matchMedia("(max-width: 1023px)").matches) {
+                            window.requestAnimationFrame(() => {
+                              document.getElementById("camera-live")?.scrollIntoView({behavior:"smooth",block:"start"});
+                            });
+                          }
                         }
                       }}
                       className={cn(
@@ -361,7 +368,7 @@ export function CamerasWorkspace({
                     : (selected.supportsPresets ? selected.capabilities.presetsList : [])}
                   supportsZoom={selected.supportsZoom}
                   supportsFocus={!roomEligible && selected.supportsFocus}
-                  supportsPresetSave={false}
+                  supportsPresetSave={!selected.capabilities.roomView && selected.supportsPresetSave}
                   disabled={
                     (roomEligible && liveCameraId!==selected.id) ||
                     !link.online ||
