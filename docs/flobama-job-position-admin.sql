@@ -3,6 +3,8 @@
 begin;
 
 alter table public.job_positions
+  add column role_bundle public.staff_role,
+  add constraint job_position_bundle_check check (role_bundle is null or (role_bundle in ('manager','viewer') and cardinality(permissions) = 0)),
   add constraint job_position_non_null_grants check (
     array_position(menus, null) is null and array_position(permissions, null) is null
   );
@@ -23,21 +25,21 @@ revoke all on public.job_position_template_audit from public, anon, authenticate
 -- Only the application service role can expose these RPCs. The actor value must
 -- come from the application's verified staff session, never from a form body.
 create function public.job_position_admin_list(p_venue_id uuid, p_actor_id uuid)
-returns table (id uuid, name text, menus text[], permissions text[], revision bigint)
+returns table (id uuid, name text, menus text[], permissions text[], revision bigint, role_bundle public.staff_role)
 language plpgsql security definer stable set search_path = '' as $$
 begin
   if not exists (select 1 from public.venue_memberships m
     where m.venue_id = p_venue_id and m.user_id = p_actor_id and m.role = 'admin') then
     raise exception using errcode = '42501', message = 'Only venue admins can view job positions.';
   end if;
-  return query select p.id, p.name, p.menus, p.permissions, p.revision
+  return query select p.id, p.name, p.menus, p.permissions, p.revision, p.role_bundle
     from public.job_positions p where p.venue_id = p_venue_id order by lower(p.name);
 end;
 $$;
 
 create function public.job_position_admin_save(
   p_venue_id uuid, p_actor_id uuid, p_position_id uuid, p_revision bigint,
-  p_name text, p_menus text[], p_permissions text[]
+  p_name text, p_menus text[], p_permissions text[], p_role_bundle public.staff_role
 ) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -71,8 +73,8 @@ begin
   end loop;
   if p_position_id is null then
     if p_revision is not null then raise exception using errcode = '22023', message = 'A new position cannot have a revision.'; end if;
-    insert into public.job_positions (venue_id, name, menus, permissions)
-      values (p_venue_id, p_name, p_menus, p_permissions) returning * into saved;
+    insert into public.job_positions (venue_id, name, menus, permissions, role_bundle)
+      values (p_venue_id, p_name, p_menus, p_permissions, p_role_bundle) returning * into saved;
   else
     select * into previous from public.job_positions
       where venue_id = p_venue_id and id = p_position_id for update;
@@ -83,7 +85,7 @@ begin
     if exists (select 1 from public.job_position_assignments where venue_id = p_venue_id and position_id = p_position_id) then
       raise exception using errcode = '55000', message = 'This position has assigned staff and cannot be edited here.';
     end if;
-    update public.job_positions set name = p_name, menus = p_menus, permissions = p_permissions,
+    update public.job_positions set name = p_name, menus = p_menus, permissions = p_permissions, role_bundle = p_role_bundle,
         revision = revision + 1, updated_at = now()
       where venue_id = p_venue_id and id = p_position_id returning * into saved;
   end if;
@@ -93,8 +95,8 @@ end;
 $$;
 
 revoke all on function public.job_position_admin_list(uuid, uuid) from public, anon, authenticated, service_role;
-revoke all on function public.job_position_admin_save(uuid, uuid, uuid, bigint, text, text[], text[]) from public, anon, authenticated, service_role;
+revoke all on function public.job_position_admin_save(uuid, uuid, uuid, bigint, text, text[], text[], public.staff_role) from public, anon, authenticated, service_role;
 grant execute on function public.job_position_admin_list(uuid, uuid) to service_role;
-grant execute on function public.job_position_admin_save(uuid, uuid, uuid, bigint, text, text[], text[]) to service_role;
+grant execute on function public.job_position_admin_save(uuid, uuid, uuid, bigint, text, text[], text[], public.staff_role) to service_role;
 
 commit;

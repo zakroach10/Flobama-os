@@ -11,8 +11,8 @@ import { ServerStationAdminPanel } from "@/components/settings/server-station-ad
 import { getPublicAppUrl, isServiceRoleConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { listVenueStaff, withWallOpsMenus } from "@/lib/queries/staff";
-import { canManageStaff, canConfigureServerStation, canManageVenueSettings } from "@/lib/auth/permissions";
-import { isMissingWallOpsColumn } from "@/lib/auth/wall-ops";
+import { canManageStaff, canConfigureServerStation, canManageVenueSettings, isMasterAdminEmail } from "@/lib/auth/permissions";
+import { isMissingWallOpsColumn, isWallOpsAccount } from "@/lib/auth/wall-ops";
 import { isMissingServerStationRelation } from "@/lib/auth/server-station";
 import { getServerStationSettings } from "@/lib/server-station/settings";
 import { ErrorState } from "@/components/states";
@@ -191,7 +191,15 @@ export default async function SettingsPage({
                 wallOpsReady={wallOpsReady}
               />
             )}
-            {jobPositions ? <JobPositionEditor positions={jobPositions.positions} ready={jobPositions.ready} /> : null}
+            {jobPositions ? <JobPositionEditor
+              positions={jobPositions.positions}
+              ready={jobPositions.ready}
+              assignments={jobPositions.assignments}
+              staff={members.filter((m) => (m.role === "manager" || m.role === "viewer") &&
+                m.userId !== context.userId && !isMasterAdminEmail(m.email) &&
+                !isWallOpsAccount({ userId: m.userId, email: m.email, wallOpsUserId })
+              ).map((m) => ({ id: m.userId, name: m.displayName, role: m.role }))}
+            /> : null}
             <details className="rounded-lg border p-4">
               <summary className="cursor-pointer font-medium">Role and permission guide</summary>
               <div className="mt-4"><RolePermissionGuide /></div>

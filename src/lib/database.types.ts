@@ -3344,7 +3344,15 @@ export type Database = {
     Functions: {
       job_position_admin_list: {
         Args: { p_venue_id: string; p_actor_id: string };
-        Returns: { id: string; name: string; menus: string[]; permissions: string[]; revision: number }[];
+        Returns: { id: string; name: string; menus: string[]; permissions: string[]; revision: number; role_bundle: "manager" | "viewer" | null }[];
+      };
+      job_position_admin_assignments: {
+        Args: { p_venue_id: string; p_actor_id: string };
+        Returns: { user_id: string; position_id: string }[];
+      };
+      job_position_admin_assign: {
+        Args: { p_venue_id: string; p_actor_id: string; p_target_id: string; p_position_id: string | null; p_revision: number | null; p_expected_position_id: string | null; p_wall_ops_email: string | null };
+        Returns: undefined;
       };
       job_position_admin_save: {
         Args: {
@@ -3355,6 +3363,7 @@ export type Database = {
           p_name: string;
           p_menus: string[];
           p_permissions: string[];
+          p_role_bundle: "manager" | "viewer" | null;
         };
         Returns: undefined;
       };
