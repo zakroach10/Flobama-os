@@ -20,6 +20,7 @@ import { LED_PLAYLIST_DEFAULT_SECONDS, LED_WALL_PLAYLISTS_SQL } from "@/lib/cons
 import type { LedWallSceneRow } from "@/lib/queries/led-wall";
 import { houseLedScenes } from "@/lib/screens/artist-led";
 import { ledSceneDetail } from "@/lib/screens/led-wall";
+import { webWallHref } from "@/lib/screens/web-wall-navigation";
 import type { StaffLedPlaylist, StaffLedPlaylistItem } from "@/lib/screens/led-playlists";
 
 export function LedPlaylistsPanel({
@@ -80,7 +81,7 @@ export function LedPlaylistsPanel({
             value={selectedPlaylistId ?? ""}
             onChange={(e) => {
               const id = e.target.value;
-              router.replace(id ? `/screens?ledPlaylist=${id}` : "/screens", { scroll: false });
+              router.replace(webWallHref("schedule", id || undefined), { scroll: false });
             }}
           >
             {playlists.length === 0 ? <option value="">No playlists yet</option> : null}
@@ -122,7 +123,7 @@ export function LedPlaylistsPanel({
                   if (!result.ok) toast.error(result.message);
                   else {
                     toast.success(result.message);
-                    router.replace("/screens", { scroll: false });
+                    router.replace(webWallHref("schedule"), { scroll: false });
                     router.refresh();
                   }
                 })
@@ -145,7 +146,7 @@ export function LedPlaylistsPanel({
               else {
                 toast.success(result.message);
                 setName("");
-                if (result.id) router.replace(`/screens?ledPlaylist=${result.id}`, { scroll: false });
+                if (result.id) router.replace(webWallHref("schedule", result.id), { scroll: false });
                 router.refresh();
               }
             });

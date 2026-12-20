@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { canConfigureLedWall, canManageScreensControls } from "@/lib/auth/permissions";
+import { authorizeLedWallActivate, canConfigureLedWall, canManageScreensControls } from "@/lib/auth/permissions";
 import { isWallOpsShell } from "@/lib/auth/menus";
 import { LED_WALL_SQL, TRIVIA_SQL } from "@/lib/constants";
 import { getPublicAppUrl, getPublicSupabaseEnv, getTriviaPublicUrl } from "@/lib/env";
@@ -41,13 +41,15 @@ import { isAgentStale } from "@/lib/screens/led-wall";
 import { listPreloadPins, listPreloadReports, preloadReportSummary } from "@/lib/screens/led-preload-data";
 import { authorizePerformanceConfigure, authorizePerformancePlayback } from "@/lib/auth/permissions";
 import { triviaWallShareUrl } from "@/lib/trivia/wall-share";
+import { webWallHref, webWallSection, webWallSections } from "@/lib/screens/web-wall-navigation";
+import { formatVenueTime } from "@/lib/timezone";
 
 export const dynamic = "force-dynamic";
 
 export default async function ScreensPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; playlist?: string; ledPlaylist?: string }>;
+  searchParams: Promise<{ tab?: string; playlist?: string; ledPlaylist?: string; wall?: string }>;
 }) {
   const context = await getStaffContext();
   if (context.status !== "ok") redirect("/wall?next=/screens&reason=expired");
@@ -62,6 +64,7 @@ export default async function ScreensPage({
 
   const params = await searchParams;
   const requested = params.tab;
+  const wallSection = webWallSection(params.wall, Boolean(params.ledPlaylist), canConfigure, canProgram);
   const tab: ScreensTab =
     !wallOps && requested === "trivia"
       ? "trivia"
@@ -140,19 +143,19 @@ export default async function ScreensPage({
     return <ErrorState title="Could not load artist LED configs" description={artistLedRes.error} />;
   }
   const ledSettings = settingsRes.error ? null : settingsRes.settings;
-  if (adsRes?.error) return <ErrorState title="Could not load ads" description={adsRes.error} />;
-  if (playlistsRes.error) return <ErrorState title="Could not load playlists" description={playlistsRes.error} />;
-  if (specialsRes.error) return <ErrorState title="Could not load specials" description={specialsRes.error} />;
+  if (tab === "vertical" && adsRes?.error) return <ErrorState title="Could not load ads" description={adsRes.error} />;
+  if (tab === "vertical" && playlistsRes.error) return <ErrorState title="Could not load playlists" description={playlistsRes.error} />;
+  if (tab === "vertical" && specialsRes.error) return <ErrorState title="Could not load specials" description={specialsRes.error} />;
   if (ledPlaylistsRes.error) {
     return <ErrorState title="Could not load LED playlists" description={ledPlaylistsRes.error} />;
   }
   if (displaySignalRes.error) {
     return <ErrorState title="Could not load wall refresh status" description={displaySignalRes.error} />;
   }
-  if (packsRes.error) {
+  if (tab === "trivia" && packsRes.error) {
     return <ErrorState title="Could not load trivia packs" description={packsRes.error} />;
   }
-  if (triviaSessionRes.error) {
+  if (tab === "trivia" && triviaSessionRes.error) {
     return <ErrorState title="Could not load trivia session" description={triviaSessionRes.error} />;
   }
 
@@ -164,7 +167,7 @@ export default async function ScreensPage({
     canProgram && selectedPlaylist && !playlistsRes.missingTable
       ? await listStaffPlaylistItems(supabase, context.venue.id, selectedPlaylist.id)
       : { items: [], missingTable: playlistsRes.missingTable, error: null as string | null };
-  if (itemsRes.error) return <ErrorState title="Could not load playlist items" description={itemsRes.error} />;
+  if (tab === "vertical" && itemsRes.error) return <ErrorState title="Could not load playlist items" description={itemsRes.error} />;
 
   const activeLedPlaylistId = runtimeRes.runtime?.active_playlist_id ?? null;
   const selectedLedPlaylist =
@@ -176,7 +179,7 @@ export default async function ScreensPage({
     selectedLedPlaylist && !ledPlaylistsRes.missingTable
       ? await listStaffLedPlaylistItems(supabase, context.venue.id, selectedLedPlaylist.id)
       : { items: [], missingTable: ledPlaylistsRes.missingTable, error: null as string | null };
-  if (ledItemsRes.error) {
+  if ((wallOps || (tab === "led" && wallSection === "schedule")) && ledItemsRes.error) {
     return <ErrorState title="Could not load LED playlist items" description={ledItemsRes.error} />;
   }
 
@@ -237,47 +240,55 @@ export default async function ScreensPage({
     );
   }
 
+  const selectedScene = scenes.find((scene) => scene.id === activeSceneId);
+  const selectedProgram = ledPlaylistsRes.playlists.find((playlist) => playlist.id === activeLedPlaylistId);
+  const nextShow = todayLedRes.listings.find((listing) => Date.parse(listing.startsAt) > Date.now());
+  const refresh = <RefreshWallButton missingTable={displaySignalRes.missingTable} lastRequestedAt={displaySignalRes.signal?.reloadRequestedAt ?? null} />;
+
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Screens</h1>
-            {canConfigure && <Link href="/screens/media" className="inline-flex min-h-9 items-center text-sm font-medium text-primary hover:underline">Media Library</Link>}
-            <p className="text-muted-foreground">
-              Run today’s artist schedule and ad roll on the LED wall, or switch to vertical playlists and trivia.
-            </p>
-          </div>
-          <RefreshWallButton
-            missingTable={displaySignalRes.missingTable}
-            lastRequestedAt={displaySignalRes.signal?.reloadRequestedAt ?? null}
-          />
+    <div className="mx-auto max-w-6xl space-y-5 pb-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{tab === "led" ? "LED Wall" : "Screens"}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Run the wall, plan what plays next, and manage your displays.</p>
         </div>
+        {canConfigure && <Link href="/screens/media" className="inline-flex min-h-10 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Media Library</Link>}
       </header>
       <ScreensWorkspace
         defaultTab={tab}
         showVertical={canProgram}
         showTrivia
         led={
-          <>
-            <LedPreloadPanel
-              scenes={preloadScenes}
-              pinnedIds={preloadPinsRes.sceneIds}
-              reports={preloadReports}
-              missingTable={preloadMissingTable}
-            />
-            <LedSchedulePanel
-              listings={todayLedRes.listings}
-              artistConfigs={artistLedRes.configs}
-              playlists={ledPlaylistsRes.playlists}
-              defaultPlaylistId={ledSettings?.default_playlist_id ?? null}
-              activeSceneId={activeSceneId}
-              activePlaylistId={activeLedPlaylistId}
-              missingColumn={todayLedRes.missingColumn || artistLedRes.missingColumn}
-              canConfigure={canConfigure}
-              timeZone={context.venue.timezone}
-            />
+          <div className="space-y-4">
+            <nav aria-label="LED Wall sections" className="flex flex-wrap gap-1 rounded-lg border bg-card p-1">
+              {webWallSections(canConfigure, canProgram).map(({ key, label }) => (
+                <Link key={key} href={webWallHref(key, params.ledPlaylist)}
+                  aria-current={key === wallSection ? "page" : undefined}
+                  className="inline-flex min-h-10 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground">
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            {wallSection === "live" && (
+              <section className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-3" aria-label="Wall status">
+                <div className="min-w-0">
+                  <h2 className="text-xs font-medium text-muted-foreground">Selected output</h2>
+                  <p className="mt-1 break-words font-semibold">{selectedScene?.title ?? selectedProgram?.name ?? "Nothing selected"}</p>
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-xs font-medium text-muted-foreground">Booth connection</h2>
+                  <p className="mt-1 break-words text-sm">{runner.label}</p>
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-xs font-medium text-muted-foreground">Next on the schedule</h2>
+                  <p className="mt-1 break-words text-sm">{nextShow ? `${formatVenueTime(nextShow.startsAt, context.venue.timezone)} · ${nextShow.title}` : "No later shows today"}</p>
+                  <Link href={webWallHref("schedule")} className="mt-1 inline-block text-sm text-primary hover:underline">Open schedule & playlists</Link>
+                </div>
+              </section>
+            )}
+            {(wallSection === "live" || wallSection === "scenes" || wallSection === "setup") && (
             <LedWallPanel
+              view={wallSection === "setup" ? "setup" : wallSection === "scenes" ? "scenes" : "live"}
               scenes={scenes}
               activeSceneId={activeSceneId}
               agent={agentRes.agent}
@@ -293,6 +304,19 @@ export default async function ScreensPage({
               hasTriviaScene={scenes.some((scene) => scene.kind === "trivia")}
               triviaWallUrl={triviaWallUrl}
             />
+            )}
+            {wallSection === "schedule" && <>
+            <LedSchedulePanel
+              listings={todayLedRes.listings}
+              artistConfigs={artistLedRes.configs}
+              playlists={ledPlaylistsRes.playlists}
+              defaultPlaylistId={ledSettings?.default_playlist_id ?? null}
+              activeSceneId={activeSceneId}
+              activePlaylistId={activeLedPlaylistId}
+              missingColumn={todayLedRes.missingColumn || artistLedRes.missingColumn}
+              canConfigure={canConfigure}
+              timeZone={context.venue.timezone}
+            />
             <LedPlaylistsPanel
               playlists={ledPlaylistsRes.playlists}
               items={ledItemsRes.items}
@@ -302,6 +326,12 @@ export default async function ScreensPage({
               missingTable={ledPlaylistsRes.missingTable}
               canConfigure={canConfigure}
             />
+            </>}
+            {wallSection === "setup" && <>
+              <section className="space-y-2 rounded-xl border bg-card p-4">
+                <h2 className="text-lg font-semibold">Display connection</h2>
+                {refresh}
+              </section>
             {canConfigure ? (
               <DisplayDevicesPanel
                 devices={displayDevicesRes.devices}
@@ -315,6 +345,17 @@ export default async function ScreensPage({
                 signalsMissingTable={displaySignalRes.missingTable}
               />
             ) : null}
+            <LedPreloadPanel
+              scenes={preloadScenes}
+              pinnedIds={preloadPinsRes.sceneIds}
+              reports={preloadReports}
+              missingTable={preloadMissingTable}
+            />
+            </>}
+            {wallSection === "live" && authorizeLedWallActivate(context.role).allowed && !canConfigure && (
+              <details className="rounded-lg border p-3"><summary className="mb-2 cursor-pointer text-sm">Connection tools</summary>{refresh}</details>
+            )}
+            {wallSection === "recordings" && <>
             {canProgram ? (
               <PerformanceLibraryPanel
                 recordings={performanceRecordingsRes.recordings}
@@ -333,7 +374,8 @@ export default async function ScreensPage({
                 canPlayback={canPerformancePlayback}
               />
             ) : null}
-          </>
+            </>}
+          </div>
         }
         vertical={
           canProgram && adsRes && takeoverRes ? (
@@ -386,7 +428,7 @@ export default async function ScreensPage({
           />
         }
       />
-      {packsRes.missingTable ? (
+      {tab === "trivia" && packsRes.missingTable ? (
         <p className="text-sm text-muted-foreground">
           Trivia needs {TRIVIA_SQL} applied on the hosted Supabase project.
         </p>

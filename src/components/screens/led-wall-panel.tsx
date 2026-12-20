@@ -42,6 +42,7 @@ export function LedWallPanel({
   supabaseEnv,
   hasTriviaScene = false,
   triviaWallUrl = null,
+  view = "live",
 }: {
   scenes: LedWallSceneRow[];
   activeSceneId: string | null;
@@ -57,27 +58,29 @@ export function LedWallPanel({
   supabaseEnv: PublicSupabaseEnv | null;
   hasTriviaScene?: boolean;
   triviaWallUrl?: string | null;
+  view?: "live" | "scenes" | "setup";
 }) {
   // Artist logos/loops live on artist profiles — keep this list to house scenes only.
   const houseScenes = houseLedScenes(scenes);
-  const visible = canConfigure ? houseScenes : houseScenes.filter((scene) => scene.enabled);
-  const [setupOpen, setSetupOpen] = useState(false);
+  const managing = canConfigure && view === "scenes";
+  const [filter, setFilter] = useState("");
+  const ready = houseScenes.filter((scene) => scene.enabled);
+  const visible = managing ? houseScenes : ready.filter((scene) => scene.title.toLowerCase().includes(filter.trim().toLowerCase()));
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   return (
-    <div className="space-y-8">
-      <section className="space-y-4 rounded-xl border bg-card p-5">
+    <div className="space-y-4">
+      {view !== "setup" && <section className="space-y-4 rounded-xl border bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold">House scenes</h2>
+            <h2 className="text-lg font-semibold">{managing ? "House scene settings" : "House scenes"}</h2>
             <p className="text-sm text-muted-foreground">
-              OBS cuts, uploaded house loops, Trivia, and Audience. Artist logos are managed on each artist
-              profile and appear in Today’s schedule above.
+              {managing ? "Rename, reorder, and enable house scenes. Artist visuals are managed on each artist profile." : "Choose an enabled house scene. Go to Schedule & playlists for artist visuals and ad rotation."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {canConfigure && !hasTriviaScene ? (
+            {managing && !hasTriviaScene ? (
               <Button
                 type="button"
                 variant="outline"
@@ -96,32 +99,31 @@ export function LedWallPanel({
                 {pending ? "Adding…" : "Add Shoals Trivia"}
               </Button>
             ) : null}
-            {canConfigure ? (
-              <Button type="button" variant="outline" onClick={() => setSetupOpen((open) => !open)}>
-                {setupOpen ? "Hide OBS setup" : "OBS Setup"}
-              </Button>
-            ) : null}
           </div>
         </div>
+        {!managing && ready.length > 7 && (
+          <Input type="search" aria-label="Find a house scene" placeholder="Find a house scene" value={filter} onChange={(event) => setFilter(event.target.value)} />
+        )}
         {visible.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {canConfigure ? "No scenes yet. Add one below." : "No scenes are ready yet."}
+            {managing ? "No scenes yet. Add one below." : ready.length ? "No scenes match your search." : "No scenes are ready yet."}
           </p>
         ) : (
-          <ul className="space-y-3">
+          <ul className={managing ? "space-y-3" : "divide-y"}>
             {visible.map((scene) => (
               <SceneRow
                 key={scene.id}
                 scene={scene}
                 active={scene.id === activeSceneId}
-                canConfigure={canConfigure}
+                canConfigure={managing}
+                allowActivate={!managing}
                 scenes={houseScenes}
               />
             ))}
           </ul>
         )}
-      </section>
-      {canConfigure ? (
+      </section>}
+      {canConfigure && view !== "live" ? (
         <AdminLedWall
           agent={agent}
           mediaObsSceneName={mediaObsSceneName}
@@ -132,7 +134,7 @@ export function LedWallPanel({
           timerObsSceneName={timerObsSceneName}
           timerReturnObsSceneName={timerReturnObsSceneName}
           supabaseEnv={supabaseEnv}
-          setupOpen={setupOpen}
+          view={view}
           triviaWallUrl={triviaWallUrl}
         />
       ) : null}
@@ -144,11 +146,13 @@ function SceneRow({
   scene,
   active,
   canConfigure,
+  allowActivate,
   scenes,
 }: {
   scene: LedWallSceneRow;
   active: boolean;
   canConfigure: boolean;
+  allowActivate: boolean;
   scenes: LedWallSceneRow[];
 }) {
   const router = useRouter();
@@ -171,7 +175,7 @@ function SceneRow({
 
   return (
     <li
-      className={`space-y-3 rounded-lg border p-4 ${
+      className={`space-y-3 ${canConfigure ? "rounded-lg border p-4" : "py-3"} ${
         isTrivia
           ? "border-[#d36b4a]/40 bg-[#d36b4a]/5"
           : isAudience
@@ -186,11 +190,11 @@ function SceneRow({
             {isTrivia ? <span className="ml-2 text-xs font-semibold text-[#d36b4a]">Trivia</span> : null}
             {isAudience ? <span className="ml-2 text-xs font-semibold text-amber-700">Audience</span> : null}
             {!scene.enabled ? <span className="ml-2 text-xs text-muted-foreground">Disabled</span> : null}
-            {active ? <span className="ml-2 text-xs text-muted-foreground">Active</span> : null}
+            {active ? <span className="ml-2 text-xs text-muted-foreground">Selected</span> : null}
           </p>
           <p className="text-sm text-muted-foreground">{detail}</p>
         </div>
-        <Button
+        {allowActivate && <Button
           type="button"
           disabled={pending || !scene.enabled || active}
           onClick={() => run(() => activateLedWallSceneAction({ sceneId: scene.id }))}
@@ -203,8 +207,8 @@ function SceneRow({
                 ? "Start trivia"
                 : isAudience
                   ? "Start audience"
-                  : "Activate"}
-        </Button>
+                  : "Set on wall"}
+        </Button>}
       </div>
       {canConfigure ? (
         <div className="flex flex-wrap items-end gap-2">
@@ -268,7 +272,7 @@ function AdminLedWall({
   timerObsSceneName,
   timerReturnObsSceneName,
   supabaseEnv,
-  setupOpen,
+  view,
   triviaWallUrl,
 }: {
   agent: LedWallAgentSnapshot;
@@ -280,7 +284,7 @@ function AdminLedWall({
   timerObsSceneName: string;
   timerReturnObsSceneName: string;
   supabaseEnv: PublicSupabaseEnv | null;
-  setupOpen: boolean;
+  view: "scenes" | "setup";
   triviaWallUrl: string | null;
 }) {
   const router = useRouter();
@@ -296,6 +300,7 @@ function AdminLedWall({
 
   return (
     <>
+      {view === "scenes" && <>
       <section className="space-y-4 rounded-xl border bg-card p-5">
         <div>
           <h2 className="text-lg font-semibold">Add an OBS scene</h2>
@@ -412,15 +417,16 @@ function AdminLedWall({
         </form>
       </section>
 
-      <LedTimerSettings
+      </>}
+      {view === "setup" && <LedTimerSettings
         timerUrl={timerUrl}
         timerObsSceneName={timerObsSceneName}
         returnObsSceneName={timerReturnObsSceneName}
         mediaObsSceneName={mediaObsSceneName}
         reportedScenes={agent.obsScenes}
-      />
+      />}
 
-      {setupOpen ? (
+      {view === "setup" ? (
         <section className="space-y-4 rounded-xl border bg-card p-5">
           <div>
             <h2 className="text-lg font-semibold">OBS setup</h2>
