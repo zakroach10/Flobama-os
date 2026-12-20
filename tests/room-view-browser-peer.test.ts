@@ -81,3 +81,47 @@ it("cancels a pending offer when the viewer leaves", async () => {
   await result;
   expect(fake.close).toHaveBeenCalledOnce();
 });
+
+it("can finish when event relay metadata is missing but stats prove UDP and TLS are in the offer", async()=>{
+  vi.useFakeTimers();
+  try {
+    const {fake,peer}=fixture(true,true);
+    fake.iceGatheringState="gathering";
+    const udp="candidate:1 1 udp 100 192.0.2.1 50001 typ relay";
+    const tls="candidate:2 1 udp 100 192.0.2.1 50002 typ relay";
+    fake.localDescription.sdp+=`a=${udp}\r\n`;
+    const getStats=vi.fn(async()=>new Map([
+      ["one",{type:"local-candidate",candidateType:"relay",address:"192.0.2.1",port:50001,protocol:"udp",relayProtocol:"udp"}],
+      ["two",{type:"local-candidate",candidateType:"relay",address:"192.0.2.1",port:50002,protocol:"udp",relayProtocol:"tls"}],
+    ]));
+    Object.assign(fake,{getStats});
+    const offered=vi.fn();
+    const result=peer.offer().then(offered);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(offered).not.toHaveBeenCalled();
+    fake.localDescription.sdp+=`a=${tls}\r\n`;
+    await vi.advanceTimersByTimeAsync(250);
+    await result;
+    expect(offered).toHaveBeenCalledExactlyOnceWith(fake.localDescription.sdp);
+    expect(fake.iceGatheringState).toBe("gathering");
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {vi.useRealTimers();}
+});
+
+it("falls back to the full window when stats are unavailable and no second transport is proven",async()=>{
+  vi.useFakeTimers();
+  try {
+    const {fake,peer}=fixture(true,true);
+    fake.iceGatheringState="gathering";
+    fake.localDescription.sdp+="a=candidate:1 1 udp 100 192.0.2.1 50001 typ relay\r\n";
+    Object.assign(fake,{getStats:vi.fn().mockRejectedValue(new Error("unsupported"))});
+    const offered=vi.fn();
+    const result=peer.offer().then(offered);
+    await vi.advanceTimersByTimeAsync(6499);
+    expect(offered).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(offered).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {vi.useRealTimers();}
+});

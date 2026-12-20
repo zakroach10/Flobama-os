@@ -44,10 +44,11 @@ export async function purgeManagedMedia(
   try {
     // Never call versioned logical deletion permanent. The registry only
     // covers immutable managed files, not scene records or arbitrary paths.
-    if (claim.bucket !== "screen-ads" || claim.versioning !== "disabled" ||
-        !claim.key.startsWith(`media-library/${request.venueId}/${request.assetId}/`) ||
-        claim.key.split("/").some((part)=>!part || part === "." || part === "..") ||
-        !/^[A-Za-z0-9_./-]+$/.test(claim.key)) return {status:"unsupported"};
+    const exactKeys = ["png","jpg","webp","mp4"].map((ext) =>
+      `media-library/${request.venueId}/${request.assetId}/original.${ext}`);
+    if (claim.bucket !== "managed-wall-media" || claim.versioning !== "disabled" ||
+        !/^[A-Za-z0-9-]+$/.test(request.venueId) || !/^[A-Za-z0-9-]+$/.test(request.assetId) ||
+        !exactKeys.includes(claim.key)) return {status:"unsupported"};
     await storage.remove(claim.bucket, claim.key);
     verifiedGone = !(await storage.exists(claim.bucket, claim.key));
   } catch {
