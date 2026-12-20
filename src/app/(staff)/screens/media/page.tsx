@@ -76,20 +76,20 @@ export default async function MediaLibraryPage({ searchParams }: {
   const nav = (n: number) => `/screens/media?${new URLSearchParams({ ...(source ? {source} : {}), ...(query ? {q:query} : {}), page:String(n) })}`;
 
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-4">
-      <header>
-        <Link href="/screens" className="text-sm text-primary hover:underline">Back to LED Wall</Link>
-        <h1 className="mt-2 text-2xl font-semibold">Media Library</h1>
-        <Link href="/screens/media/originals" className="mt-2 inline-flex min-h-10 items-center rounded-md border px-3 text-sm font-medium">Manage private originals</Link>
-        <p className="mt-1 text-sm text-muted-foreground">Find wall scenes and display media, preview uploaded files, and see where they’re used.</p>
+    <main className="mx-auto w-full min-w-0 max-w-5xl space-y-4 pb-4">
+      <header className="space-y-2">
+        <Link href="/screens" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">Back to LED Wall</Link>
+        <h1 className="text-2xl font-semibold">Media Library</h1>
+        <p className="text-sm text-muted-foreground">Find wall scenes and display media, preview uploaded files, and see where they’re used.</p>
+        <Link href="/screens/media/originals" className="inline-flex min-h-11 max-w-full items-center rounded-md border px-3 py-1 text-sm font-medium wrap-anywhere">Manage private originals</Link>
       </header>
-      <form className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3">
-        <label className="min-w-32 flex-1 text-sm">Search by title<input className="mt-1 block min-h-10 w-full rounded-md border bg-background px-3" type="search" name="q" defaultValue={query} maxLength={120} /></label>
-        <label className="text-sm">Source<select className="mt-1 block min-h-10 rounded-md border bg-background px-2" name="source" defaultValue={source ?? ""}>
+      <form className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 rounded-lg border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto] sm:gap-3">
+        <label className="col-span-2 min-w-0 text-sm sm:col-span-1">Search by title<input className="mt-1 block min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-base sm:text-sm" type="search" name="q" defaultValue={query} maxLength={120} /></label>
+        <label className="min-w-0 text-sm">Source<select className="mt-1 block min-h-11 w-full min-w-0 rounded-md border bg-background px-2 text-base sm:text-sm" name="source" defaultValue={source ?? ""}>
           <option value="">All sources</option>
           {MEDIA_GROUPS.map((g) => <option key={g} value={g}>{MEDIA_GROUP_LABELS[g]}</option>)}
         </select></label>
-        <button type="submit" className="min-h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Filter</button>
+        <button type="submit" className="min-h-11 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground sm:px-4">Filter</button>
       </form>
       <p className="text-sm text-muted-foreground">{items.length} matching entries. Published and legacy media are protected here. Use Private originals for files uploaded there.</p>
       {partialRows && <p role="status" className="rounded-lg border p-3 text-sm">
@@ -97,27 +97,27 @@ export default async function MediaLibraryPage({ searchParams }: {
       </p>}
       {incompleteUses && <p role="status" className="rounded-lg border p-3 text-sm">Some usage information is unavailable.</p>}
       {items.length === 0 ? <p className="rounded-lg border p-4 text-sm">{partialRows ? "No matches in the records loaded." : "No matching records found."}</p> : (
-        <div className="divide-y rounded-xl border bg-card">
+        <div className="min-w-0 divide-y rounded-xl border bg-card">
           {items.slice((page - 1) * RECORD_PAGE, page * RECORD_PAGE).map((item) => (
-            <details key={item.key} className="px-4 py-3">
-              <summary className="cursor-pointer">
-                <span className="ml-1 break-words font-medium">{item.title}</span>
-                <span className="ml-2 text-xs text-muted-foreground">{item.records.map((r) => MEDIA_GROUP_LABELS[r.group]).filter((v, i, a) => a.indexOf(v) === i).join(" · ")}</span>
+            <details key={item.key} className="min-w-0 px-3 py-1 sm:px-4">
+              <summary className="min-h-11 cursor-pointer py-2 wrap-anywhere marker:text-muted-foreground">
+                <span className="ml-1 font-medium">{item.title}</span>
+                <span className="ml-2 block text-xs text-muted-foreground sm:inline">{item.records.map((r) => MEDIA_GROUP_LABELS[r.group]).filter((v, i, a) => a.indexOf(v) === i).join(" · ")}</span>
               </summary>
-              <div className="mt-3 space-y-3">
+              <div className="mt-2 min-w-0 space-y-3 pb-2">
                 {item.preview && item.kind === "image" && (
                   // Only the exact public bucket URL for the scoped record is previewed.
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={item.preview} alt={item.title} loading="lazy" referrerPolicy="no-referrer" className="max-h-56 max-w-full rounded-md object-contain" />
+                  <img src={item.preview} alt={item.title} loading="lazy" referrerPolicy="no-referrer" className="block max-h-56 w-full max-w-full rounded-md object-contain" />
                 )}
-                {item.preview && item.kind === "video" && <video src={item.preview} aria-label={item.title} controls muted playsInline preload="none" className="max-h-56 max-w-full rounded-md" />}
+                {item.preview && item.kind === "video" && <video src={item.preview} aria-label={item.title} controls muted playsInline preload="none" className="block max-h-56 w-full max-w-full rounded-md" />}
                 {!item.preview && <p className="text-sm text-muted-foreground">No stored image or video preview for this entry.</p>}
                 <ul className="space-y-2">
                   {item.records.map((r) => (
-                    <li key={`${r.group}:${r.id}`} className="text-sm">
+                    <li key={`${r.group}:${r.id}`} className="min-w-0 text-sm wrap-anywhere">
                       <span className="font-medium">{r.title}</span>
                       <span className="text-muted-foreground"> · {r.state}{r.uses.length > 0 ? ` · ${r.uses.join(" · ")}` : ""}</span>
-                      {(r.group !== "uploads" || context.menus.includes("server")) && <Link href={destinations[r.group]} className="ml-2 text-primary underline-offset-4 hover:underline">Open {MEDIA_GROUP_LABELS[r.group].toLowerCase()} controls</Link>}
+                      {(r.group !== "uploads" || context.menus.includes("server")) && <Link href={destinations[r.group]} className="inline-flex min-h-11 max-w-full items-center text-primary underline-offset-4 hover:underline sm:ml-2">Open {MEDIA_GROUP_LABELS[r.group].toLowerCase()} controls</Link>}
                     </li>
                   ))}
                 </ul>
@@ -126,10 +126,10 @@ export default async function MediaLibraryPage({ searchParams }: {
           ))}
         </div>
       )}
-      {maxPage > 1 && <nav className="flex flex-wrap gap-4 text-sm" aria-label="Media result pages">
-        {page > 1 && <Link href={nav(page - 1)}>Previous page</Link>}
+      {maxPage > 1 && <nav className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" aria-label="Media result pages">
+        {page > 1 && <Link href={nav(page - 1)} className="inline-flex min-h-11 items-center">Previous page</Link>}
         <span>Page {page} of {maxPage}</span>
-        {page < maxPage && <Link href={nav(page + 1)}>Next page</Link>}
+        {page < maxPage && <Link href={nav(page + 1)} className="inline-flex min-h-11 items-center">Next page</Link>}
       </nav>}
     </main>
   );
