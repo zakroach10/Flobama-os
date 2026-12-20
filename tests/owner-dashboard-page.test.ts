@@ -9,7 +9,7 @@ const stub = vi.hoisted(() => ({
   wallError: null as string | null,
 }));
 vi.mock("@/lib/auth/staff", () => ({ getStaffContext: async () => ({
-  status: "ok", role: stub.role, menus: stub.menus, venue: { id: "venue", name: "FloBama", timezone: "America/Chicago" },
+  status: "ok", role: stub.role, menus: stub.menus, venue: { id: "11111111-1111-4111-8111-111111111111", name: "FloBama", timezone: "America/Chicago" },
 }) }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({}) }));
 vi.mock("@/lib/cameras/room-view-session", () => ({ roomViewHostEnabled: () => true, roomViewDeviceReady: () => false }));
@@ -61,4 +61,13 @@ it("does not show raw errors or action links to areas the account cannot open", 
     stub.menus = ["dashboard", "programming", "screens", "cameras"];
     stub.wallError = null;
   }
+});
+
+
+it("keeps the FloBama opening counter inside the pinned dashboard header", async()=>{
+  const markup = await dashboardMarkup();
+  const header = markup.match(/<header[^>]*>[\s\S]*?<\/header>/)?.[0];
+  expect(header).toContain("sticky top-0");
+  expect(header).toContain("justify-self-end");
+  expect(header).toContain("July 26, 2011 at 5 p.m.");
 });

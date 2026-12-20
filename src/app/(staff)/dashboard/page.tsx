@@ -81,6 +81,7 @@ export default async function DashboardPage() {
   const canProgram = canOpenSchedule && canManageProgramming(context.role);
   const now = new Date();
   const timeZone = context.venue.timezone;
+  const showOpeningClock = context.venue.id === FLO_BAMA_VENUE_ID;
   const today = data?.today ?? [];
   const upcoming = data?.upcoming ?? [];
   const { inProgress, next } = ownerShowSummary(today, upcoming, now);
@@ -110,12 +111,18 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-4 pb-6">
-      <header>
-        <p className="text-sm text-muted-foreground">{context.venue.name}</p>
-        <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Today</h1>
-        <p className="text-sm text-muted-foreground">{formatVenueTodayHeading(now, timeZone)}</p>
+      <header className={showOpeningClock ? "sticky top-0 z-20 grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 border-b bg-background py-2 sm:gap-4" : undefined}>
+        <div className="min-w-0">
+          <p className="text-sm text-muted-foreground">{context.venue.name}</p>
+          <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Today</h1>
+          <p className="text-sm text-muted-foreground">{formatVenueTodayHeading(now, timeZone)}</p>
+        </div>
+        {showOpeningClock && (
+          <div className="min-w-0 max-w-[12rem] justify-self-end sm:max-w-none">
+            <FloBamaOpenStat initialNowMs={now.getTime()} />
+          </div>
+        )}
       </header>
-      {context.venue.id === FLO_BAMA_VENUE_ID && <FloBamaOpenStat initialNowMs={now.getTime()} />}
       <section aria-label="Today at a glance" className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border bg-card p-4">
           <p className="text-sm font-semibold">{inProgress ? "Scheduled now" : "Next up"}</p>
