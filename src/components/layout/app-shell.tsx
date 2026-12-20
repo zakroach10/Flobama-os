@@ -27,7 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { isAudienceOnlyShell, isWallOpsShell, menuForPath, type StaffMenuId } from "@/lib/auth/menus";
 import { cn } from "@/lib/utils";
-import { isIosHomeScreen } from "@/lib/navigation/ios-standalone";
+import { isIosHomeScreen, iosHomeScreenIsPreInset } from "@/lib/navigation/ios-standalone";
 import { staffMobileShortcuts } from "@/lib/navigation/staff-mobile-nav";
 import { staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
 import { useEffect, useRef, useState } from "react";
@@ -255,21 +255,35 @@ export function AppShell({
 }) {
   const [open, setOpen] = useState(false);
   const [iosHomeScreen, setIosHomeScreen] = useState(false);
+  const [iosPreInset, setIosPreInset] = useState(false);
   useEffect(() => {
     const mode = window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)");
+    const orientation = window.matchMedia("(orientation: landscape)");
     const sync = () => {
       const nav = navigator as Navigator & { standalone?: boolean };
-      setIosHomeScreen(isIosHomeScreen({
+      const installed = isIosHomeScreen({
         standalone: nav.standalone, userAgent: nav.userAgent, maxTouchPoints: nav.maxTouchPoints ?? 0,
         appDisplay: mode.matches,
+      });
+      setIosHomeScreen(installed);
+      if (!installed) { setIosPreInset(false); return; }
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && (active.matches("input,textarea,select") || active.isContentEditable)) return;
+      setIosPreInset(iosHomeScreenIsPreInset({
+        screenWidth: window.screen.width, screenHeight: window.screen.height,
+        viewportHeight: window.innerHeight, landscape: orientation.matches,
       }));
     };
     sync();
     mode.addEventListener?.("change", sync);
+    orientation.addEventListener?.("change", sync);
     window.addEventListener("pageshow", sync);
+    window.addEventListener("resize", sync);
     return () => {
       mode.removeEventListener?.("change", sync);
+      orientation.removeEventListener?.("change", sync);
       window.removeEventListener("pageshow", sync);
+      window.removeEventListener("resize", sync);
     };
   }, []);
   const pathname = usePathname();
@@ -319,7 +333,7 @@ export function AppShell({
   }
 
   return (
-    <div className="flo-staff-shell flex h-dvh max-h-dvh overflow-hidden bg-background" data-ios-home-screen={iosHomeScreen || undefined}>
+    <div className="flo-staff-shell flex h-dvh max-h-dvh overflow-hidden bg-background" data-ios-home-screen={iosHomeScreen || undefined} data-ios-pre-inset={iosPreInset || undefined}>
       <aside className="hidden w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
         <Brand homeHref={homeHref} />
         <div className="min-h-0 flex-1 overflow-y-auto px-2">

@@ -361,3 +361,8 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   }
   .flo-room-cam-controls { max-block-size: 100%; }
 }
+
+@media (max-width: 63.999rem) {
+  /* The iOS host already reserved the status area in this mode. */
+  .flo-staff-shell[data-ios-pre-inset] { --flo-ios-status-band: 0.5rem; }
+}
