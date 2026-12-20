@@ -80,6 +80,7 @@ export default async function MediaLibraryPage({ searchParams }: {
       <header>
         <Link href="/screens" className="text-sm text-primary hover:underline">Back to LED Wall</Link>
         <h1 className="mt-2 text-2xl font-semibold">Media Library</h1>
+        <Link href="/screens/media/originals" className="mt-2 inline-flex min-h-10 items-center rounded-md border px-3 text-sm font-medium">Manage private originals</Link>
         <p className="mt-1 text-sm text-muted-foreground">Find wall scenes and display media, preview uploaded files, and see where they’re used.</p>
       </header>
       <form className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3">
@@ -90,7 +91,7 @@ export default async function MediaLibraryPage({ searchParams }: {
         </select></label>
         <button type="submit" className="min-h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Filter</button>
       </form>
-      <p className="text-sm text-muted-foreground">{items.length} matching entries. Permanent file deletion isn’t available here yet; an unlisted use is not proof a file is safe to delete.</p>
+      <p className="text-sm text-muted-foreground">{items.length} matching entries. Published and legacy media are protected here. Use Private originals for files uploaded there.</p>
       {partialRows && <p role="status" className="rounded-lg border p-3 text-sm">
         {query ? "Search is incomplete: some sources could not be read or had more than 2,000 records." : "Browse shows up to 250 recent records per source. Search by title to include older media. Some sources may be unavailable."}
       </p>}
