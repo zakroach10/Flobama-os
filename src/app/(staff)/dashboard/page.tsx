@@ -10,10 +10,11 @@ import { dashboardRoomSources } from "@/lib/cameras/dashboard-room-view";
 import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 import { formatVenueDate, formatVenueTime, formatVenueTodayHeading } from "@/lib/timezone";
 import { authorizeLedWallActivate, canConfigureCameraConnector, canManageProgramming, canManageScreensControls } from "@/lib/auth/permissions";
-import { type EventStatus } from "@/lib/constants";
+import { FLO_BAMA_VENUE_ID, type EventStatus } from "@/lib/constants";
 import { describeLedRunnerLink, freshestLedRunner } from "@/lib/display-devices/types";
 import { isAgentStale, ledSceneKindLabel } from "@/lib/screens/led-wall";
 import { Button } from "@/components/ui/button";
+import { FloBamaOpenStat } from "@/components/dashboard/flobama-open-stat";
 import { DashboardRoomView } from "@/components/dashboard/dashboard-room-view";
 import { LedWallControl } from "@/components/dashboard/led-wall-control";
 import { ExportWeekSocialButton } from "@/components/print/export-week-social-button";
@@ -114,6 +115,7 @@ export default async function DashboardPage() {
         <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Today</h1>
         <p className="text-sm text-muted-foreground">{formatVenueTodayHeading(now, timeZone)}</p>
       </header>
+      {context.venue.id === FLO_BAMA_VENUE_ID && <FloBamaOpenStat initialNowMs={now.getTime()} />}
       <section aria-label="Today at a glance" className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border bg-card p-4">
           <p className="text-sm font-semibold">{inProgress ? "Scheduled now" : "Next up"}</p>

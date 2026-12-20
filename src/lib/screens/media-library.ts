@@ -33,3 +33,21 @@ export function groupLibraryRecords(rows: readonly LibraryRecord[], publicUrl: (
   }
   return [...grouped.values()];
 }
+
+/** Venue scoping and stable ordering belong to the caller's read-only query. */
+export async function readMediaSource<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+  limit: number,
+  batch = 250,
+): Promise<{ data: T[]; error: unknown; truncated: boolean }> {
+  const data: T[] = [];
+  while (data.length <= limit) {
+    const start = data.length;
+    const count = Math.min(batch, limit + 1 - start);
+    const page = await fetchPage(start, start + count - 1);
+    if (page.error || !page.data) return { data, error: page.error ?? true, truncated: false };
+    data.push(...page.data);
+    if (page.data.length < count) break;
+  }
+  return { data: data.slice(0, limit), error: null, truncated: data.length > limit };
+}

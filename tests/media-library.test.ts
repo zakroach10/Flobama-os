@@ -24,3 +24,23 @@ it("keeps external, mismatched, or dynamic records separate and does not embed t
   expect(rows).toHaveLength(4);
   expect(rows.slice(1).map((r)=>r.preview)).toEqual([null,null,null]);
 });
+
+it("finds a record older than the newest 250 and keeps nonmatching aliases", async () => {
+  const {readMediaSource} = await import("@/lib/screens/media-library");
+  const older = { ...record, title: "Old house logo" };
+  const alias = { ...record, id:"alias",title:"Rotation A",group:"uploads" as const };
+  const catalog = [...Array.from({length:250}, (_,i)=>({ ...record,id:`new-${i}`,path:null,url:null })), older,alias];
+  const {data,truncated} = await readMediaSource((from,to)=>Promise.resolve({data:catalog.slice(from,to+1),error:null}),2000);
+  const hits = groupLibraryRecords(data, canonical).filter((g)=>g.records.some((entry)=>entry.title === older.title));
+  expect(truncated).toBe(false);
+  expect(hits[0].records.map((r)=>r.title)).toEqual(["Old house logo","Rotation A"]);
+});
+
+it("reports truncation or failed pages rather than a complete negative result", async()=>{
+  const {readMediaSource} = await import("@/lib/screens/media-library");
+  const catalog = Array.from({length:300},()=>record);
+  expect((await readMediaSource((f,t)=>Promise.resolve({data:catalog.slice(f,t+1),error:null}),250)).truncated).toBe(true);
+  const result = await readMediaSource((f,t)=>Promise.resolve(f===0?{data:catalog.slice(f,t+1),error:null}:{data:null,error:"offline"}),2000);
+  expect(result.error).toBe("offline");
+  expect(result.data).toHaveLength(250);
+});
