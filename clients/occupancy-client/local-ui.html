@@ -332,6 +332,7 @@ body{background:linear-gradient(146deg,#2b384b 0%,#191b24 54%,#402824 100%)}
 <section id="settingsCameras" class="settings-group" data-settings-panel="cameras" hidden>
 <div class="settings-heading"><h2>Cameras</h2><p>Manage remote camera controls and the Room View connection on this Mac.</p></div>
 <div class="panel settings-list" id="settingsRoomControls" hidden>
+<div class="settings-row" id="roomAudioRow" hidden><div><h3>Room Cam audio input</h3><p id="roomAudioStatus" role="status">Off by default. Livestream only. Sound changes apply to the next view.</p></div><div class="actions"><select id="roomAudioDevice" aria-label="Room Cam audio input"></select><button class="button" id="roomAudioSave" type="button">Save input</button><button class="button" id="roomAudioRefresh" type="button">Refresh inputs</button></div></div>
 <div class="settings-row" id="roomControlRow" hidden><div><h3>External camera controls</h3><p id="roomControlStatus" role="status">Applies to the updated Mac Camera connector on this Mac; previews are unaffected.</p></div><label><input id="roomControlBlock" type="checkbox" disabled> Block external control</label></div>
 <div class="settings-row" id="roomWorkerRow" hidden><div>
 <h3>Room View camera worker</h3>
@@ -398,8 +399,29 @@ function showPage(page){
  text("pageSubtitle",{dashboard:"FloBama Music Hall · Mac control station",wall:"Live production · FloBama Music Hall",settings:"Settings for this computer",stage:"Off-air rehearsal · local on this Mac"}[page]);
  if(page==="wall")window.venueUI?.open("wall");
  if(page==="settings"&&current?.desktop?.configureRunner)void refreshDirectWall();
- if(page==="settings"){selectSettingsSection(settingsSection);void updateRoomControl("read");if(current?.roomWorkerAllowed)void control("roomWorkerStatus");}
+ if(page==="settings"){selectSettingsSection(settingsSection);void updateRoomControl("read");void updateRoomAudio("read");if(current?.roomWorkerAllowed)void control("roomWorkerStatus");}
 }
+async function updateRoomAudio(operation){
+ const native=window.webkit?.messageHandlers?.roomViewAudioInput;
+ const row=$("roomAudioRow"), select=$("roomAudioDevice"), save=$("roomAudioSave"), refresh=$("roomAudioRefresh");
+ if(!native){row.hidden=true;return;}
+ save.disabled=true;refresh.disabled=true;select.disabled=true;
+ try {
+   const result=await native.postMessage({operation,id:operation==="save"?select.value:""});
+   if(!result?.ok){text("roomAudioStatus",result?.message||"Audio input is unavailable.");return;}
+   row.hidden=false;
+   select.replaceChildren(new Option("Off",""));
+   for(const item of result.devices)select.add(new Option(item.label,item.id));
+   if(result.selected&&!result.available){
+     const missing=new Option("Saved input disconnected",result.selected);missing.disabled=true;select.add(missing);
+   }
+   select.value=result.selected;
+   text("roomAudioStatus",!result.selected?"Off. No audio is sent.":!result.available?"Saved input disconnected. Room Cam stays silent.":!result.permitted?"Microphone access is off. Room Cam stays silent.":"Selected. Live only; no recording. Reopen Room Cam to pick up changes.");
+ }catch{text("roomAudioStatus","Could not check the booth audio input.");}
+ finally {save.disabled=false;refresh.disabled=false;select.disabled=false;}
+}
+$("roomAudioSave").onclick=()=>void updateRoomAudio("save");
+$("roomAudioRefresh").onclick=()=>void updateRoomAudio("read");
 async function updateRoomControl(operation){
  const native=window.webkit?.messageHandlers?.roomViewExternalControl;
  const modules=current?.desktop?.modules||[];
@@ -563,7 +585,7 @@ function renderDesktop(s){
  $("settingsAdminRow").hidden=!a?.modules?.includes("admin");
  document.querySelector('[data-settings="wall"]').hidden=!a?.configureRunner;
  const roomControlAvailable=window.webkit?.messageHandlers?.roomViewExternalControl&&a?.modules?.includes("admin")&&a?.modules?.includes("cameras");
- if(!roomControlAvailable)$("roomControlRow").hidden=true;
+ if(!roomControlAvailable){$("roomControlRow").hidden=true;$("roomAudioRow").hidden=true;}
  syncCameraSettings(s);
  selectSettingsSection(settingsSection);
  $("runnerSetupPanel").hidden=$("directWallPanel").hidden=!a?.configureRunner;

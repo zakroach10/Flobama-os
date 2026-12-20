@@ -40,7 +40,7 @@ try{
   if(npm.status!==0)throw Error("Could not package the pinned Local Runner dependencies");
   // Explicit allowlist: no config, secrets, captured images, SDK, caches or build products.
   const files=["VERSION","README.md","package.json","config.example.json","index.mjs","desktop-session.mjs","runner-setup.mjs","managed-runner.mjs","room-worker-settings.mjs","direct-wall.mjs","wall-queue.mjs","venue-desktop.mjs","stage-preview.mjs","stage-director.mjs","stage-ecamm.mjs","stage-ui.js","updater.mjs","local-ui.mjs","local-ui.html","venue-ui.js",
-    "macos/install.sh","macos/launcher.sh","macos/uninstall.sh","macos/ui.swift","macos/DirectWallPlayer.swift","macos/build-ui.sh","macos/build-syphon-framework.sh","macos/SyphonPreview.h","macos/SyphonPreview.m","macos/WindowInfo.plist","macos/AppIcon.icns","native/build.sh","native/stage.mm"];
+    "macos/install.sh","macos/launcher.sh","macos/uninstall.sh","macos/ui.swift","macos/RoomAudio.swift","macos/DirectWallPlayer.swift","macos/build-ui.sh","macos/build-syphon-framework.sh","macos/SyphonPreview.h","macos/SyphonPreview.m","macos/WindowInfo.plist","macos/AppIcon.icns","native/build.sh","native/stage.mm"];
   for(const target of [resources]){
     for(const name of files){
       const dest=path.join(target,name);await mkdir(path.dirname(dest),{recursive:true});await cp(path.join(source,name),dest);

@@ -3,11 +3,13 @@ import { readyRelayTransports } from "./ready-relay-transports";
 /** Client-only peer for explicit Room View sessions. The caller owns the viewer lease. */
 export function openRoomBrowserPeer({
   onTrack,
+  onAudioTrack,
   onDisconnected,
   iceServers = [],
   createPeer = () => new RTCPeerConnection({ iceServers }),
 }: {
   onTrack: (track: MediaStreamTrack) => void;
+  onAudioTrack?: (track: MediaStreamTrack) => void;
   onDisconnected: () => void;
   iceServers?: RTCIceServer[];
   createPeer?: () => RTCPeerConnection;
@@ -22,12 +24,15 @@ export function openRoomBrowserPeer({
     pc.close();
   };
   pc.addTransceiver("video", { direction: "recvonly" });
+  if (onAudioTrack) pc.addTransceiver("audio", { direction: "recvonly" });
   pc.ontrack = ({ track }) => {
     if (!closed && track.kind === "video") {
       track.addEventListener("ended", () => {
         if (!closed) { close(); onDisconnected(); }
       }, { once: true });
       onTrack(track);
+    } else if (!closed && track.kind === "audio") {
+      onAudioTrack?.(track);
     }
   };
   pc.onconnectionstatechange = () => {

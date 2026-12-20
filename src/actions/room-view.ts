@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { validRoomViewOffer } from "@/lib/cameras/room-view-offer";
 import { getStaffContext } from "@/lib/auth/staff";
 import { canConfigureCameraConnector } from "@/lib/auth/permissions";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
@@ -21,13 +22,6 @@ async function roomAdmin() {
   return db ? { db, venueId: user.venue.id, userId: user.userId } : null;
 }
 
-function singleReceiver(sdp: string) {
-  const sections = sdp.split(/\r?\nm=/);
-  return Buffer.byteLength(sdp) <= 48_000 && sdp.startsWith("v=0") && sections.length === 2 &&
-    /^video \d+ UDP\/TLS\/RTP\/SAVPF /.test(sections[1]) && /^a=recvonly\s*$/m.test(sections[1]) &&
-    /^a=candidate:/m.test(sections[1]) && !/^a=(sendonly|sendrecv|inactive)\s*$/m.test(sections[1]);
-}
-
 async function readyCamera(admin: NonNullable<Awaited<ReturnType<typeof roomAdmin>>>, cameraId: string, now: number) {
   const { db, venueId } = admin;
   const { data: camera } = await db.from("camera_sources")
@@ -37,7 +31,7 @@ async function readyCamera(admin: NonNullable<Awaited<ReturnType<typeof roomAdmi
   if (!camera?.device_id || !camera.capabilities || typeof camera.capabilities !== "object" ||
       Array.isArray(camera.capabilities) || camera.capabilities.roomView !== true) return { camera: null, connector: null };
   const { data: connector } = await db.from("camera_connector_devices")
-    .select("id").eq("id",camera.device_id).eq("venue_id",venueId)
+    .select("id,status_detail").eq("id",camera.device_id).eq("venue_id",venueId)
     .is("revoked_at",null).like("status_detail",ROOM_VIEW_READY_MARKER+" ·%").gt("last_seen_at",new Date(now - CAMERA_CONNECTOR_STALE_MS).toISOString())
     .maybeSingle();
   return { camera, connector };
@@ -48,15 +42,16 @@ export async function getRoomViewerIceAction(input: unknown) {
   const camera = sessionId.safeParse(input);
   if (!admin || !camera.success) return fail();
   const config = roomViewRelayConfig(process.env);
-  if (!config) return { ok: true as const, iceServers: [] as RTCIceServer[] };
   const ready = await readyCamera(admin, camera.data, Date.now());
   if (!ready.connector) return fail("The booth Mac is not ready for this camera.");
+  const audioAvailable = ready.connector.status_detail?.split(" · ").includes("Room audio v1") === true;
+  if (!config) return { ok: true as const, audioAvailable, iceServers: [] as RTCIceServer[] };
   if (!(await roomViewRelayBudget(admin.db, admin.venueId, "viewer"))) return fail("Too many Room View starts. Wait a few minutes and try again.");
   try {
-    return { ok: true as const, iceServers: await issueRoomViewIce(config) };
+    return { ok: true as const, audioAvailable, iceServers: await issueRoomViewIce(config) };
   } catch {
     // Keep existing on-site viewing available if the relay provider is down.
-    return { ok: true as const, iceServers: [] as RTCIceServer[] };
+    return { ok: true as const, audioAvailable, iceServers: [] as RTCIceServer[] };
   }
 }
 
@@ -64,7 +59,7 @@ export async function openLiveRoomAction(input: unknown) {
   const admin = await roomAdmin();
   if (!admin) return fail();
   const parsed = sourceRequest.safeParse(input);
-  if (!parsed.success || !singleReceiver(parsed.data.offerSdp)) return fail("Invalid video connection request.");
+  if (!parsed.success || !validRoomViewOffer(parsed.data.offerSdp)) return fail("Invalid video connection request.");
   const { db, venueId, userId } = admin;
   const now = Date.now();
   const { camera, connector } = await readyCamera(admin, parsed.data.cameraId, now);

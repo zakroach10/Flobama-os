@@ -14,12 +14,13 @@ import {
   probeLocalNetworkPermission,
 } from "./lib/adapters.mjs";
 import { createRoomPtzWorker, roomQueueDisposition, ROOM_CONTROL_POLL_MS } from "./lib/room-ptz.mjs";
+import { openRoomAudio, readRoomAudioEndpoint } from "./lib/room-audio.mjs";
 import { createRoomMediaWorker } from "./lib/room-media-worker.mjs";
 import { createMoveWatchdog } from "./lib/watchdog.mjs";
 import { encodeRgbaPng, renderCameraPreviewPng } from "./lib/preview-render.mjs";
 import { startMenubarHelper, writeMenubarStatus } from "./lib/menubar.mjs";
 
-const VERSION = "1.4.5";
+const VERSION = "1.4.6";
 const NDI_PREVIEW_TIMEOUT_MS = 1800;
 const MAX_NDI_CAPTURES_PER_TICK = 1;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -324,6 +325,7 @@ async function run() {
   const roomUpdates = new Map();
   let selectRoomSource = () => null;
   const nativePath = join(homedir(), "Library", "Application Support", "FloBama Mac Camera", "room-native");
+  const audioEndpointPath = join(homedir(), "Library", "Application Support", "FloBama Mac Camera", "room-audio-endpoint.json");
   if (process.env.FLOBAMA_LAN_ROOM_VIEW === "1") {
     try {
       const configured = JSON.parse(process.env.FLOBAMA_ROOM_VIEW_NDI_SOURCES || "[]");
@@ -334,6 +336,11 @@ async function run() {
       const rtc = imported.default ?? imported;
       roomMedia = createRoomMediaWorker({
         rtc, nativePath,
+        openAudio() {
+          const endpoint = readRoomAudioEndpoint(audioEndpointPath);
+          if (!endpoint) return undefined;
+          return hooks => openRoomAudio({ endpoint, ...hooks });
+        },
         async resolveIce(sessionId) {
           try {
             const response = await fetch(`${config.apiBase}/api/agent/v1/cameras/room-ice`, {
@@ -493,6 +500,7 @@ async function run() {
       const roomReady = Boolean(roomMedia && cameras.some(c=>selectRoomSource(c.sourceKey)));
       const statusDetailForServer = [
         roomReady ? "Room View ready · PTZ takeover v1" : "",
+        roomReady && readRoomAudioEndpoint(audioEndpointPath) ? "Room audio v1" : "",
         `Mac ${VERSION}`,
         ndiNote,
         discoveredNdi.length ? `${discoveredNdi.length} NDI on LAN` : "0 NDI on LAN",

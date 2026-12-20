@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createRoomStartupTiming, roomLoadingStep, type RoomStartupSnapshot, type StartupPhase } from "@/lib/cameras/room-startup-timing";
 
-type Active = { peer?: ReturnType<typeof openRoomBrowserPeer>; id?: string; startedAt: number; timing: ReturnType<typeof createRoomStartupTiming>; sawFrame?: boolean; manualPlay?: boolean };
+type Active = { peer?: ReturnType<typeof openRoomBrowserPeer>; id?: string; startedAt: number; timing: ReturnType<typeof createRoomStartupTiming>; sawFrame?: boolean; manualPlay?: boolean; media?: MediaStream };
 
 // Local browser timings only. No camera or session data is attached.
 function measureStartup(current: Active, step: StartupPhase) {
@@ -27,6 +27,9 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
   const active = useRef<Active | null>(null);
   const lastActivity = useRef(0);
   const [state, setState] = useState<"idle" | "connecting" | "tap-to-play" | "live" | "stopped">("idle");
+  const [hasAudio, setHasAudio] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
+  const [audioIssue, setAudioIssue] = useState("");
   const [notice, setNotice] = useState("");
   const [timing, setTiming] = useState<RoomStartupSnapshot | null>(null);
   const [completedSteps, setCompletedSteps] = useState(0);
@@ -49,7 +52,10 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
       current.peer?.close();
       if (current.id) void closeLiveRoomAction(current.id).catch(() => {});
     }
-    if (video.current) video.current.srcObject = null;
+    if (video.current) { video.current.muted = true; video.current.srcObject = null; }
+    setHasAudio(false);
+    setSoundOn(false);
+    setAudioIssue("");
     setNotice(message);
     setState(message ? "stopped" : "idle");
   }, []);
@@ -80,6 +86,21 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
     });
   }, [end]);
 
+  const toggleSound = () => {
+    const el = video.current;
+    if (!el || !hasAudio) return;
+    setAudioIssue("");
+    if (!el.muted) { el.muted = true; setSoundOn(false); return; }
+    el.muted = false;
+    setSoundOn(true);
+    void el.play().catch(() => {
+      el.muted = true;
+      setSoundOn(false);
+      setAudioIssue("Sound could not start. Tap to try again.");
+      void el.play().catch(() => {});
+    });
+  };
+
   const start = useCallback(() => {
     if (document.visibilityState !== "visible" || active.current) return;
     lastActivity.current = Date.now();
@@ -98,12 +119,26 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
         if (!ice.ok) { end(ice.message); return; }
         const peer = current.peer = openRoomBrowserPeer({
           iceServers: ice.iceServers,
+          onAudioTrack: ice.audioAvailable ? (track) => {
+            if (active.current !== current || !video.current) return;
+            (current.media ??= new MediaStream()).addTrack(track);
+            const update = () => {
+              if (active.current !== current || !video.current) return;
+              const available = !track.muted && track.readyState === "live";
+              setHasAudio(available);
+              if (!available) { video.current.muted = true; setSoundOn(false); }
+            };
+            update();
+            for (const event of ["mute", "unmute", "ended"]) track.addEventListener(event, update);
+          } : undefined,
           onTrack(track) {
             if (active.current !== current || !video.current) return;
             video.current.muted = true;
             video.current.defaultMuted = true;
             video.current.playsInline = true;
-            video.current.srcObject = new MediaStream([track]);
+            const media = current.media ??= new MediaStream();
+            media.addTrack(track);
+            video.current.srcObject = media;
             playAttachedVideo(current);
           },
           onDisconnected: () => {
@@ -235,7 +270,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
     return () => window.clearTimeout(timer);
   }, [autoStart,start]);
 
-  const status = notice || (state === "live" ? "Live · no audio or recording" :
+  const status = notice || (state === "live" ? hasAudio ? "Live · not recording" : "Live · no audio or recording" :
     state === "connecting" ? `${loading.label}…` : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`);
   const timingDetails = timing ? <>
     <dl className="space-y-1">
@@ -252,7 +287,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
   return (
     <div ref={root} className={compact ? "flo-room-cam-player flex min-h-0 flex-1 flex-col gap-1.5" : "space-y-3"}>
       <div className={compact ? "flo-room-video-status flex shrink-0 flex-wrap items-center justify-between gap-2" : "flex shrink-0 flex-wrap items-center justify-between gap-2"}>
-        {compact ? <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><span aria-hidden="true" className={state === "live" ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-muted-foreground/50"} />{state === "live" ? "Live · muted" : state === "connecting" ? "Connecting" : "Preview"}</span> : <h3 className="font-semibold">Room View · {title}</h3>}
+        {compact ? <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><span aria-hidden="true" className={state === "live" ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-muted-foreground/50"} />{state === "live" ? soundOn ? "Live · sound on" : "Live · muted" : state === "connecting" ? "Connecting" : "Preview"}</span> : <h3 className="font-semibold">Room View · {title}</h3>}
         <div className="flex min-w-0 items-center gap-1">
           {compact && timing && <Dialog>
             <DialogTrigger render={<Button type="button" variant="ghost" size="sm" className="min-h-10" aria-label="Connection timing" />}>{(timing.totalMs / 1000).toFixed(1)} s</DialogTrigger>
@@ -266,7 +301,15 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
         </div>
       </div>
       <div className={compact ? "relative min-h-0 flex-1 overflow-hidden rounded-lg bg-black" : "relative overflow-hidden rounded-lg bg-black"} data-room-video-player>
-        <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className={compact ? "absolute inset-0 block size-full object-contain" : "block aspect-video w-full bg-black object-contain"} />
+        <video ref={video} aria-label={`Room View of ${title}`} muted={!soundOn} playsInline autoPlay className={compact ? "absolute inset-0 block size-full object-contain" : "block aspect-video w-full bg-black object-contain"} />
+        {state === "live" && hasAudio && (
+          <div className="absolute right-2 bottom-2 z-[2] flex flex-col items-end gap-1">
+            {audioIssue && <p role="status" className="rounded bg-black/90 px-2 py-1 text-xs text-white">{audioIssue}</p>}
+            <Button type="button" size="sm" className="min-h-11 bg-black/80 text-white hover:bg-black" onClick={toggleSound}>
+              {soundOn ? "Mute" : "Unmute"}
+            </Button>
+          </div>
+        )}
         {(state === "idle" || state === "stopped" || state === "tap-to-play") && (
           <div className="absolute inset-0 grid place-items-center bg-zinc-950/80 p-3">
             {state === "tap-to-play" ? (

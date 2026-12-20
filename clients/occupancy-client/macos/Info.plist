@@ -4,13 +4,14 @@
 <key>CFBundleName</key><string>FloBama OS</string>
 <key>CFBundleDisplayName</key><string>FloBama OS</string>
 <key>CFBundleIdentifier</key><string>com.flobama.occupancy.desktop</string>
-<key>CFBundleVersion</key><string>0.6.20</string>
-<key>CFBundleShortVersionString</key><string>0.6.20</string>
+<key>CFBundleVersion</key><string>0.6.21</string>
+<key>CFBundleShortVersionString</key><string>0.6.21</string>
 <key>CFBundleIconFile</key><string>AppIcon.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>occupancy-launcher</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Room Cam uses only the input selected on this Mac for authorized live viewers. Audio is not recorded.</string>
 <key>NSLocalNetworkUsageDescription</key><string>Stage Director needs access to local NDI cameras and Ecamm. Preview images stay on this Mac.</string>
 <key>NSBonjourServices</key><array><string>_ndi._tcp</string><string>_ndivideo._tcp</string><string>_ndi._udp</string></array>
 </dict></plist>

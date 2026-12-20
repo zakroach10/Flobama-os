@@ -6,7 +6,7 @@ const MAX_SERVER_LEASE = 65_000;
 // Owned by the authenticated venue connector. A successful sync provides the
 // complete current lease list; callers must not feed arbitrary browser input in.
 export function createRoomMediaWorker({
-  rtc, nativePath, selectApprovedSource, onStatus, resolveIce = async () => [],
+  rtc, nativePath, openAudio, selectApprovedSource, onStatus, resolveIce = async () => [],
   peerFactory = createRoomVideoPeer, openNdi = openRoomNdiFrames, localSourceAddress = () => null, now = () => Date.now(),
 }) {
   let active;
@@ -47,6 +47,7 @@ export function createRoomMediaWorker({
       return peerFactory({
         iceServers,
         rtc,
+        openAudio: openAudio?.(),
         offerSdp: entry.offerSdp,
         leaseMs: Date.parse(entry.expiresAt) - now(),
         openFrames({ signal, onFrame }) {

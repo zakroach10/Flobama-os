@@ -61,4 +61,7 @@ jobs:
       - name: Install pinned peer and SDK packages for the bench
         run: npm ci --ignore-scripts --no-fund --no-audit
       - name: Send synthetic video between two local peers
-        run: node tests/room-peer-smoke.mjs
+        run: |
+          node --test tests/room-audio.test.mjs
+          node tests/room-peer-smoke.mjs
+          node tests/room-peer-smoke.mjs --audio

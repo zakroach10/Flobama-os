@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import WebKit
 import Security
@@ -65,6 +66,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     var accessToken: String?
     var refreshToken: String?
     var accessExpiresAt: TimeInterval = 0
+    private let roomAudio = RoomAudio()
     var allowedModules = Set<String>()
     private var directWallAuthorized = false
     private let directWall = DirectWallPlayer()
@@ -112,7 +114,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         loginPassword.isEnabled = !busy
     }
     private func showLogin(_ message: String) {
-        authenticated = false; allowedModules.removeAll(); directWallAuthorized = false; FloSyphonStop()
+        authenticated = false; allowedModules.removeAll(); directWallAuthorized = false; FloSyphonStop(); roomAudio.stop()
         localWeb?.isHidden = true; loginView?.isHidden = false
         // Drop all prior account data from the renderer, including its history.
         if localLoaded { localWeb?.stopLoading(); localWeb?.loadHTMLString("",baseURL:nil); localLoaded = false }
@@ -145,6 +147,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
                 if !self.directWallAuthorized { self.directWall.close("This account cannot manage direct LED output.") }
                 self.lastGrantAt = Date()
                 self.authenticated = true
+                if self.allowedModules.contains("admin") && self.allowedModules.contains("cameras") { self.roomAudio.refresh() } else { self.roomAudio.stop() }
                 self.showDashboard()
                 self.openStartupWallOnce()
             } else {
@@ -359,6 +362,39 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
             }
             return
         }
+        if message.name == "roomViewAudioInput" {
+            guard validLocal(message), authenticated, allowedModules.contains("admin"),
+                  allowedModules.contains("cameras"), Date().timeIntervalSince(lastGrantAt)<110,
+                  let body=message.body as? [String: Any], let operation=body["operation"] as? String else {
+                replyHandler(["ok":false,"message":"FloBama OS administrator access is required."],nil);return
+            }
+            if operation == "read" { replyHandler(roomAudio.settings(),nil);return }
+            guard operation == "save", let id=body["id"] as? String, id.utf8.count <= 1024 else {
+                replyHandler(["ok":false,"message":"Choose an available input or Off."],nil);return
+            }
+            if id.isEmpty { roomAudio.setInput("");replyHandler(roomAudio.settings(),nil);return }
+            guard NSApp.isActive, window?.isVisible == true, RoomAudio.inputs().contains(where: { $0.uniqueID == id }) else {
+                replyHandler(["ok":false,"message":"Select a connected audio input in the booth Mac window."],nil);return
+            }
+            let generationAtRequest = generation
+            AVCaptureDevice.requestAccess(for:.audio) { allowed in
+                DispatchQueue.main.async {
+                    guard self.generation == generationAtRequest, self.authenticated, self.allowedModules.contains("admin"),
+                          self.allowedModules.contains("cameras"), Date().timeIntervalSince(self.lastGrantAt)<110 else {
+                        replyHandler(["ok":false,"message":"Sign in again before changing Room Cam audio."],nil);return
+                    }
+                    guard allowed else {
+                        replyHandler(["ok":false,"message":"Allow FloBama OS microphone access in System Settings → Privacy & Security → Microphone, then try again."],nil);return
+                    }
+                    guard RoomAudio.inputs().contains(where: { $0.uniqueID == id }) else {
+                        replyHandler(["ok":false,"message":"That input is no longer connected."],nil);return
+                    }
+                    self.roomAudio.setInput(id)
+                    replyHandler(self.roomAudio.settings(),nil)
+                }
+            }
+            return
+        }
         if message.name == "roomViewExternalControl" {
             guard validLocal(message), authenticated, allowedModules.contains("admin"),
                   allowedModules.contains("cameras"), Date().timeIntervalSince(lastGrantAt)<110,
@@ -500,6 +536,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
     func webView(_ webView: WKWebView,didFailProvisionalNavigation navigation: WKNavigation!,withError error:Error) {
         if (error as NSError).code != NSURLErrorCancelled { lock("Local dashboard could not connect. Reopen FloBama OS or check logs.") }
     }
+    func applicationWillTerminate(_ notification: Notification) { roomAudio.shutdown() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
 
     private func makeLogin() -> NSView {
@@ -531,6 +568,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
         for name in ["openLogs","signOut","copyDiagnostics","restartForUpdate"] { config.userContentController.add(self,name:name) }
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"stageLocalNetwork")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"roomViewExternalControl")
+        config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"roomViewAudioInput")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"venueApi")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"syphonPreview")
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"directWall")
