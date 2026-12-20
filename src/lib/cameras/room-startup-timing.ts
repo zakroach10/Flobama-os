@@ -16,7 +16,7 @@ export const ROOM_LOADING_STEPS = [
 /** Progress means completed steps, never an estimated percentage of time. */
 export function roomLoadingStep(completed: number) {
   const index = Math.min(ROOM_LOADING_STEPS.length - 1, Math.max(0, completed));
-  return { index, label: ROOM_LOADING_STEPS[index] };
+  return { index, total: ROOM_LOADING_STEPS.length, label: ROOM_LOADING_STEPS[index] };
 }
 
 export type StartupPhase = (typeof ROOM_STARTUP_PHASES)[number]["key"];

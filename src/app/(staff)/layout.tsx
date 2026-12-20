@@ -6,6 +6,7 @@ import { getStaffContext } from "@/lib/auth/staff";
 import { isOpenAiConfigured, isSupabaseConfigured, missingPublicEnvNames } from "@/lib/env";
 import { SetupRequired } from "@/components/states";
 import { ErrorState } from "@/components/states";
+import { RoomPreviewContinuity } from "@/components/cameras/shared-room-preview";
 import { AppShell } from "@/components/layout/app-shell";
 import { StaffAssistant } from "@/components/assistant/staff-assistant";
 import { WallOpsPwaRegister } from "@/components/pwa/wall-ops-pwa-register";
@@ -66,6 +67,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   const wallOps = isWallOpsShell(context.menus);
 
   return (
+    <RoomPreviewContinuity>
     <AppShell
       venueName={context.venue.name}
       roleLabel={STAFF_ROLE_LABELS[context.role]}
@@ -88,5 +90,6 @@ export default async function StaffLayout({ children }: { children: React.ReactN
         />
       ) : null}
     </AppShell>
+    </RoomPreviewContinuity>
   );
 }

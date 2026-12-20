@@ -11,15 +11,16 @@ import { listStaffDisplayDevices } from "@/lib/queries/display-devices";
 import { listCameraDevices, listCameraSources } from "@/lib/queries/cameras";
 import { visibleRoomCameras } from "@/lib/cameras/flobama-room-camera";
 import { dashboardRoomSources } from "@/lib/cameras/dashboard-room-view";
+import { ROOM_PRESET_SLOT_PATTERN } from "@/lib/cameras/view-labels";
 import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 import { formatVenueDate, formatVenueTime, formatVenueTodayHeading } from "@/lib/timezone";
-import { authorizeLedWallActivate, canConfigureCameraConnector, canManageProgramming, canManageScreensControls } from "@/lib/auth/permissions";
+import { authorizeLedWallActivate, canConfigureCameraConnector, canOperateCameras, canManageProgramming, canManageScreensControls } from "@/lib/auth/permissions";
 import { FLO_BAMA_VENUE_ID, type EventStatus } from "@/lib/constants";
 import { describeLedRunnerLink, freshestLedRunner } from "@/lib/display-devices/types";
 import { isAgentStale, ledSceneKindLabel } from "@/lib/screens/led-wall";
 import { Button } from "@/components/ui/button";
 import { TodayHeading } from "@/components/dashboard/today-heading";
-import { DashboardRoomView } from "@/components/dashboard/dashboard-room-view";
+import { DashboardRoomView, type DashboardRoomCamera } from "@/components/dashboard/dashboard-room-view";
 import { LedWallControl } from "@/components/dashboard/led-wall-control";
 import { ExportWeekSocialButton } from "@/components/print/export-week-social-button";
 import { PrintWeekFlyerButton } from "@/components/print/print-week-flyer-button";
@@ -54,7 +55,23 @@ export default async function DashboardPage({searchParams}: {searchParams?: Prom
     listStaffDisplayDevices(supabase, context.venue.id),
     cameraResults,
   ]);
-  const roomCameras = room ? dashboardRoomSources(visibleRoomCameras(room[0].cameras, context.venue.id), room[1].devices) : [];
+  const roomSources = room ? visibleRoomCameras(room[0].cameras, context.venue.id) : [];
+  const roomDevices = room?.[1].devices ?? [];
+  const canRecallPresets = allowRoomView && canOperateCameras(context.role) && context.menus.includes("cameras");
+  const roomCameras: DashboardRoomCamera[] = dashboardRoomSources(roomSources, roomDevices).map((view) => {
+    const camera = roomSources.find(({ id }) => view.id === id);
+    if (!canRecallPresets || !camera?.supportsPtz || !camera.supportsPresets ||
+        !camera.capabilities.roomPresetRecall || camera.linkStatus === "ndi_pending" || camera.linkStatus === "visca_pending") {
+      return view;
+    }
+    const presets = camera.roomPresets?.filter(({ id, label }) => ROOM_PRESET_SLOT_PATTERN.test(id) && label.trim());
+    if (!presets?.length) return view;
+    return {
+      ...view,
+      presets,
+      externalControlsOn: roomDevices.find(({ id }) => id === camera.deviceId)?.remoteControlEnabled === true,
+    };
+  });
   const ledMissing = scenesRes.missingTable || runtimeRes.missingTable || agentRes.missingTable;
   const ledError = scenesRes.error || runtimeRes.error || agentRes.error;
   const ledScenes: DashboardLedScene[] = scenesRes.scenes

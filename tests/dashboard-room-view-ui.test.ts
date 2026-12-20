@@ -4,11 +4,23 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DashboardRoomView } from "@/components/dashboard/dashboard-room-view";
 
-const events = vi.hoisted(() => ({ mounted: [] as string[], removed: [] as string[] }));
+const events = vi.hoisted(() => ({
+  mounted: [] as string[],
+  removed: [] as string[],
+  recall: vi.fn(),
+  live: new Map<string, (live: boolean, id?: string) => void>(),
+}));
+vi.mock("@/actions/cameras", () => ({ issueCameraCommandAction: events.recall }));
 vi.mock("@/components/cameras/live-room-preview", async () => {
   const { createElement, useEffect } = await import("react");
   return {
-    LiveRoomPreview({ cameraId, title, autoStart }: { cameraId: string; title: string; autoStart?: boolean }) {
+    LiveRoomPreview({ cameraId, title, autoStart, onLiveChange }: {
+      cameraId: string; title: string; autoStart?: boolean; onLiveChange?: (live: boolean, id?: string) => void;
+    }) {
+      useEffect(() => {
+        if (onLiveChange) events.live.set(cameraId, onLiveChange);
+        return () => { events.live.delete(cameraId); };
+      }, [cameraId, onLiveChange]);
       useEffect(() => {
         events.mounted.push(cameraId);
         return () => { events.removed.push(cameraId); };
@@ -28,6 +40,9 @@ beforeEach(() => {
   root = createRoot(element);
   events.mounted.length = 0;
   events.removed.length = 0;
+  events.live.clear();
+  events.recall.mockReset();
+  events.recall.mockResolvedValue({ ok: true, message: "Command queued." });
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -63,4 +78,49 @@ it("does not offer a player for an unpaired booth", () => {
   act(() => root.render(createElement(DashboardRoomView, { cameras: [] })));
   expect(element.textContent).toContain("No room camera is ready");
   expect(events.mounted).toEqual([]);
+});
+
+it("sends a saved preset only for the current live viewing session", async () => {
+  act(() => root.render(createElement(DashboardRoomView, { cameras: [
+    { id: "room", title: "Room 1", externalControlsOn: true, presets: [{ id: "7", label: "Stage wide" }] },
+    { id: "side", title: "Room 2", externalControlsOn: true, presets: [{ id: "4", label: "Side stage" }] },
+  ] })));
+  const preset = (label: string) => [...element.querySelectorAll("button")].find((b) => b.textContent === label)!;
+
+  expect(preset("Stage wide").disabled).toBe(true);
+  act(() => events.live.get("room")!(true)); // Picture is not enough; the current session must have an ID.
+  expect(preset("Stage wide").disabled).toBe(true);
+  act(() => events.live.get("room")!(true, "viewer-session"));
+  await act(async () => {
+    preset("Stage wide").click();
+    preset("Stage wide").click();
+  });
+  expect(events.recall).toHaveBeenCalledExactlyOnceWith(
+    { cameraId: "room", kind: "ptz_preset_recall", payload: { presetId: "7" } }, undefined, "viewer-session",
+  );
+  expect(element.textContent).toContain("Sent request for Stage wide.");
+
+  act(() => events.live.get("room")!(false));
+  expect(preset("Stage wide").disabled).toBe(true);
+  act(() => events.live.get("room")!(true, "new-session"));
+  expect(element.textContent).not.toContain("Sent request for Stage wide.");
+  act(() => {
+    const select = element.querySelector("select")!;
+    select.value = "side";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(preset("Side stage").disabled).toBe(true);
+  expect(events.recall).toHaveBeenCalledTimes(1);
+});
+
+it("keeps presets disabled when booth controls are off, even when video is live", () => {
+  act(() => root.render(createElement(DashboardRoomView, { cameras: [
+    { id: "room", title: "Room 1", externalControlsOn: false, presets: [{ id: "2", label: "Front tables" }] },
+  ] })));
+  act(() => events.live.get("room")!(true, "viewer-session"));
+  const button = [...element.querySelectorAll("button")].find((b) => b.textContent === "Front tables")!;
+  expect(button.disabled).toBe(true);
+  act(() => button.click());
+  expect(events.recall).not.toHaveBeenCalled();
+  expect(element.textContent).toContain("Camera controls are off at the booth");
 });

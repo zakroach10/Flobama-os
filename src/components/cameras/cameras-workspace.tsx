@@ -23,7 +23,7 @@ import { describeCameraConnectorLink, formatCameraHeartbeat } from "@/lib/camera
 import { linkStatusLabel } from "@/lib/cameras/map";
 import { RoomTakeoverControl } from "@/components/cameras/room-takeover-control";
 import type { DirectPtzSend } from "@/lib/cameras/room-direct-ptz";
-import { LiveRoomPreview } from "@/components/cameras/live-room-preview";
+import { SharedRoomPreview } from "@/components/cameras/shared-room-preview";
 import { CameraViewLabels } from "@/components/cameras/camera-view-labels";
 import { CameraPtzPad } from "@/components/cameras/camera-ptz-pad";
 import { CameraPreviewFrame } from "@/components/cameras/camera-preview-frame";
@@ -214,7 +214,7 @@ export function CamerasWorkspace({
   }, [stopAll, singleRoom, setupOnly]);
 
   const preview = selected ? (roomEligible ? (
-                <LiveRoomPreview key={selected.id} cameraId={selected.id} title={singleRoom ? "Room Cam" : selected.title} onLiveChange={roomBecameLive} onDirectPtz={canOperate ? onDirectPtz : undefined} compact={singleRoom} autoStart={singleRoom || selectedId === selected.id} />
+                <SharedRoomPreview key={selected.id} cameraId={selected.id} title={singleRoom ? "Room Cam" : selected.title} onLiveChange={roomBecameLive} onDirectPtz={canOperate ? onDirectPtz : undefined} compact={singleRoom} autoStart={singleRoom || selectedId === selected.id} />
               ) : (
               <div className={cn("relative overflow-hidden rounded-lg bg-black",singleRoom?"flo-room-cam-frame min-h-0 flex-1":"aspect-video")}>
                 {previewSessionId && canOperate ? (

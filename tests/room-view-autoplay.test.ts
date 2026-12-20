@@ -81,10 +81,11 @@ it("puts Start inside the player and keeps a long connection in loading state",a
  expect(start.textContent).toBe("Start live video");
  expect(m.open).not.toHaveBeenCalled();
  await act(async()=>start.click());
- expect(player.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBeNull();
- expect(player.textContent).toContain("Usually about 22 seconds");
+ expect(player.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("4");
+ expect(player.textContent).toContain("Waiting for the first picture");
+ expect(player.textContent).not.toContain("22 seconds");
  await act(async()=>vi.advanceTimersByTimeAsync(22_001));
- expect(player.textContent).toContain("Still connecting");
+ expect(player.textContent).toContain("Waiting for the first picture");
  expect(player.querySelector('[role="progressbar"]')).not.toBeNull();
  expect(element.textContent).not.toContain("Live · no audio or recording");
 });

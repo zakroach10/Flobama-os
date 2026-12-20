@@ -35,13 +35,6 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
   const [timing, setTiming] = useState<RoomStartupSnapshot | null>(null);
   const [completedSteps, setCompletedSteps] = useState(0);
   const loading = roomLoadingStep(completedSteps);
-  const [takingLonger, setTakingLonger] = useState(false);
-  useEffect(() => {
-    setTakingLonger(false);
-    if (state !== "connecting") return;
-    const timer = window.setTimeout(() => setTakingLonger(true), 22_000);
-    return () => window.clearTimeout(timer);
-  }, [state]);
   const stateRef = useRef(state);
   useEffect(() => { stateRef.current = state; }, [state]);
 
@@ -192,9 +185,10 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
     let frameSession: Active | null = null;
     let frameRequest: number | undefined;
     const el = video.current;
-    const view = root.current?.closest("[data-room-view-activity]") ?? root.current;
     const activity = (event: Event) => {
-      if (event.isTrusted && active.current && document.visibilityState === "visible") lastActivity.current = Date.now();
+      const view = root.current?.closest("[data-room-view-activity]") ?? root.current;
+      if (event.isTrusted && event.target instanceof Node && view?.contains(event.target) &&
+          active.current && document.visibilityState === "visible") lastActivity.current = Date.now();
     };
     const hidden = () => { if (active.current && document.visibilityState !== "visible") end("Live view stopped while this tab was hidden."); };
     const leave = () => { if (active.current) end(); };
@@ -250,8 +244,12 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
       el?.addEventListener("playing",fallbackFrame);
       el?.addEventListener("timeupdate",fallbackFrame);
     }
+    const attached = () => {
+      if (active.current?.sawFrame && el?.srcObject && el.paused) void el.play().catch(() => {});
+    };
     const events = ["pointerdown","keydown","wheel"];
-    for (const event of events) view?.addEventListener(event,activity);
+    for (const event of events) document.addEventListener(event,activity,true);
+    document.addEventListener("flobama:room-preview-attached",attached);
     document.addEventListener("visibilitychange",hidden);
     window.addEventListener("pagehide",leave);
     return () => {
@@ -260,7 +258,8 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
       el?.removeEventListener("timeupdate",fallbackFrame);
       window.clearInterval(health);
       window.clearInterval(refresh);
-      for (const event of events) view?.removeEventListener(event,activity);
+      for (const event of events) document.removeEventListener(event,activity,true);
+      document.removeEventListener("flobama:room-preview-attached",attached);
       document.removeEventListener("visibilitychange",hidden);
       window.removeEventListener("pagehide",leave);
       leave();
@@ -330,13 +329,16 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
         {state === "connecting" && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-zinc-950/80 p-3 text-white">
             <div className="w-full max-w-xs text-center">
-              <p className="text-sm font-semibold">{takingLonger ? "Still connecting…" : "Starting live video…"}</p>
-              <div role="progressbar" aria-label="Connecting live video"
-                aria-valuetext={takingLonger ? "Taking longer than estimated; waiting for video." : "Connecting; usually about 22 seconds."}
-                className="mt-3 h-2 overflow-hidden rounded-full bg-white/20">
-                <span aria-hidden="true" className="room-view-player-loading block h-full w-full origin-left rounded-full bg-primary" />
+              <p aria-live="polite" className="text-sm font-semibold">{loading.label}…</p>
+              <div role="progressbar" aria-label="Live video connection"
+                aria-valuemin={0} aria-valuemax={loading.total} aria-valuenow={loading.index}
+                aria-valuetext={loading.label} className="mt-3 grid grid-flow-col auto-cols-fr gap-1">
+                {Array.from({length: loading.total}, (_,index) => (
+                  <span key={index} aria-hidden="true" className={`h-1.5 rounded-full ${index < loading.index ? "bg-primary" :
+                    index === loading.index ? "bg-primary/80 motion-safe:animate-pulse" : "bg-white/20"}`} />
+                ))}
               </div>
-              <p className="mt-2 text-xs text-white/75">{takingLonger ? "Waiting for the picture to appear" : "Usually about 22 seconds"}</p>
+              <p className="mt-2 text-xs text-white/75">Step {loading.index + 1} of {loading.total}</p>
             </div>
           </div>
         )}
