@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -242,6 +243,7 @@ export default async function ScreensPage({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-2">
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Screens</h1>
+            {canConfigure && <Link href="/screens/media" className="inline-flex min-h-9 items-center text-sm font-medium text-primary hover:underline">Media Library</Link>}
             <p className="text-muted-foreground">
               Run today’s artist schedule and ad roll on the LED wall, or switch to vertical playlists and trivia.
             </p>
