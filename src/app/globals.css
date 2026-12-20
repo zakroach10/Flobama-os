@@ -589,3 +589,41 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
     box-shadow: none;
   }
 }
+
+/* Respond to touch without moving the card or animating the live picture. */
+.flo-home-dashboard :is(.flo-home-pane, #dashboard-room > :is(details, section)) {
+  transition: border-color 160ms ease-out, box-shadow 180ms ease-out;
+}
+.flo-home-dashboard :is(.flo-home-pane, #dashboard-room > details):focus-within {
+  border-color: color-mix(in srgb, var(--foreground) 33%, var(--flo-pane-edge));
+}
+.flo-home-dashboard :is(.flo-home-pane, #dashboard-room) :is(a, button):not(video *) {
+  transition: opacity 140ms ease-out, background-color 160ms ease-out;
+}
+.flo-home-dashboard :is(.flo-home-pane, #dashboard-room) :is(a, button):not(video *):active {
+  opacity: .76;
+}
+@supports (selector(details::details-content)) and (interpolate-size: allow-keywords) {
+  .flo-home-dashboard details.flo-home-pane {
+    interpolate-size: allow-keywords;
+  }
+  .flo-home-dashboard details.flo-home-pane::details-content {
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition: block-size 210ms cubic-bezier(.2,.7,.28,1), opacity 160ms ease-out,
+      content-visibility 210ms allow-discrete;
+  }
+  .flo-home-dashboard details.flo-home-pane[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+    overflow: visible;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flo-home-dashboard :is(.flo-home-pane, #dashboard-room > :is(details, section)),
+  .flo-home-dashboard :is(.flo-home-pane, #dashboard-room) :is(a, button):not(video *) {
+    transition: none;
+  }
+  .flo-home-dashboard details.flo-home-pane::details-content { transition: none; }
+}
