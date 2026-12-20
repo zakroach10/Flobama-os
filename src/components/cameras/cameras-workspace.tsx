@@ -395,7 +395,8 @@ export function CamerasWorkspace({
                       cameraId: selected.id,
                       kind,
                       payload,
-                    } as Parameters<typeof issueCameraCommandAction>[0], sampledAt);
+                    } as Parameters<typeof issueCameraCommandAction>[0], sampledAt,
+                      kind === "ptz_preset_recall" && roomEligible && liveCameraId === selected.id ? liveRoomSession : null);
                     if (!result.ok) toast.error(result.message);
                   }}
                   onStop={stopAll}

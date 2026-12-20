@@ -5,11 +5,14 @@ import { z } from "zod";
 import { CAMERA_ALIAS_SLOT, ROOM_PRESET_SLOT_PATTERN } from "@/lib/cameras/view-labels";
 import { activeRoomTakeover, isRoomTakeoverOwner, ROOM_TAKEOVER_CAPABILITY } from "@/lib/cameras/room-view-takeover";
 import { freshestRoomSample } from "@/lib/cameras/latest-ptz-input";
+import { checkRoomPresetSession } from "@/lib/cameras/room-preset-session";
+import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 import { getStaffContext } from "@/lib/auth/staff";
 import {
   authorizeCameraConfigure,
   authorizeCameraOperate,
   authorizeCameraView,
+  canConfigureCameraConnector,
 } from "@/lib/auth/permissions";
 import {
   cameraCommandExpiresAt,
@@ -322,7 +325,7 @@ export async function releaseCameraLeaseAction(input: unknown): Promise<CameraAc
   return { ok: true, message: "Control released." };
 }
 
-export async function issueCameraCommandAction(input: unknown, sampledAt?: number): Promise<CameraActionResult> {
+export async function issueCameraCommandAction(input: unknown, sampledAt?: number, roomViewerSessionId?: string | null): Promise<CameraActionResult> {
   const arrivalSample = sampledAt === undefined ? undefined : freshestRoomSample(sampledAt,Date.now());
   if (arrivalSample === null) return {ok:true, message:"Stale movement ignored."};
   const gate = await staffGate("operate");
@@ -390,26 +393,37 @@ export async function issueCameraCommandAction(input: unknown, sampledAt?: numbe
     .eq("id", deviceId)
     .maybeSingle();
   if (!device || device.revoked_at) return { ok: false, message: "Mac connector is not paired." };
+
+  let verifiedRoomSession: string | null = null;
+  if (roomRecall) {
+    const { context } = gate;
+    if (!canConfigureCameraConnector(context.role) ||
+        !roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, context.venue.id)) {
+      return { ok: false, message: "Room View preset control is not available for this account." };
+    }
+    const admin = createServiceRoleClient();
+    if (!admin) return { ok: false, message: "Could not verify the live camera session." };
+    const viewer = await checkRoomPresetSession(admin, {
+      sessionId:roomViewerSessionId,venueId:context.venue.id,cameraId:camera.id,
+      deviceId,userId:context.userId,now:new Date().toISOString(),
+    });
+    if (viewer.status === "unavailable") return { ok: false, message: "Could not verify the live camera session." };
+    if (viewer.status !== "live") return { ok: false, message: "This camera’s live session isn’t active. Resume Live View and try again." };
+    verifiedRoomSession = viewer.id;
+  }
+
   if (!device.remote_control_enabled) {
     const { context } = gate;
     const db = roomMotion && device.status_detail?.startsWith(ROOM_TAKEOVER_CAPABILITY) &&
       isRoomTakeoverOwner(context.userId) ? createServiceRoleClient() : null;
     const now = new Date().toISOString();
-    const viewer = db ? (await db.from("camera_preview_sessions").select("id")
+    const viewer = verifiedRoomSession ? { id: verifiedRoomSession } : db ? (await db.from("camera_preview_sessions").select("id")
       .eq("venue_id",context.venue.id).eq("camera_id",camera.id).eq("device_id",deviceId)
       .eq("requester_user_id",context.userId).eq("mode","webrtc").eq("status","active").gt("expires_at",now)
       .order("created_at",{ascending:false}).limit(1).maybeSingle()).data : null;
     if (!db || !viewer || !(await activeRoomTakeover(db,viewer.id,context.userId,now))) {
       return { ok: false, message: "External controls are off on the booth Mac." };
     }
-  }
-
-  if (roomRecall) {
-    const { data: viewers, error: viewerError } = await gate.supabase.from("camera_preview_sessions")
-      .select("id").eq("venue_id", gate.context.venue.id).eq("camera_id", camera.id)
-      .eq("device_id", deviceId).eq("requester_user_id", gate.context.userId)
-      .eq("mode", "webrtc").eq("status", "active").gt("expires_at", new Date().toISOString()).limit(1);
-    if (viewerError || !viewers?.length) return { ok: false, message: "Start Live View before recalling a Room View preset." };
   }
 
   const lease = await ensureControlLease(gate.supabase, {
@@ -424,6 +438,7 @@ export async function issueCameraCommandAction(input: unknown, sampledAt?: numbe
   if (gesture && fresh === null) return {ok:true, message:"Stale movement ignored."};
   const payload = { ...(("payload" in parsed.data ? parsed.data.payload : {}) ?? {}),
     ...(fresh !== null ? {roomSampleAt:fresh} : {}),
+    ...(verifiedRoomSession ? {roomSessionId:verifiedRoomSession} : {}),
   };
   const { data: command, error: insertError } = await gate.supabase
     .from("camera_commands")

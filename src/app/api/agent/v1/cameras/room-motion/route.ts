@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateCameraDevice, readBearerToken } from "@/lib/cameras/agent-auth";
 import { activeRoomTakeover, ROOM_TAKEOVER_CAPABILITY } from "@/lib/cameras/room-view-takeover";
+import { roomCommandMatchesViewer } from "@/lib/cameras/room-preset-session";
 import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     .select("id,kind,payload,expires_at").match(forViewer).in("kind",supported)
     .gt("expires_at",now).gte("issued_at",earliest).order("issued_at",{ascending:false}).limit(20);
   if (error) return NextResponse.json({commands:[]},{status:503});
-  return NextResponse.json({ takeoverUntil:takeover?.expires_at ?? null, commands: (data ?? []).reverse().map(c=>({
+  return NextResponse.json({ takeoverUntil:takeover?.expires_at ?? null, commands: (data ?? []).filter(c=>roomCommandMatchesViewer(c.kind,c.payload,parsed.data.sessionId)).reverse().map(c=>({
     id:c.id, kind:c.kind, payload:c.payload, expiresAt:c.expires_at,
   })) });
 }
