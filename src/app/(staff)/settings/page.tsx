@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
+import { JobPositionEditor } from "@/components/settings/job-position-editor";
+import { listJobPositions } from "@/lib/queries/job-positions";
 import { SettingsForms } from "@/components/settings/settings-forms";
 import { WebsiteEmbedCard } from "@/components/settings/website-embed-card";
 import { GhlIntegrationsCard } from "@/components/settings/ghl-integrations-card";
@@ -50,6 +52,7 @@ export default async function SettingsPage({
   if (!supabase) redirect("/login");
 
   const showStaff = selected.id === "staff";
+  const jobPositions = showStaff ? await listJobPositions(context) : null;
   const showStation = selected.id === "station";
   const showIntegrations = selected.id === "integrations";
   const { members, error, menusReady } = showStaff || showStation || showIntegrations
@@ -188,6 +191,7 @@ export default async function SettingsPage({
                 wallOpsReady={wallOpsReady}
               />
             )}
+            {jobPositions ? <JobPositionEditor positions={jobPositions.positions} ready={jobPositions.ready} /> : null}
             <details className="rounded-lg border p-4">
               <summary className="cursor-pointer font-medium">Role and permission guide</summary>
               <div className="mt-4"><RolePermissionGuide /></div>

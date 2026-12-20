@@ -3342,6 +3342,22 @@ export type Database = {
       };
     };
     Functions: {
+      job_position_admin_list: {
+        Args: { p_venue_id: string; p_actor_id: string };
+        Returns: { id: string; name: string; menus: string[]; permissions: string[]; revision: number }[];
+      };
+      job_position_admin_save: {
+        Args: {
+          p_venue_id: string;
+          p_actor_id: string;
+          p_position_id: string | null;
+          p_revision: number | null;
+          p_name: string;
+          p_menus: string[];
+          p_permissions: string[];
+        };
+        Returns: undefined;
+      };
       get_public_booth_now: {
         Args: { p_venue_id: string };
         Returns: {

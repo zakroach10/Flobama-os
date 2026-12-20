@@ -1,6 +1,6 @@
 # FloBama Job Positions
 
-Implementation candidate only. No live positions, assignment, permission changes, or Settings controls yet.
+Assignment and effective permissions are not enabled. This candidate adds the template editor under Settings → Staff & access. It remains read-only/unavailable until the template schema and RPCs are installed. No production change is required to verify the template editor.
 
 ## Product and authorization contract
 - Give each person's **venue membership** at most one named job position; there is never a union of positions. Reuse templates across staff of the same venue. Positions configure menus and a finite set of real permissions, not role escalation. Treat an empty array as intentionally empty, not a fallback/default.
@@ -16,3 +16,7 @@ Ran the SQL end-to-end in isolated in-memory PGlite against a minimal schema mat
 TypeScript compiled against the actual checkout using an in-memory compiler host, and all four Vitest-style policy cases ran against the actual menu/permission modules with in-memory assertion helpers. No claim that the draft passed full repo Vitest or is already deployed.
 
 Official references reviewed: [Supabase API grants and protection](https://supabase.com/docs/guides/api/securing-your-api), [RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security), [Supabase changelog](https://supabase.com/changelog.md).
+
+## Template editor rollout
+
+Rehearse `flobama-job-positions-foundation.sql` followed by `flobama-job-position-admin.sql` in an isolated database. The editor uses a service-only RPC; actor and venue come from the verified current staff session, the database revalidates admin membership at the write transaction, revision checks reject stale edits, and saves write an audit record. It never assigns users or changes existing membership. Neither script belongs in hosted migrations until reviewed and generated against the actual schema. Keep the server action inaccessible to non-admin staff and confirm browser-role RPC/table access is denied before release.
