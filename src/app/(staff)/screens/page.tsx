@@ -244,6 +244,7 @@ export default async function ScreensPage({
   }
 
   const selectedScene = scenes.find((scene) => scene.id === activeSceneId);
+  const houseAdRoll = ledPlaylistsRes.playlists.find((playlist) => playlist.id === ledSettings?.default_playlist_id);
   const selectedProgram = ledPlaylistsRes.playlists.find((playlist) => playlist.id === activeLedPlaylistId);
   const nextShow = todayLedRes.listings.find((listing) => Date.parse(listing.startsAt) > Date.now());
   const refresh = <RefreshWallButton missingTable={displaySignalRes.missingTable} lastRequestedAt={displaySignalRes.signal?.reloadRequestedAt ?? null} />;
@@ -257,6 +258,8 @@ export default async function ScreensPage({
             webWallCue(scene, context.venue.id, (path) => supabase.storage.from("screen-ads").getPublicUrl(path).data.publicUrl),
           )}
           currentSceneId={activeSceneId}
+          currentPlaylistId={activeLedPlaylistId}
+          adRoll={houseAdRoll ? { id: houseAdRoll.id, name: houseAdRoll.name } : null}
           currentLabel={selectedScene?.title ?? selectedProgram?.name ?? "Nothing selected"}
           runnerLabel={runner.label}
           obsProgram={runner.online ? runner.programScene : null}

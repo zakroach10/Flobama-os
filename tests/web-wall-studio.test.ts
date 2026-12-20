@@ -11,7 +11,7 @@ const scene = {
 
 describe("Web Wall Studio data boundaries", () => {
   it("uses the native bins without making OBS or external YouTube a fake preview", () => {
-    expect(webWallCue(scene, venue, canonical)).toMatchObject({ bin: "uploads", visual: { kind: "video", url: scene.public_url } });
+    expect(webWallCue(scene, venue, canonical)).toMatchObject({ bin: "uploads", visual: { kind: "video", url: scene.public_url, posterUrl:canonical(`${venue}/led/cue.poster.jpg`) } });
     expect(webWallCue({ ...scene, artist_id: "artist" }, venue, canonical).bin).toBe("artists");
     expect(webWallCue({ ...scene, kind: "obs", obs_scene_name: "Stage" }, venue, canonical)).toMatchObject({ bin: "obs", note: "Stage", visual: null });
     expect(webWallCue({ ...scene, kind: "trivia" }, venue, canonical)).toMatchObject({ bin: "tools", visual: null });

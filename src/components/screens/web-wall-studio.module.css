@@ -191,7 +191,7 @@
   place-items: center;
   flex-shrink: 0;
   overflow: hidden;
-  inline-size: 2.25rem;
+  inline-size: 3.25rem;
   aspect-ratio: 16 / 9;
   padding-inline: .125rem;
   background: var(--muted);
@@ -278,4 +278,19 @@
   .cue { flex-direction: row; align-items: center; min-block-size: 2rem; }
   .thumb { inline-size: 1.5rem; font-size: .5rem; }
   .cueNote { display: none; }
+}
+
+.programActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: .25rem;
+}
+
+.adRoll.adRoll { min-height: 2.25rem; height: auto; padding-inline: .5rem; font-size: .75rem; }
+@media (max-height: 30rem) and (orientation: landscape) {
+  .programHeader { flex-wrap: wrap; align-content: start; }
+  .programActions { justify-content: start; }
+  .adRoll.adRoll { min-height: 1.75rem; }
 }

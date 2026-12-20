@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { activateDefaultAdRollAction } from "@/actions/artist-led";
 import { activateLedWallSceneAction } from "@/actions/led-wall";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { captureLedPosterFromMediaUrl } from "@/lib/screens/led-poster";
 import { Input } from "@/components/ui/input";
 import styles from "./web-wall-studio.module.css";
 import { WALL_CUE_BINS, wallMonitorPlayback, type WallCueBin, type WallStudioCue } from "@/lib/screens/web-wall-studio";
@@ -12,6 +15,8 @@ import { WALL_CUE_BINS, wallMonitorPlayback, type WallCueBin, type WallStudioCue
 type Props = {
   cues: WallStudioCue[];
   currentSceneId: string | null;
+  currentPlaylistId: string | null;
+  adRoll: { id: string; name: string } | null;
   currentLabel: string;
   runnerLabel: string;
   obsProgram: string | null;
@@ -31,16 +36,67 @@ function ProgramPicture({ cue }: { cue: WallStudioCue | undefined }) {
         /* eslint-disable-next-line @next/next/no-img-element */
         <img src={cue.visual.url} alt={cue.title} referrerPolicy="no-referrer" onError={() => setFailed(true)} className="absolute inset-0 size-full object-contain" />
       ) : !failed && cue?.visual?.kind === "video" ? (
-        <video src={cue.visual.url} controls muted playsInline preload="metadata" aria-label={`Stored preview of ${cue.title}`}
+        <video src={cue.visual.url} controls muted playsInline preload="metadata" poster={cue.visual.posterUrl} aria-label={`Stored preview of ${cue.title}`}
           onError={() => setFailed(true)} className="absolute inset-0 size-full object-contain" />
       ) : (
-        <p className="max-w-sm p-1.5 text-center text-xs leading-tight text-white/80 sm:p-2 sm:text-sm">
+        <>
+        {failed && cue?.visual?.posterUrl && (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img src={cue.visual.posterUrl} alt="" referrerPolicy="no-referrer"
+            onError={(event) => { event.currentTarget.hidden = true; }}
+            className="absolute inset-0 size-full object-contain opacity-50" />
+        )}
+        <p className="relative max-w-sm rounded bg-black/75 p-1.5 text-center text-xs leading-tight text-white/80 sm:p-2 sm:text-sm">
           {failed ? "The stored visual could not load." : cue?.bin === "obs" ? "OBS scenes do not have a web picture. Check OBS or the Mac monitor." :
             "No stored visual can be shown for the current program."}
         </p>
+        </>
       )}
     </div>
   );
+}
+
+function WallThumbnail({ cue, selected }: { cue: WallStudioCue; selected: boolean }) {
+  const visual = cue.visual;
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [phase, setPhase] = useState<"source" | "capture" | "unavailable">("source");
+  const [still, setStill] = useState<string | null>(null);
+  const picture = phase === "source"
+    ? visual?.kind === "image" ? visual.url : visual?.posterUrl
+    : phase === "capture" ? still : null;
+  const mediaUrl = visual?.url;
+  const pictureError = visual?.kind === "video" && phase === "source" ? "capture" : "unavailable";
+  const fallback = visual?.kind === "video" && ((phase === "capture" || phase === "source") && !picture);
+
+  useEffect(() => {
+    if (!selected || !fallback || !mediaUrl) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void captureLedPosterFromMediaUrl(mediaUrl, () => active).then((result) => {
+        if (!active) return;
+        if (result) { setStill(result); setPhase("capture"); }
+        else setPhase("unavailable");
+      }).catch(() => { if (active) setPhase("unavailable"); });
+    }, 120);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [fallback, mediaUrl, selected]);
+
+  useEffect(() => {
+    const img = imageRef.current;
+    // Cached failures can fire before hydration attaches React's error listener.
+    if (picture && img?.complete && img.naturalWidth === 0) setPhase(pictureError);
+  }, [picture, pictureError]);
+
+  return <span className={styles.thumb} aria-hidden="true">
+    {picture ? (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img ref={imageRef} src={picture} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+        onError={() => setPhase(pictureError)}
+        className="size-full object-contain" />
+    ) : <span className="line-clamp-2 wrap-anywhere p-0.5">
+      {phase === "unavailable" ? "Still unavailable" : fallback ? selected ? "Loading still…" : "Select for still" : cue.note}
+    </span>}
+  </span>;
 }
 
 export function WebWallStudio(props: Props) {
@@ -49,12 +105,14 @@ export function WebWallStudio(props: Props) {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(CHUNK);
   const [chosenId, setChosenId] = useState<string | null>(null);
-  const [report, setReport] = useState<{ forSelection: string | null; snapshot: NonNullable<ReturnType<typeof wallMonitorPlayback>> } | null>(null);
+  const [report, setReport] = useState<{ forSelection: string; snapshot: NonNullable<ReturnType<typeof wallMonitorPlayback>> } | null>(null);
   const [stale, setStale] = useState(false);
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
+  const [confirmAds, setConfirmAds] = useState(false);
   const [notice, setNotice] = useState<{ kind: "accepted" | "problem"; message: string } | null>(null);
-  const monitor = report?.forSelection === props.currentSceneId ? report.snapshot : null;
+  const selectionKey = `${props.currentSceneId ?? ""}:${props.currentPlaylistId ?? ""}`;
+  const monitor = report?.forSelection === selectionKey ? report.snapshot : null;
   const configuredScene = props.cues.find((cue) => cue.id === props.currentSceneId);
   const active = monitor?.state === "configured" ? monitor.id : monitor?.state === "idle" && configuredScene?.visual ? null : props.currentSceneId;
   const program = props.cues.find((cue) => cue.id === active);
@@ -79,7 +137,7 @@ export function WebWallStudio(props: Props) {
         const snapshot = wallMonitorPlayback(await response.json());
         if (!snapshot) throw new Error("Wall state unrecognized");
         if (alive) {
-          setReport({ forSelection: props.currentSceneId, snapshot });
+          setReport({ forSelection: selectionKey, snapshot });
           setStale(false);
         }
       } catch {
@@ -99,7 +157,27 @@ export function WebWallStudio(props: Props) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", shown);
     };
-  }, [props.hostedPlaybackEnabled, props.currentSceneId]);
+  }, [props.hostedPlaybackEnabled, selectionKey]);
+
+  async function startAds() {
+    if (busy.current || !props.adRoll || !props.canTake || props.adRoll.id === props.currentPlaylistId) return;
+    busy.current = true;
+    setConfirmAds(false);
+    setSending(true);
+    setNotice(null);
+    try {
+      const result = await activateDefaultAdRollAction(props.adRoll.id);
+      if (result.ok) {
+        setNotice({ kind: "accepted", message: `Ad Roll requested for “${props.adRoll.name}”. Check the wall to confirm playback.` });
+        router.refresh();
+      } else setNotice({ kind: "problem", message: result.message });
+    } catch {
+      setNotice({ kind: "problem", message: "Could not verify the Ad Roll request. Check the wall before trying again." });
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
+  }
 
   async function take() {
     if (busy.current || !chosen || !props.canTake || chosen.id === active) return;
@@ -128,6 +206,25 @@ export function WebWallStudio(props: Props) {
       <section className={styles.production} aria-label="Live production monitor">
         <div className={styles.programHeader}>
           <h2 className="truncate text-sm font-semibold sm:text-base">Live production</h2>
+          <div className={styles.programActions}>
+          {props.canTake && (props.adRoll ? (
+            <Dialog open={confirmAds} onOpenChange={setConfirmAds}>
+              <DialogTrigger render={<Button type="button" size="sm" className={styles.adRoll}
+                disabled={sending || props.adRoll.id === props.currentPlaylistId} />}>
+                {props.adRoll.id === props.currentPlaylistId ? "Ad Roll selected" : "Start Ad Roll"}
+              </DialogTrigger>
+              <DialogContent showCloseButton={false}>
+                <DialogHeader>
+                  <DialogTitle>Start Ad Roll?</DialogTitle>
+                  <DialogDescription>This switches the LED Wall to “{props.adRoll.name}” and replaces the current cue. It ends active trivia. A running timer or performance can still take priority.</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+                  <Button type="button" disabled={sending} onClick={() => void startAds()}>Start on wall</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          ) : <Link href={props.scheduleHref} className={styles.utility}>Ad Roll setup</Link>)}
           <details className={styles.programDetails}>
             <summary className={styles.utility} aria-label="Monitor and connection details">Details</summary>
             <div className={styles.monitorInfo}>
@@ -137,6 +234,7 @@ export function WebWallStudio(props: Props) {
               <Link href={props.scheduleHref} className={styles.utility}>Open schedule &amp; playlists</Link>
             </div>
           </details>
+          </div>
         </div>
         <ProgramPicture key={active ?? "program-empty"} cue={program} />
         <div className={styles.programFooter}>
@@ -181,12 +279,7 @@ export function WebWallStudio(props: Props) {
                   <button type="button" aria-pressed={chosenId === cue.id} disabled={sending}
                     onClick={() => setChosenId(cue.id)}
                     className={styles.cue}>
-                    <span className={styles.thumb} aria-hidden="true">
-                      {cue.visual?.kind === "image" ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img src={cue.visual.url} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-contain" />
-                      ) : <span className="line-clamp-2 wrap-anywhere">{cue.note}</span>}
-                    </span>
+                    <WallThumbnail key={cue.visual?.url ?? cue.id} cue={cue} selected={chosenId === cue.id} />
                     <span className="min-w-0 grow px-1.5 py-1">
                       <span className="block truncate text-xs font-medium sm:text-sm" title={cue.title}>{cue.title}</span>
                       <span className={styles.cueNote}>{cue.id === active ? "Set as wall cue" : cue.note}</span>

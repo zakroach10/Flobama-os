@@ -61,10 +61,12 @@ export async function extractVideoPosterBlob(
   return new Promise((resolve) => {
     const video = document.createElement("video");
     let settled = false;
+    let timer: ReturnType<typeof setTimeout>;
 
     const finish = (blob: Blob | null) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       video.removeAttribute("src");
       try {
         video.load();
@@ -127,7 +129,7 @@ export async function extractVideoPosterBlob(
 
     const onReady = () => {
       const duration = Number.isFinite(video.duration) ? video.duration : 0;
-      const target = duration > 0 ? Math.min(0.05, duration * 0.01) : 0.001;
+      const target = duration > 0 ? Math.min(0.65, duration * 0.25) : 0.001;
       try {
         if (Math.abs(video.currentTime - target) > 0.001) {
           video.currentTime = target;
@@ -150,7 +152,7 @@ export async function extractVideoPosterBlob(
       },
     );
 
-    window.setTimeout(() => finish(null), 12_000);
+    timer = setTimeout(() => finish(null), 12_000);
   });
 }
 
@@ -173,7 +175,7 @@ export function cacheLedPosterUrl(mediaUrl: string, posterUrl: string) {
 /** Decode one loop at a time-ish so phones are not flooded with 20 MP4s. */
 let captureChain: Promise<unknown> = Promise.resolve();
 
-export function captureLedPosterFromMediaUrl(mediaUrl: string): Promise<string | null> {
+export function captureLedPosterFromMediaUrl(mediaUrl: string, shouldStart: () => boolean = () => true): Promise<string | null> {
   const cached = posterCache.get(mediaUrl);
   if (cached) return Promise.resolve(cached);
 
@@ -183,6 +185,7 @@ export function captureLedPosterFromMediaUrl(mediaUrl: string): Promise<string |
   const job = (captureChain = captureChain
     .catch(() => undefined)
     .then(async () => {
+      if (!shouldStart()) return null;
       const blob = await extractVideoPosterBlob(mediaUrl);
       if (!blob) return null;
       const url = URL.createObjectURL(blob);

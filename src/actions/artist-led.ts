@@ -345,7 +345,7 @@ export async function setDefaultAdRollPlaylistAction(input: unknown): Promise<Ar
   };
 }
 
-export async function activateDefaultAdRollAction(): Promise<ArtistLedActionResult> {
+export async function activateDefaultAdRollAction(expectedPlaylistId?: string): Promise<ArtistLedActionResult> {
   const g = await gate("activate");
   if (!g.ok) return { ok: false, message: g.message };
 
@@ -357,6 +357,9 @@ export async function activateDefaultAdRollAction(): Promise<ArtistLedActionResu
   if (settingsError) return { ok: false, message: sqlHint(settingsError.message) };
   if (!settings?.default_playlist_id) {
     return { ok: false, message: "Set a default ad-roll playlist first (admin)." };
+  }
+  if (expectedPlaylistId !== undefined && settings.default_playlist_id !== expectedPlaylistId) {
+    return { ok: false, message: "The default Ad Roll changed. Refresh the page before starting it." };
   }
 
   const { data: playlist } = await g.supabase

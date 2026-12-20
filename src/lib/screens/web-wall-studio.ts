@@ -1,3 +1,5 @@
+import { ledScenePosterStoragePath } from "@/lib/screens/led-poster";
+
 /** Presentation model only. These sources are not physical wall telemetry. */
 export const WALL_CUE_BINS = [
   { id: "artists", label: "Artist Visuals" },
@@ -16,7 +18,7 @@ type Scene = {
 
 export type WallStudioCue = {
   id: string; title: string; bin: WallCueBin; note: string;
-  visual: { kind: "image" | "video"; url: string } | null;
+  visual: { kind: "image" | "video"; url: string; posterUrl?: string } | null;
 };
 
 export function webWallCue(scene: Scene, venueId: string, canonicalUrl: (path: string) => string): WallStudioCue {
@@ -36,7 +38,7 @@ export function webWallCue(scene: Scene, venueId: string, canonicalUrl: (path: s
       scene.kind === "trivia" ? "Trivia" : scene.kind === "audience" ? "Audience" :
       kind === "youtube" ? "YouTube" : kind === "video" ? "Video" : kind === "image" ? "Image" : "Wall scene",
     visual: scene.kind === "media" && owned && url && (kind === "image" || kind === "video")
-      ? { kind, url } : null,
+      ? { kind, url, ...(kind === "video" && path ? { posterUrl: canonicalUrl(ledScenePosterStoragePath(path)) } : {}) } : null,
   };
 }
 
