@@ -1,0 +1,12 @@
+# FloBama media management
+The initial admin-only inventory reads venue-scoped Wall Scenes (including artist media), vertical media, menu specials, and Server Station uploads. It groups exact shared public storage paths and shows known active wall, override, artist, staff, and playlist references. It does not inspect private camera media, recordings or customer files. It never interprets an incomplete list as proof that a file is unused.
+
+## Before permanent deletion ships
+The existing scene Delete action is not suitable as a permanent media operation. Database changes can cascade to playlists or affect playback, and the storage path may belong to several records.
+
+- Separate “remove from schedule”, “remove scene record” and “permanently delete the original file”. A single source may be used by multiple kinds of records.
+- Maintain a venue-owned immutable asset key and make writers register references. Protect active runtime, main and previous override scenes, playlist and preload items, artist scheduling, server approval, upload sessions and public URL/thumbnail references. Don’t offer bulk or force delete.
+- Require admin plus the Screens menu, show a per-file impact summary and require explicit confirmation. Claim a deletion in a transaction that blocks new references. Fail closed if any required reference check fails. Keep the item marked pending or failed for recovery if storage removal fails. Audit requester, date, and verified outcome.
+- Use the authorized Storage API for exact file removal after claim; verify absence before finalizing. Review bucket versioning before calling removal permanent. Runner caches and copies already downloaded elsewhere are a separate retention problem.
+
+Reference: [Supabase Storage object deletion](https://supabase.com/docs/guides/storage/management/delete-objects).
