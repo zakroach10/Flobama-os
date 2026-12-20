@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { mergeStaffNotificationReadKeys, unreadStaffNotifications, type StaffNotification } from "@/lib/navigation/staff-notifications";
 
-export function StaffNotificationBell({scope, pauseBackground=false}:{scope:string;pauseBackground?:boolean}) {
+export function StaffNotificationBell({scope, pauseBackground=false, placement="header"}:{scope:string;pauseBackground?:boolean;placement?:"header"|"dock"}) {
+  const inDock=placement==="dock";
   const key=`flo-staff-notice-read.v1:${scope}`;
   const [read,setRead]=useState<string[]>([]);
   const [items,setItems]=useState<StaffNotification[]>([]);
@@ -65,8 +66,11 @@ export function StaffNotificationBell({scope, pauseBackground=false}:{scope:stri
   const count=unreadStaffNotifications(items,read);
   return <Sheet open={open} onOpenChange={value=>{setOpen(value);if(value)void refresh();}}>
     <SheetTrigger aria-label={count ? `Notifications, ${count} unread` : "Notifications"}
-      render={<button type="button" className="flo-staff-bell-button relative inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" />}>
+      render={<button type="button" className={inDock
+        ? "flo-staff-bell-button relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-semibold leading-tight text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:text-xs"
+        : "flo-staff-bell-button relative inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"} />}>
       <BellIcon aria-hidden="true" className="size-5"/>
+      {inDock && <span>Alerts</span>}
       {count>0 && <span aria-hidden="true" className="flo-staff-unread-badge absolute top-1 right-0.5 min-w-4 rounded-full bg-primary px-0.5 text-center text-[10px] font-semibold text-primary-foreground">{count}</span>}
     </SheetTrigger>
     <SheetContent side="bottom" className="flo-staff-menu-sheet mx-auto max-h-[min(82dvh,41rem)] max-w-2xl gap-0 overflow-hidden rounded-t-2xl p-0 [&_[data-slot=sheet-close]]:size-11">

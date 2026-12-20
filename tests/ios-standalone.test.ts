@@ -1,0 +1,14 @@
+import {expect,it} from "vitest";
+import {isIosHomeScreen} from "@/lib/navigation/ios-standalone";
+
+it("recognizes iOS Home Screen launches even when WebKit only reports the legacy flag",()=>{
+  expect(isIosHomeScreen({standalone:true,userAgent:"",maxTouchPoints:1,appDisplay:false})).toBe(true);
+  expect(isIosHomeScreen({userAgent:"Mozilla/5.0 (iPhone)",maxTouchPoints:5,appDisplay:true})).toBe(true);
+  expect(isIosHomeScreen({userAgent:"Mozilla/5.0 (Macintosh)",maxTouchPoints:5,appDisplay:true})).toBe(true);
+});
+
+it("preserves ordinary Safari, desktop installations and Android PWAs",()=>{
+  expect(isIosHomeScreen({userAgent:"iPhone",maxTouchPoints:5,appDisplay:false})).toBe(false);
+  expect(isIosHomeScreen({userAgent:"Macintosh",maxTouchPoints:0,appDisplay:true})).toBe(false);
+  expect(isIosHomeScreen({userAgent:"Android",maxTouchPoints:5,appDisplay:true})).toBe(false);
+});

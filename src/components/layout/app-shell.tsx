@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { isAudienceOnlyShell, isWallOpsShell, menuForPath, type StaffMenuId } from "@/lib/auth/menus";
 import { cn } from "@/lib/utils";
+import { isIosHomeScreen } from "@/lib/navigation/ios-standalone";
 import { staffMobileShortcuts } from "@/lib/navigation/staff-mobile-nav";
 import { staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
 import { useEffect, useRef, useState } from "react";
@@ -253,6 +254,24 @@ export function AppShell({
   notificationScope?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [iosHomeScreen, setIosHomeScreen] = useState(false);
+  useEffect(() => {
+    const mode = window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)");
+    const sync = () => {
+      const nav = navigator as Navigator & { standalone?: boolean };
+      setIosHomeScreen(isIosHomeScreen({
+        standalone: nav.standalone, userAgent: nav.userAgent, maxTouchPoints: nav.maxTouchPoints ?? 0,
+        appDisplay: mode.matches,
+      }));
+    };
+    sync();
+    mode.addEventListener?.("change", sync);
+    window.addEventListener("pageshow", sync);
+    return () => {
+      mode.removeEventListener?.("change", sync);
+      window.removeEventListener("pageshow", sync);
+    };
+  }, []);
   const pathname = usePathname();
   const activeMenu = menuForPath(pathname);
   const dock = staffMobileShortcuts(menus, activeMenu);
@@ -300,7 +319,7 @@ export function AppShell({
   }
 
   return (
-    <div className="flo-staff-shell flex h-dvh max-h-dvh overflow-hidden bg-background">
+    <div className="flo-staff-shell flex h-dvh max-h-dvh overflow-hidden bg-background" data-ios-home-screen={iosHomeScreen || undefined}>
       <aside className="hidden w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
         <Brand homeHref={homeHref} />
         <div className="min-h-0 flex-1 overflow-y-auto px-2">
@@ -311,6 +330,7 @@ export function AppShell({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <a href="#staff-workspace-content" className="sr-only z-50 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md focus:bg-background focus:px-3 focus:py-2">Skip to content</a>
+        <div className="flo-staff-pwa-top hidden shrink-0" aria-hidden="true" />
         <header className="flo-staff-phone-header shrink-0 border-b border-border/70 bg-card lg:hidden">
           <div className="mx-auto flex min-h-11 max-w-4xl items-center justify-between gap-3">
             <Link href={homeHref} className="flex min-h-11 shrink-0 items-center" aria-label="FloBama OS home">
@@ -318,7 +338,7 @@ export function AppShell({
             </Link>
             <div className="ml-auto flex min-w-0 items-center gap-1">
               {activeMenu !== "cameras" && <p className="min-w-0 truncate text-sm font-semibold text-muted-foreground">{mobileSection(pathname)}</p>}
-              {notificationScope && <StaffNotificationBell key={notificationScope} scope={notificationScope} pauseBackground={activeMenu==="cameras"} />}
+              {notificationScope && !iosHomeScreen && <StaffNotificationBell key={notificationScope} scope={notificationScope} pauseBackground={activeMenu==="cameras"} />}
             </div>
           </div>
         </header>
@@ -341,6 +361,8 @@ export function AppShell({
                 </Link>
               );
             })}
+            {notificationScope && iosHomeScreen && <StaffNotificationBell key={notificationScope} scope={notificationScope}
+              pauseBackground={activeMenu==="cameras"} placement="dock" />}
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger aria-label="More workspace tools" render={<button type="button"
                 className={cn("flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 flo-staff-dock-item rounded-lg px-0.5 py-1 text-[10px] font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:text-xs",

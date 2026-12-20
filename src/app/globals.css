@@ -312,3 +312,39 @@
   .flo-staff-load-rule { animation: flo-staff-screen-arrive 240ms ease-out both; transform-origin: left; }
   @keyframes flo-staff-screen-arrive { from { opacity: 0; transform: scaleX(.45); } to {opacity: 1; transform: scaleX(1);} }
 }
+
+/* In an iPhone Home Screen app, the OS can blur beyond its declared top
+   inset. Give that band only solid paint, not another translucent toolbar. */
+.flo-staff-pwa-top { display: none; }
+@media (max-width: 63.999rem) {
+  .flo-staff-shell {
+    --flo-ios-status-band: max(3rem, calc(env(safe-area-inset-top, 0px) + 2.75rem));
+  }
+  .flo-staff-shell[data-ios-home-screen] .flo-staff-phone-header { display: none; }
+  .flo-staff-shell[data-ios-home-screen] .flo-staff-pwa-top {
+    display: block;
+    block-size: var(--flo-ios-status-band);
+    background: var(--background);
+    pointer-events: none;
+  }
+  .flo-staff-shell[data-ios-home-screen] > div > a[href="#staff-workspace-content"] {
+    top: calc(var(--flo-ios-status-band) + 0.5rem);
+  }
+}
+@media (max-width: 63.999rem) and (orientation: landscape) {
+  .flo-staff-shell { --flo-ios-status-band: max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.75rem)); }
+}
+/* Apply the pure background on WebKit's first paint, before hydration has
+   checked the legacy navigator.standalone flag and placed Alerts in the dock. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 63.999rem) and ((display-mode: standalone) or (display-mode: fullscreen)) {
+    .flo-staff-shell .flo-staff-phone-header { display: none; }
+    .flo-staff-shell .flo-staff-pwa-top {
+      display: block;
+      block-size: var(--flo-ios-status-band);
+      background: var(--background);
+      pointer-events: none;
+    }
+    .flo-staff-shell > div > a[href="#staff-workspace-content"] { top: calc(var(--flo-ios-status-band) + 0.5rem); }
+  }
+}
