@@ -73,3 +73,18 @@ it("shows a Play button if iPhone blocks muted autoplay without closing the live
     expect(element.querySelector("video")?.playsInline).toBe(true);
   } finally { Reflect.set(globalThis,"MediaStream",original); }
 });
+
+it("puts Start inside the player and keeps a long connection in loading state",async()=>{
+ await act(async()=>root.render(createElement(LiveRoomPreview,{cameraId:"camera-1",title:"Stage"})));
+ const player=element.querySelector("[data-room-video-player]")!;
+ const start=player.querySelector("button")!;
+ expect(start.textContent).toBe("Start live video");
+ expect(m.open).not.toHaveBeenCalled();
+ await act(async()=>start.click());
+ expect(player.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBeNull();
+ expect(player.textContent).toContain("Usually about 22 seconds");
+ await act(async()=>vi.advanceTimersByTimeAsync(22_001));
+ expect(player.textContent).toContain("Still connecting");
+ expect(player.querySelector('[role="progressbar"]')).not.toBeNull();
+ expect(element.textContent).not.toContain("Live · no audio or recording");
+});

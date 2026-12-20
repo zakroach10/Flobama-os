@@ -203,3 +203,23 @@
     opacity: 1;
   }
 }
+
+/* Estimated player affordance, not a network progress percentage. The fill
+   holds just short of complete until the connecting overlay is replaced by video. */
+@keyframes room-view-player-load {
+  0% { transform: scaleX(0.08); }
+  18% { transform: scaleX(0.30); }
+  60% { transform: scaleX(0.72); }
+  100% { transform: scaleX(0.94); }
+}
+
+.room-view-player-loading {
+  animation: room-view-player-load 22s linear both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-view-player-loading {
+    animation: none;
+    transform: scaleX(0.3);
+  }
+}

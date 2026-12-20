@@ -5,7 +5,7 @@ import { openLiveRoomAction, pollLiveRoomAction, closeLiveRoomAction, getRoomVie
 import { openRoomBrowserPeer } from "@/lib/cameras/room-view-browser-peer";
 import { ROOM_VIEW_IDLE_MS, ROOM_VIEW_KEEPALIVE_MS, roomViewCanContinue } from "@/lib/cameras/room-view-session";
 import { Button } from "@/components/ui/button";
-import { createRoomStartupTiming, ROOM_LOADING_STEPS, roomLoadingStep, type RoomStartupSnapshot, type StartupPhase } from "@/lib/cameras/room-startup-timing";
+import { createRoomStartupTiming, roomLoadingStep, type RoomStartupSnapshot, type StartupPhase } from "@/lib/cameras/room-startup-timing";
 
 type Active = { peer?: ReturnType<typeof openRoomBrowserPeer>; id?: string; startedAt: number; timing: ReturnType<typeof createRoomStartupTiming>; sawFrame?: boolean; manualPlay?: boolean };
 
@@ -30,6 +30,13 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
   const [timing, setTiming] = useState<RoomStartupSnapshot | null>(null);
   const [completedSteps, setCompletedSteps] = useState(0);
   const loading = roomLoadingStep(completedSteps);
+  const [takingLonger, setTakingLonger] = useState(false);
+  useEffect(() => {
+    setTakingLonger(false);
+    if (state !== "connecting") return;
+    const timer = window.setTimeout(() => setTakingLonger(true), 22_000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
   const stateRef = useRef(state);
   useEffect(() => { stateRef.current = state; }, [state]);
 
@@ -231,27 +238,32 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
     <div ref={root} className="space-y-3">
       <div className="flex flex-wrap justify-between gap-2">
         <h3 className="font-semibold">Room View · {title}</h3>
-        {state === "tap-to-play" ? (
-          <div className="flex gap-2">
-            <Button type="button" onClick={() => { if (active.current) { active.current.manualPlay = true; playAttachedVideo(active.current); } }}>Play video</Button>
-            <Button type="button" variant="outline" onClick={() => end()}>Stop Live View</Button>
-          </div>
-        ) : state === "live" || state === "connecting"
-          ? <Button type="button" variant="outline" onClick={() => end()}>Stop Live View</Button>
-          : <Button type="button" onClick={start}>{state === "stopped" ? "Resume Live View" : "Start Live View"}</Button>}
+        {(state === "live" || state === "connecting" || state === "tap-to-play") &&
+          <Button type="button" variant="outline" onClick={() => end()}>Stop Live View</Button>}
       </div>
-      <div className="relative">
-        <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className="aspect-video w-full bg-black object-contain" />
+      <div className="relative overflow-hidden rounded-lg bg-black" data-room-video-player>
+        <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className="block aspect-video w-full bg-black object-contain" />
+        {(state === "idle" || state === "stopped" || state === "tap-to-play") && (
+          <div className="absolute inset-0 grid place-items-center bg-zinc-950/80 p-3">
+            {state === "tap-to-play" ? (
+              <Button type="button" onClick={() => {
+                if (active.current) { active.current.manualPlay = true; playAttachedVideo(active.current); }
+              }}>Play video</Button>
+            ) : (
+              <Button type="button" onClick={start}>{state === "stopped" ? "Resume Live View" : "Start live video"}</Button>
+            )}
+          </div>
+        )}
         {state === "connecting" && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center p-3 text-white">
-            <div className="w-full max-w-xs rounded-md bg-black/70 px-3 py-2 text-center">
-              <p className="text-sm font-medium">{loading.label}…</p>
-              <div className="mt-2 grid grid-cols-5 gap-1 rounded-sm">
-                {ROOM_LOADING_STEPS.map((step, index) => (
-                  <span key={step} className={`h-1.5 rounded-full ${index < loading.index ? "bg-white" :
-                    index === loading.index ? "bg-white/80 motion-safe:animate-pulse" : "bg-white/20"}`} />
-                ))}
+          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-zinc-950/80 p-3 text-white">
+            <div className="w-full max-w-xs text-center">
+              <p className="text-sm font-semibold">{takingLonger ? "Still connecting…" : "Starting live video…"}</p>
+              <div role="progressbar" aria-label="Connecting live video"
+                aria-valuetext={takingLonger ? "Taking longer than estimated; waiting for video." : "Connecting; usually about 22 seconds."}
+                className="mt-3 h-2 overflow-hidden rounded-full bg-white/20">
+                <span aria-hidden="true" className="room-view-player-loading block h-full w-full origin-left rounded-full bg-primary" />
               </div>
+              <p className="mt-2 text-xs text-white/75">{takingLonger ? "Waiting for the picture to appear" : "Usually about 22 seconds"}</p>
             </div>
           </div>
         )}
