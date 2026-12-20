@@ -34,12 +34,12 @@ import {
 export const dynamic = "force-dynamic";
 
 const sections = [
-  { id: "account", label: "My account", description: "Profile, appearance, and venue defaults." },
-  { id: "staff", label: "Staff & access", description: "Manage staff accounts and see what each role can do." },
-  { id: "station", label: "Server Station", description: "Set up station devices, staff PINs, and approved controls." },
-  { id: "cameras", label: "Room Cam", description: "Pair the booth Mac, manage sources, and name camera presets." },
-  { id: "wall", label: "LED Wall & desktop", description: "Get the Mac app, configure OBS, and manage runner alerts." },
-  { id: "integrations", label: "Integrations", description: "Connect the website and other tools to FloBama OS." },
+  { id: "account", label: "My account", description: "Change your name and how the app looks." },
+  { id: "staff", label: "Staff & access", description: "Add staff and choose what they can see or change." },
+  { id: "station", label: "Server Station", description: "Set up staff PINs and choose what servers can put on the wall." },
+  { id: "cameras", label: "Room Cam", description: "Connect the booth Mac and name cameras and saved shots." },
+  { id: "wall", label: "LED Wall & Mac app", description: "Download the Mac app and set up alerts for the wall." },
+  { id: "integrations", label: "Connected apps", description: "Connect FloBama OS to your website and other apps." },
 ] as const;
 
 export default async function SettingsPage({
@@ -152,7 +152,7 @@ export default async function SettingsPage({
     <div className="mx-auto w-full max-w-6xl space-y-4 sm:space-y-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Settings</h1>
-        <p className="mt-1 hidden text-muted-foreground sm:block">Manage your account and how FloBama OS is set up.</p>
+        <p className="mt-1 hidden text-muted-foreground sm:block">Change your own settings or set up tools for the venue.</p>
       </header>
       <WorkspaceSettingsPicker value={selected.id} sections={availableSections} />
       <div className="grid gap-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-6">

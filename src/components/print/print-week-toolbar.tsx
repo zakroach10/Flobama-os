@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { WEEK_SOCIAL_GRAPHIC_LABEL } from "@/lib/screens/social";
 
 export function PrintWeekToolbar({
   autoPrint = false,
@@ -34,7 +35,7 @@ export function PrintWeekToolbar({
         {mode === "flyer" ? (
           <>
             <Button type="button" variant="outline" className="w-full sm:w-auto" render={<Link href="/print/week/social" />}>
-              Instagram Portrait
+              {WEEK_SOCIAL_GRAPHIC_LABEL}
             </Button>
             <Button type="button" className="w-full sm:w-auto" onClick={() => window.print()}>
               Print / Save PDF

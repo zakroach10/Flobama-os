@@ -12,7 +12,7 @@ export default async function CustomerLayout({ children }: { children: React.Rea
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Customer app</h1>
           <p className="text-muted-foreground">
-            Menu, merch, orders, and past shows for the FloBama iOS and Android app. Live video is read from Mux.
+            Update what guests see in the FloBama app and manage their orders.
           </p>
         </div>
         <CustomerSubnav pathname={pathname} />

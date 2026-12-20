@@ -11,7 +11,7 @@ export default async function BookingLayout({ children }: { children: React.Reac
       <header>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Booking</h1>
         <p className="text-muted-foreground">
-          Band submissions and private events from GoHighLevel. GHL stays the system of record.
+          Review bands that want to play and requests for private events.
         </p>
       </header>
       <BookingSubnav />

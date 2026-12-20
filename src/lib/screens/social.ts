@@ -1,9 +1,11 @@
 import { liveWeekDays, paginateWeekDays, weekFlyerFileName, type WeekSlideDay } from "@/lib/screens/week";
 
+export const WEEK_SOCIAL_GRAPHIC_LABEL = "Social Graphic";
+
 export const WEEK_SOCIAL_FORMATS = [
   {
     id: "ig-portrait",
-    label: "Instagram Portrait",
+    label: WEEK_SOCIAL_GRAPHIC_LABEL,
     hint: "Feed 4:5 · 1080×1350",
     width: 1080,
     height: 1350,
@@ -17,7 +19,7 @@ export type WeekSocialFormatId = WeekSocialFormat["id"];
 
 export const DEFAULT_WEEK_SOCIAL_FORMAT: WeekSocialFormatId = "ig-portrait";
 
-/** Visual treatments for the 1080×1350 Instagram portrait. Paper stays the default. */
+/** Visual treatments for the 1080×1350 social graphic. Paper stays the default. */
 export const WEEK_SOCIAL_TEMPLATES = [
   { id: "paper", label: "Paper poster", hint: "Torn orange header on cream" },
   { id: "night", label: "Night hall", hint: "Cream type on a dark field" },

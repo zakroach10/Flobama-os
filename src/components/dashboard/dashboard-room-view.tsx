@@ -34,7 +34,7 @@ export function DashboardRoomView({ cameras }: { cameras: DashboardRoomSource[] 
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 rounded-xl px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <Camera className="size-4 text-muted-foreground" aria-hidden="true" />
         <span className="text-sm font-semibold">Room Cam</span>
-        <span className="text-xs text-muted-foreground">Live camera · 1 hour idle timeout</span>
+        <span className="text-xs text-muted-foreground">Stops after an hour of inactivity</span>
         <ChevronDown className="ml-auto size-4 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
       </summary>
       {open ? (

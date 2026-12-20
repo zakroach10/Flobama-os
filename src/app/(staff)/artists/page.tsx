@@ -39,7 +39,7 @@ export default async function ArtistsPage({
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Artists</h1>
-          <p className="text-muted-foreground">Operational directory — not the public Wall of Fame.</p>
+          <p className="text-muted-foreground">Find the bands and performers you book at FloBama. This list is private.</p>
         </div>
         {canEdit ? (
           <Button className="w-full sm:w-auto" render={<Link href="/artists?new=1" />}>
@@ -74,7 +74,7 @@ export default async function ArtistsPage({
         ) : (
           <EmptyState
             title="No artists yet"
-            description="Create a directory record before attaching performers to events."
+            description="Add a performer to use their name on a show."
             actionHref={canEdit ? "/artists?new=1" : undefined}
             actionLabel={canEdit ? "Add artist" : undefined}
           />

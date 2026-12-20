@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { WEEK_SOCIAL_GRAPHIC_LABEL } from "@/lib/screens/social";
 
 export function ExportWeekSocialButton({
   variant = "outline",
@@ -12,7 +13,7 @@ export function ExportWeekSocialButton({
       className="w-full sm:w-auto"
       render={<Link href="/print/week/social" target="_blank" rel="noreferrer" />}
     >
-      Instagram Portrait
+      {WEEK_SOCIAL_GRAPHIC_LABEL}
     </Button>
   );
 }

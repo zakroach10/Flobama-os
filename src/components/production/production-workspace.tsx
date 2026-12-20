@@ -237,7 +237,7 @@ export function ProductionWorkspace({
           <h1 className="mt-1 font-serif text-3xl tracking-tight text-[var(--pr-text)]">
             Control room
           </h1>
-          <p className="text-[var(--pr-muted)] mt-1 text-sm">{venueName} · Ecamm Live via Local Runner</p>
+          <p className="text-[var(--pr-muted)] mt-1 text-sm">{venueName} · Record shows and mark moments to find later.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canControl ? (
@@ -300,7 +300,7 @@ export function ProductionWorkspace({
 
       {canViewOnly ? (
         <p className="text-[var(--pr-muted)] mb-3 text-xs">
-          Read-only view. Managers and admins can enqueue Ecamm commands; viewers cannot control.
+          You can see what’s happening but can’t change it from this account.
         </p>
       ) : null}
 
@@ -390,8 +390,7 @@ export function ProductionWorkspace({
                 Broadcast controls
               </h3>
               <p className="text-[var(--pr-muted)] mb-2 text-xs">
-                Labels come from Ecamm. Actions are queued — status shows queued/sent/acknowledged, never “confirmed”
-                until observed.
+                Check the status to see whether your change took effect.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -515,7 +514,7 @@ export function ProductionWorkspace({
           </div>
           {scenes.length === 0 ? (
             <p className="text-[var(--pr-muted)] text-sm">
-              No scene list in the latest runner report. Use Refresh after Ecamm is connected and approved.
+              No scenes available yet. Refresh after connecting the booth Mac.
             </p>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -615,11 +614,11 @@ export function ProductionWorkspace({
               {live?.mute ? "Unmute (global)" : "Mute (global)"}
             </Button>
             <p className="text-[var(--pr-muted)] self-center text-xs">
-              No fake meters. Levels are Ecamm bus values only when reported.
+              Levels appear when the booth Mac sends them.
             </p>
           </div>
           {Object.keys(volumes).length === 0 ? (
-            <p className="text-[var(--pr-muted)] text-sm">No bus volumes in the latest status. Refresh after connection.</p>
+            <p className="text-[var(--pr-muted)] text-sm">No audio levels available yet. Refresh after connecting the booth Mac.</p>
           ) : (
             <div className="rounded-xl border border-[var(--pr-line)] bg-[var(--pr-panel)]/95 grid gap-4 p-4 sm:grid-cols-2">
               {Object.entries(volumes).map(([bus, value]) => {
@@ -712,7 +711,7 @@ export function ProductionWorkspace({
             .
           </p>
           {overlays.length === 0 ? (
-            <p className="text-[var(--pr-muted)] text-sm">No overlays reported for the current scene.</p>
+            <p className="text-[var(--pr-muted)] text-sm">No graphics are available for this scene.</p>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {overlays.map((overlay) => (

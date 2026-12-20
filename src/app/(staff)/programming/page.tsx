@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { CreateEventDialog } from "@/components/events/create-event-dialog";
+import { searchActiveArtists } from "@/lib/queries/artists";
+import { ADD_EVENT_QUERY, eventDialogHref, newEventDefaults, type EventDialogParams } from "@/lib/events/create-event-dialog";
 import { ChevronDown } from "lucide-react";
 import { redirect } from "next/navigation";
 import { canViewBandCosts } from "@/lib/auth/band-costs";
@@ -23,7 +26,7 @@ export const dynamic = "force-dynamic";
 export default async function EventsPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<EventDialogParams>;
 }) {
   const context = await getStaffContext();
   if (context.status !== "ok") redirect("/login");
@@ -41,19 +44,25 @@ export default async function EventsPage({
   const totalPages = Math.max(1, Math.ceil(count / EVENT_PAGE_SIZE));
   const window = filters.window;
   const q = typeof params.q === "string" ? params.q : "";
+  const canAdd = canManageProgramming(context.role) && context.menus.includes("programming");
+  const openAdd = canAdd && params[ADD_EVENT_QUERY] === "1";
+  const addHref = eventDialogHref("/programming",params,true);
+  const addArtists = openAdd ? (await searchActiveArtists(supabase,context.venue.id,"")).artists : [];
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-3 sm:space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Show Schedule</h1>
-          <p className="hidden text-muted-foreground sm:block">Operational calendar for {context.venue.name}.</p>
+          <p className="hidden text-muted-foreground sm:block">Find, add, and update shows at {context.venue.name}.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canViewBandCosts(context) && <Button variant="outline" render={<Link href="/programming/history" />}>Artist costs</Button>}
-          {canManageProgramming(context.role) && <Button render={<Link href="/programming/new" />}>Add event</Button>}
+          {canAdd && <Button render={<Link href={addHref} scroll={false} prefetch={false} />}>Add event</Button>}
         </div>
       </header>
+      {openAdd && <CreateEventDialog defaults={newEventDefaults(context.venue.timezone)} artists={addArtists}
+        closeHref={eventDialogHref("/programming",params,false)} />}
       <details className="group rounded-lg border bg-card px-3 py-1">
         <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium">Print, export & import<ChevronDown aria-hidden="true" className="ml-auto size-4 transition-transform group-open:rotate-180" /></summary>
         <div className="flex flex-wrap gap-2 pb-3">
@@ -116,9 +125,9 @@ export default async function EventsPage({
         ) : (
           <EmptyState
             title="No upcoming events"
-            description="Create the first show to start the operational calendar."
-            actionHref={canManageProgramming(context.role) ? "/programming/new" : undefined}
-            actionLabel={canManageProgramming(context.role) ? "Add event" : undefined}
+            description="Add a show and it’ll appear here."
+            actionHref={canAdd ? addHref : undefined}
+            actionLabel={canAdd ? "Add event" : undefined}
           />
         )
       ) : (

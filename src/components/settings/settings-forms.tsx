@@ -96,7 +96,7 @@ export function SettingsForms({
           <div className="space-y-2">
             <Label htmlFor="timezone">Timezone</Label>
             <Input id="timezone" value={timeZone} readOnly />
-            <p className="text-xs text-muted-foreground">Fixed to America/Chicago for this milestone.</p>
+            <p className="text-xs text-muted-foreground">Show times use Central Time.</p>
           </div>
           {role === "admin" ? (
             <Button type="submit" disabled={pending}>

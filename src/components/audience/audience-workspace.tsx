@@ -228,7 +228,7 @@ export function AudienceWorkspace({
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Audience Interactor</h1>
           <p className="text-sm text-muted-foreground">
-            Tap a preset to put it straight on the LED wall.
+            Choose what the crowd sees on the LED wall.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

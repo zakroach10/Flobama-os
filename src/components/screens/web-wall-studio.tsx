@@ -235,8 +235,8 @@ export function WebWallStudio(props: Props) {
           <details className={styles.programDetails}>
             <summary className={styles.utility} aria-label="Monitor and connection details">Details</summary>
             <div className={styles.monitorInfo}>
-              <p>Configured visual preview. Not a live camera feed.</p>
-              <p><span className="font-medium">Booth connection:</span> {showObs ? (props.obsProgram ? `OBS reports: ${props.obsProgram}` : props.runnerLabel) : props.runnerOnline ? "Booth connected" : "Booth not connected"}</p>
+              <p>This preview may differ from what’s playing on the wall.</p>
+              <p><span className="font-medium">Wall computer:</span> {showObs ? (props.obsProgram ? `OBS reports: ${props.obsProgram}` : props.runnerLabel) : props.runnerOnline ? "Booth connected" : "Booth not connected"}</p>
               <p><span className="font-medium">Next on the schedule:</span> {props.nextShow}</p>
               <Link href={props.scheduleHref} className={styles.utility}>Open schedule &amp; playlists</Link>
             </div>
@@ -247,14 +247,14 @@ export function WebWallStudio(props: Props) {
         <div className={styles.programFooter}>
           <span className="min-w-0 truncate" title={program?.title ?? props.currentLabel}>{program?.title ?? props.currentLabel}</span>
           <span className="shrink-0 text-muted-foreground">
-            {!props.hostedPlaybackEnabled || monitor?.state === "disabled" ? "Hosted monitor off" :
-              stale ? "Last known configuration" : monitor?.state === "configured" && monitor.mode === "playlist" ? "Rotation estimate" : "Configured preview"}
+            {!props.hostedPlaybackEnabled || monitor?.state === "disabled" ? "Preview turned off" :
+              stale ? "Last known preview" : monitor?.state === "configured" && monitor.mode === "playlist" ? "Estimated from playlist" : "Saved visual preview"}
           </span>
         </div>
       </section>
 
       <section className={styles.library} aria-label="Wall cue library">
-        <div className={styles.bins} data-count={bins.length} role="group" aria-label="Cue bins">
+        <div className={styles.bins} data-count={bins.length} role="group" aria-label="Visual categories">
           {bins.map((entry) => (
             <Button key={entry.id} type="button" variant={bin === entry.id ? "secondary" : "outline"}
               aria-pressed={bin === entry.id} disabled={sending}
@@ -276,7 +276,7 @@ export function WebWallStudio(props: Props) {
               onChange={(event) => { setQuery(event.target.value); setLimit(CHUNK); setChosenId(null); }} />
             {props.canTake && <Button type="button" className={styles.take}
               disabled={!chosen || sending || chosen.id === active} onClick={() => void take()}>
-              {sending ? "Sending…" : chosen && chosen.id === active ? "Already selected" : "Take to wall"}
+              {sending ? "Sending…" : chosen && chosen.id === active ? "Already selected" : "Show on wall"}
             </Button>}
           </div>
           <div className={styles.cueScroller} tabIndex={0} aria-label={`${activeBin} cue list`}>

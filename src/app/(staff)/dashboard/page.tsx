@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { CreateEventDialog } from "@/components/events/create-event-dialog";
+import { searchActiveArtists } from "@/lib/queries/artists";
+import { ADD_EVENT_QUERY, eventDialogHref, newEventDefaults, type EventDialogParams } from "@/lib/events/create-event-dialog";
 import { getStaffContext } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { loadDashboard } from "@/lib/queries/dashboard";
@@ -32,7 +35,7 @@ const TODAY_CAP = 5;
 const UPCOMING_CAP = 5;
 const ATTENTION_CAP = 6;
 
-export default async function DashboardPage() {
+export default async function DashboardPage({searchParams}: {searchParams?: Promise<EventDialogParams>} = {}) {
   const context = await getStaffContext();
   if (context.status !== "ok") redirect("/login");
   const supabase = await createServerSupabaseClient();
@@ -80,6 +83,9 @@ export default async function DashboardPage() {
   const canOpenScreens = context.menus.includes("screens");
   const canOpenArtists = context.menus.includes("artists");
   const canProgram = canOpenSchedule && canManageProgramming(context.role);
+  const params = (await searchParams) ?? {};
+  const openAdd = canProgram && params[ADD_EVENT_QUERY] === "1";
+  const addArtists = openAdd ? (await searchActiveArtists(supabase,context.venue.id,"")).artists : [];
   const now = new Date();
   const timeZone = context.venue.timezone;
   const showOpeningClock = context.venue.id === FLO_BAMA_VENUE_ID;
@@ -112,7 +118,8 @@ export default async function DashboardPage() {
 
   return (
     <div className="flo-home-dashboard mx-auto flex w-full max-w-[96rem] flex-col gap-3 pb-4 sm:gap-4 sm:pb-6">
-      <TodayHeading dateLabel={formatVenueTodayHeading(now, timeZone)} openingClockMs={showOpeningClock ? now.getTime() : undefined} />
+      <TodayHeading dateLabel={formatVenueTodayHeading(now, timeZone)} openingClockMs={showOpeningClock ? now.getTime() : undefined}
+        action={canProgram ? <Button size="sm" render={<Link href={eventDialogHref("/dashboard",params,true)} scroll={false} prefetch={false} />}>Add event</Button> : undefined} />
       <section aria-label="Today at a glance" className="grid gap-3 sm:grid-cols-2">
         <div className="flo-home-pane rounded-xl border bg-card p-3 sm:p-4">
           <p className="text-sm font-semibold">{inProgress ? "Scheduled now" : "Next up"}</p>
@@ -135,7 +142,7 @@ export default async function DashboardPage() {
             {wallIssue ? wallIssue.title : "Connected"}
           </p>
           <p className="mt-1 break-words text-sm text-muted-foreground">
-            {wallIssue ? wallIssue.detail : runner.programScene ? `OBS reported on page load: ${runner.programScene}` : "The booth responded on page load. Physical playback isn’t verified here."}
+            {wallIssue ? wallIssue.detail : runner.programScene ? `OBS reported on page load: ${runner.programScene}` : "The wall computer is connected. Check the display to confirm what’s playing."}
           </p>
           <div className="mt-1 flex flex-wrap gap-x-4">
             {canOpenScreens && <Link className="inline-flex min-h-11 items-center sm:min-h-9 text-sm font-medium text-primary hover:underline" href="/screens">{wallIssue ? "Open wall status" : "Open LED Wall"}</Link>}
@@ -183,7 +190,8 @@ export default async function DashboardPage() {
           </>}
         </div>
       </div>
-      {canProgram && <div><Button size="sm" render={<Link href="/programming/new" />}>Add event</Button></div>}
+      {openAdd && <CreateEventDialog defaults={newEventDefaults(timeZone)} artists={addArtists}
+        closeHref={eventDialogHref("/dashboard",params,false)} />}
       {data && (
         <details className="flo-home-pane rounded-xl border bg-card px-4 py-3">
           <summary className="cursor-pointer py-1.5 text-sm font-semibold sm:py-0">Reports and exports</summary>

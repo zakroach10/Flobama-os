@@ -38,8 +38,8 @@ export function BookingInbox({
   if (!configured) {
     return (
       <EmptyState
-        title="GoHighLevel is not connected"
-        description="Set GHL_PRIVATE_TOKEN and GHL_LOCATION_ID on the server (Vercel or .env.local) to load Band Submission and Private events records. The token never appears in the browser."
+        title="Booking is not connected"
+        description="Ask your FloBama OS admin to connect booking so requests show up here."
         actionHref="/settings"
         actionLabel="Open settings"
       />
@@ -76,12 +76,12 @@ export function BookingInbox({
         </button>
       </form>
       {records.length > 0 ? (
-        <p className="text-sm text-muted-foreground">Open a record for verified contact details{bandList ? " and booking fit analysis" : ""}.</p>
+        <p className="text-sm text-muted-foreground">Open a request to see who to contact{bandList ? " and whether the band fits FloBama" : ""}.</p>
       ) : null}
       {records.length === 0 && !error ? (
         <EmptyState
           title={`No ${meta.plural.toLowerCase()}`}
-          description="GoHighLevel is the source of truth. New submissions appear here after you refresh this page."
+          description="Refresh this page to check for new requests."
         />
       ) : bandList ? (
         <BandSubmissionsList records={records} />

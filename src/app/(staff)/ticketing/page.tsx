@@ -114,7 +114,7 @@ function Header() {
   return (
     <header>
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Ticketing</h1>
-      <p className="text-muted-foreground">Tickets, tables, door check-in, and sales for FloBama shows.</p>
+      <p className="text-muted-foreground">Sell tickets, manage tables, and check guests in at the door.</p>
     </header>
   );
 }

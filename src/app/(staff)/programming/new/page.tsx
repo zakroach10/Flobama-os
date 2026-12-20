@@ -5,7 +5,7 @@ import { EventForm } from "@/components/events/event-form";
 import { getEventById } from "@/lib/queries/events";
 import { searchActiveArtists } from "@/lib/queries/artists";
 import { canManageProgramming } from "@/lib/auth/permissions";
-import { DateTime } from "luxon";
+import { eventDialogHref, newEventDefaults } from "@/lib/events/create-event-dialog";
 import { toVenueDateInput, toVenueTimeInput } from "@/lib/timezone";
 import { ErrorState } from "@/components/states";
 import type { EventFormInput } from "@/lib/validation/schemas";
@@ -24,27 +24,9 @@ export default async function NewEventPage({
   if (!supabase) redirect("/login");
 
   const params = await searchParams;
+  if (!params.from) redirect(eventDialogHref("/programming",{},true));
   const { artists } = await searchActiveArtists(supabase, context.venue.id, "");
-  const now = DateTime.now().setZone(context.venue.timezone);
-  let defaults: EventFormInput = {
-    title: "",
-    eventType: "live_music",
-    startDate: now.toFormat("yyyy-LL-dd"),
-    startTime: "20:00",
-    endDate: now.toFormat("yyyy-LL-dd"),
-    endTime: "23:00",
-    locationLabel: "",
-    publicDescription: "",
-    internalNotes: "",
-    status: "draft",
-    visibility: "public",
-    featured: false,
-    isTicketed: false,
-    ticketUrl: "",
-    coverLabel: "",
-    artistIds: [],
-    timeZone: context.venue.timezone,
-  };
+  let defaults: EventFormInput = newEventDefaults(context.venue.timezone);
   let isDuplicate = false;
 
   if (params.from) {
@@ -92,7 +74,6 @@ export default async function NewEventPage({
         defaultValues={defaults}
         artists={artists}
         timeZone={context.venue.timezone}
-        venueName={context.venue.name}
         isDuplicate={isDuplicate}
       />
     </div>

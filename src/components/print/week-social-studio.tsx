@@ -47,8 +47,8 @@ export function WeekSocialStudio({
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[#111] sm:text-2xl">This week · {format.label}</h1>
           <p className="mt-1 max-w-xl text-xs text-[#444] sm:text-sm">
-            Instagram Portrait, 1080×1350 · {template.label}. Download a PNG or post it through GoHighLevel Social
-            Planner. Busy weeks split across pages so the type stays readable.
+            {template.label} · {format.width}×{format.height}. Download or share this week’s lineup.
+            Busy weeks use more than one page to keep the text readable.
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -57,7 +57,7 @@ export function WeekSocialStudio({
           </a>
           {!demo ? (
             <a className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")} href={composeHref}>
-              Post to GHL
+              Prepare social post
             </a>
           ) : null}
           {pages.length > 1 ? (
@@ -91,7 +91,7 @@ export function WeekSocialStudio({
         </div>
       </div>
 
-      <nav aria-label="Portrait templates" className="flex flex-wrap gap-2">
+      <nav aria-label="Social graphic templates" className="flex flex-wrap gap-2">
         {WEEK_SOCIAL_TEMPLATES.map((item) => {
           const selected = item.id === template.id;
           return (

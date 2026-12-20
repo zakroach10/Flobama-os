@@ -298,9 +298,9 @@ describe("this week slide", () => {
     expect(weekFlyerFileName(payload.rangeLabel)).toBe("Flobama-this-week-Sep-6-12-2026");
   });
 
-  it("exports this week as Instagram Portrait", () => {
+  it("exports this week as Social Graphic", () => {
     expect(WEEK_SOCIAL_FORMATS.map((format) => [format.id, format.label, format.width, format.height])).toEqual([
-      ["ig-portrait", "Instagram Portrait", 1080, 1350],
+      ["ig-portrait", "Social Graphic", 1080, 1350],
     ]);
     expect(isWeekSocialFormatId("ig-portrait")).toBe(true);
     expect(isWeekSocialFormatId("ig-square")).toBe(false);
@@ -323,7 +323,7 @@ describe("this week slide", () => {
     );
   });
 
-  it("offers extra Instagram portrait templates without changing the paper poster links", () => {
+  it("offers extra social graphic templates without changing the paper poster links", () => {
     expect(WEEK_SOCIAL_TEMPLATES.map((template) => template.id)).toEqual(["paper", "night", "marquee", "ticket"]);
     expect(isWeekSocialTemplateId("night")).toBe(true);
     expect(isWeekSocialTemplateId("story")).toBe(false);

@@ -19,7 +19,7 @@ function preview(templateId: string) {
   );
 }
 
-describe("instagram portrait templates", () => {
+describe("social graphic templates", () => {
   it("keeps the torn-paper poster as the default", () => {
     const html = preview("paper");
     expect(html).toContain('data-social-template="paper"');

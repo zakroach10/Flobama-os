@@ -8,7 +8,6 @@ import { getBandCost } from "@/lib/queries/band-costs";
 import { EventBandCosts } from "@/components/events/event-band-costs";
 import { EventActions } from "@/components/events/event-actions";
 import { EventPageHeader } from "@/components/events/event-page-header";
-import { FacebookCopyPanel } from "@/components/events/facebook-copy-panel";
 import { ErrorState } from "@/components/states";
 import { EVENT_VISIBILITY_LABELS } from "@/lib/constants";
 
@@ -71,25 +70,6 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
 
       {bandCost?.available && <EventBandCosts key={event.id} eventId={event.id} initial={bandCost.cost} />}
 
-      <FacebookCopyPanel
-        artistIds={[...event.event_artists]
-          .sort((a, b) => a.display_order - b.display_order)
-          .map((row) => row.artist_id)}
-        source={{
-          title: event.title,
-          publicDescription: event.public_description,
-          startsAt: event.starts_at,
-          endsAt: event.ends_at,
-          timeZone: context.venue.timezone,
-          locationLabel: event.location_label,
-          venueName: context.venue.name,
-          hosts: names,
-          ticketUrl: event.ticket_url,
-          coverLabel: event.cover_label,
-          isTicketed: event.is_ticketed,
-          eventType: event.event_type,
-        }}
-      />
       <section className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4">
         <h2 className="text-lg font-semibold">Internal notes (staff-only)</h2>
         <p className="whitespace-pre-wrap text-sm">

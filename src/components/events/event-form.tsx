@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { saveEventAction } from "@/actions/records";
 import { saveArtistAction } from "@/actions/records";
 import { searchArtistsAction } from "@/actions/artists-search";
-import { FacebookCopyPanel } from "@/components/events/facebook-copy-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,14 +30,16 @@ export function EventForm({
   timeZone,
   eventId,
   isDuplicate = false,
-  venueName,
+  dialogCloseHref,
+  onSavingChange,
 }: {
   defaultValues: EventFormInput;
   artists: ArtistOption[];
   timeZone: string;
   eventId?: string;
   isDuplicate?: boolean;
-  venueName?: string | null;
+  dialogCloseHref?: string;
+  onSavingChange?: (saving: boolean) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -109,18 +110,31 @@ export function EventForm({
     setFieldErrors({});
     setSubmitIntent(intent);
     const payload = applyEventSaveIntent(values, intent);
+    onSavingChange?.(true);
     startTransition(async () => {
-      const result = await saveEventAction(payload, eventId, intent === "publish" ? { publish: true } : undefined);
-      setSubmitIntent(null);
-      if (!result.ok) {
-        setFormError(result.message);
-        setFieldErrors(result.fieldErrors ?? {});
-        toast.error(result.message);
-        return;
+      try {
+        const result = await saveEventAction(payload, eventId, intent === "publish" ? { publish: true } : undefined);
+        if (!result.ok) {
+          setFormError(result.message);
+          setFieldErrors(result.fieldErrors ?? {});
+          toast.error(result.message);
+          return;
+        }
+        const detailsHref = `/programming/${result.id}`;
+        if (dialogCloseHref) {
+          router.replace(dialogCloseHref,{scroll:false});
+          toast.success(result.message,{action:{label:"View event",onClick:()=>router.push(detailsHref)}});
+        } else {
+          toast.success(result.message);
+          router.push(detailsHref);
+        }
+        router.refresh();
+      } catch {
+        setFormError("Could not confirm the save. Check Show Schedule before trying again.");
+      } finally {
+        setSubmitIntent(null);
+        onSavingChange?.(false);
       }
-      toast.success(result.message);
-      router.push(`/programming/${result.id}`);
-      router.refresh();
     });
   }
 
@@ -303,7 +317,7 @@ export function EventForm({
             placeholder="https://"
           />
           <p className="text-xs text-muted-foreground">
-            For FloBama Ticketing (tables, QR, door check-in), use the Ticketing tab on the saved event instead of an external URL.
+            For tickets sold through FloBama, save the event first and open its Ticketing tab.
           </p>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -346,37 +360,20 @@ export function EventForm({
 
       {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <Button type="button" className="w-full sm:w-auto" disabled={pending} onClick={() => persist("publish")}>
+      <div className={dialogCloseHref
+        ? "sticky bottom-0 z-10 -mx-4 flex flex-wrap gap-2 border-t bg-popover px-4 py-3 sm:-mx-6 sm:px-6"
+        : "flex flex-col gap-3 sm:flex-row sm:flex-wrap"}>
+        <Button type="button" className={dialogCloseHref ? "min-h-10" : "w-full sm:w-auto"} disabled={pending} onClick={() => persist("publish")}>
           {pending && submitIntent === "publish" ? "Publishing…" : "Publish"}
         </Button>
-        <Button type="submit" className="w-full sm:w-auto" variant="outline" disabled={pending}>
-          {pending && submitIntent === "save" ? "Saving…" : eventId ? "Save event" : "Create event"}
+        <Button type="submit" className={dialogCloseHref ? "min-h-10" : "w-full sm:w-auto"} variant="outline" disabled={pending}>
+          {pending && submitIntent === "save" ? "Saving…" : eventId ? "Save event" : dialogCloseHref && values.status === "draft" ? "Save draft" : "Create event"}
         </Button>
-        <Button type="button" className="w-full sm:w-auto" variant="outline" disabled={pending} onClick={() => router.back()}>
+        <Button type="button" className={dialogCloseHref ? "min-h-10" : "w-full sm:w-auto"} variant="outline" disabled={pending}
+          onClick={() => dialogCloseHref ? router.replace(dialogCloseHref,{scroll:false}) : router.back()}>
           Cancel
         </Button>
       </div>
-
-      <FacebookCopyPanel
-        artistIds={values.artistIds}
-        source={{
-          title: values.title,
-          publicDescription: values.publicDescription,
-          startDate: values.startDate,
-          startTime: values.startTime,
-          endDate: values.endDate,
-          endTime: values.endTime,
-          timeZone,
-          locationLabel: values.locationLabel,
-          venueName,
-          hosts: selected.map((artist) => artist.name),
-          ticketUrl: values.ticketUrl,
-          coverLabel: values.coverLabel,
-          isTicketed: values.isTicketed,
-          eventType: values.eventType,
-        }}
-      />
 
       <AddArtistDialog
         open={addOpen}
@@ -434,7 +431,7 @@ function AddArtistDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add artist</DialogTitle>
-          <DialogDescription>Creates a directory record and attaches it to this event draft.</DialogDescription>
+          <DialogDescription>Add someone to your artist list and this event.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-2">

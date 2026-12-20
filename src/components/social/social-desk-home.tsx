@@ -26,8 +26,8 @@ export function SocialDeskHome({
   if (!configured) {
     return (
       <EmptyState
-        title="GoHighLevel is not connected"
-        description="Set GHL_PRIVATE_TOKEN and GHL_LOCATION_ID on the server, and grant Social Planner scopes on the Private Integration Token."
+        title="Social accounts are not connected"
+        description="Ask your FloBama OS admin to connect your social accounts before scheduling posts."
         actionHref="/settings"
         actionLabel="Open settings"
       />
@@ -43,9 +43,7 @@ export function SocialDeskHome({
           <div>
             <h2 className="text-lg font-semibold">Connected accounts</h2>
             <p className="text-sm text-muted-foreground">
-              Only <strong>Flobama Downtown</strong>, <strong>Flobama Instagram</strong>, and{" "}
-              <strong>Flobama Google</strong> accounts are listed (Instagram/Google platforms also match when the name
-              includes FloBama). Image-capable ones are pre-selected when composing.
+              Your FloBama accounts appear here. When you start a post, accounts that accept photos are selected for you.
             </p>
           </div>
           <Link href="/social/compose" className={cn(buttonVariants({ variant: "default" }))}>
@@ -55,7 +53,7 @@ export function SocialDeskHome({
         {accounts.length === 0 ? (
           <EmptyState
             title="No FloBama social accounts"
-            description="Connect channels in GoHighLevel Social Planner labeled Flobama Downtown, Flobama Instagram, or Flobama Google, then refresh this page."
+            description="Ask your FloBama OS admin to add the venue’s accounts, then refresh this page."
           />
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
@@ -78,7 +76,7 @@ export function SocialDeskHome({
         {posts.length === 0 ? (
           <EmptyState
             title="No posts yet"
-            description="Draft or schedule this week’s event graphic from Compose."
+            description="Make this week’s show graphic to draft your first post."
             actionHref="/social/compose"
             actionLabel="Compose week graphic"
           />

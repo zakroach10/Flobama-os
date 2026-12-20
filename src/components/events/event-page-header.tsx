@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { EventSectionNav } from "@/components/events/event-section-nav";
+import { EventSectionNav, type EventSection } from "@/components/events/event-section-nav";
 import { StatusBadge, TypeBadge } from "@/components/status-badge";
 
 export function EventPageHeader({
@@ -9,7 +9,7 @@ export function EventPageHeader({
   actions,
 }: {
   event: { id: string; title: string; status: "draft" | "published" | "cancelled"; event_type: string };
-  current: "overview" | "ticketing" | "tables" | "sales";
+  current: EventSection;
   actions?: ReactNode;
 }) {
   return (
