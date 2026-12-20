@@ -13,9 +13,9 @@ export function DashboardRoomView({ cameras }: { cameras: DashboardRoomSource[] 
 
   if (!selected) {
     return (
-      <section aria-label="Room View" className="flex shrink-0 flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2">
+      <section aria-label="Room Cam" className="flex shrink-0 flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2">
         <Camera className="size-4 text-muted-foreground" aria-hidden="true" />
-        <h2 className="text-sm font-semibold">Room View</h2>
+        <h2 className="text-sm font-semibold">Room Cam</h2>
         <p className="text-xs text-muted-foreground">No room camera is ready.</p>
         <Link href="/cameras" className="ml-auto inline-flex min-h-10 items-center text-xs font-medium text-primary underline-offset-4 hover:underline sm:min-h-7">
           Cameras
@@ -33,14 +33,13 @@ export function DashboardRoomView({ cameras }: { cameras: DashboardRoomSource[] 
     >
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 rounded-xl px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <Camera className="size-4 text-muted-foreground" aria-hidden="true" />
-        <span className="text-sm font-semibold">Room View</span>
+        <span className="text-sm font-semibold">Room Cam</span>
         <span className="text-xs text-muted-foreground">Live camera · 1 hour idle timeout</span>
         <ChevronDown className="ml-auto size-4 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
       </summary>
       {open ? (
         <div className="min-w-0 space-y-2 border-t p-2.5 sm:space-y-3 sm:p-3">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            {cameras.length > 1 ? (
+          {cameras.length > 1 && (
               <label className="flex items-center gap-2 text-xs font-medium">
                 Camera
                 <select
@@ -51,13 +50,10 @@ export function DashboardRoomView({ cameras }: { cameras: DashboardRoomSource[] 
                   {cameras.map((camera) => <option key={camera.id} value={camera.id}>{camera.title}</option>)}
                 </select>
               </label>
-            ) : null}
-            <Link href="/cameras" className="ml-auto inline-flex min-h-10 items-center text-xs font-medium text-primary underline-offset-4 hover:underline sm:min-h-7">
-              Open Room Cam
-            </Link>
-          </div>
-          <div className="w-full max-w-xl">
-            <LiveRoomPreview key={selected.id} cameraId={selected.id} title={selected.title} autoStart />
+          )}
+          <div className="flo-dashboard-video w-full">
+            <LiveRoomPreview key={selected.id} cameraId={selected.id} title={selected.title} embedded autoStart
+              headerActions={<Link href="/cameras" className="inline-flex min-h-10 items-center text-xs font-medium text-primary underline-offset-4 hover:underline sm:min-h-7">Open Room Cam</Link>} />
           </div>
         </div>
       ) : null}

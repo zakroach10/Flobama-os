@@ -4,6 +4,7 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
 import { getSiteUrl } from "@/lib/env";
 import "./globals.css";
+import "./flo-web-polish.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

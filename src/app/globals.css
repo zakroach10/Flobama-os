@@ -448,26 +448,26 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
 /* The staff app's backdrop follows a venue palette, not the public site.
    Form surfaces and both live pictures stay opaque enough to read and use. */
 .flo-staff-shell {
-  --flo-stage-base: #f1ebe3;
-  --flo-stage-cool: #a7bec3;
-  --flo-stage-warm: #d6a78d;
-  --flo-glass-panel: rgb(255 252 247 / 83%);
-  --flo-glass-edge: rgb(255 255 255 / 76%);
-  --flo-glass-shadow: 0 10px 30px #5f443019;
-  --card: oklch(0.991 0.006 80 / 0.86);
+  --flo-stage-base: #e9f0f6;
+  --flo-stage-cool: #a1cbd5;
+  --flo-stage-warm: #c0cbed;
+  --flo-glass-panel: rgb(246 251 255 / 88%);
+  --flo-glass-edge: rgb(255 255 255 / 85%);
+  --flo-glass-shadow: 0 10px 30px #17364915;
+  --card: oklch(0.985 0.008 234 / 0.93);
   background:
     radial-gradient(ellipse at 86% -12%, color-mix(in srgb, var(--flo-stage-cool) 65%, transparent), transparent 56%),
     radial-gradient(ellipse at -6% 105%, color-mix(in srgb, var(--flo-stage-warm) 60%, transparent), transparent 56%),
     var(--flo-stage-base);
 }
 .dark .flo-staff-shell {
-  --flo-stage-base: #151211;
-  --flo-stage-cool: #344e5c;
-  --flo-stage-warm: #623b26;
-  --flo-glass-panel: rgb(37 31 28 / 86%);
-  --flo-glass-edge: rgb(247 221 200 / 15%);
-  --flo-glass-shadow: 0 12px 30px #08050555;
-  --card: oklch(0.225 0.018 55 / 0.9);
+  --flo-stage-base: #111924;
+  --flo-stage-cool: #32526c;
+  --flo-stage-warm: #273454;
+  --flo-glass-panel: rgb(28 42 58 / 92%);
+  --flo-glass-edge: rgb(192 218 243 / 22%);
+  --flo-glass-shadow: 0 12px 30px #03081255;
+  --card: oklch(0.255 0.032 251 / 0.94);
 }
 .flo-staff-shell .flo-staff-pwa-top { background: var(--flo-stage-base); }
 .flo-staff-shell .flo-staff-phone-header,
@@ -479,25 +479,25 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
 }
 .flo-glass-console { border-radius: 1rem; }
 .flo-staff-desktop-rail {
-  --sidebar: #292123;
-  --sidebar-border: rgb(245 217 190 / 15%);
-  --sidebar-accent: rgb(238 192 160 / 13%);
-  --sidebar-accent-foreground: #fff5e7;
+  --sidebar: #192533;
+  --sidebar-border: rgb(180 211 238 / 20%);
+  --sidebar-accent: rgb(144 205 235 / 16%);
+  --sidebar-accent-foreground: #f2f8ff;
   margin: .625rem 0 .625rem .625rem;
   inline-size: calc(14rem - .625rem);
-  border: 1px solid rgb(239 216 199 / 23%);
+  border: 1px solid rgb(197 223 244 / 22%);
   border-radius: 1.125rem;
   background:
     linear-gradient(155deg, rgb(111 140 149 / 26%), transparent 47%),
-    linear-gradient(18deg, rgb(135 77 50 / 24%), transparent 58%),
+    linear-gradient(18deg, rgb(46 73 116 / 29%), transparent 58%),
     var(--sidebar);
-  box-shadow: inset 0 1px 0 rgb(255 241 220 / 12%), 0 12px 26px #1f151655;
+  box-shadow: inset 0 1px 0 rgb(222 241 255 / 15%), 0 12px 26px #101b2c45;
 }
-.dark .flo-staff-desktop-rail { --sidebar: #211b1b; }
+.dark .flo-staff-desktop-rail { --sidebar: #172230; }
 .flo-staff-desktop-rail .flo-staff-rail-link { border-radius: .7rem; }
 .flo-staff-desktop-rail .flo-staff-rail-link[aria-current="page"] {
-  background: linear-gradient(105deg, rgb(230 162 123 / 25%), rgb(131 165 176 / 14%));
-  box-shadow: inset 0 0 0 1px rgb(255 217 194 / 15%);
+  background: linear-gradient(105deg, rgb(125 191 221 / 23%), rgb(131 165 176 / 14%));
+  box-shadow: inset 0 0 0 1px rgb(199 228 248 / 21%);
 }
 .flo-staff-menu-sheet {
   background-color: var(--popover);
@@ -512,12 +512,12 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .flo-staff-shell {
-    --flo-glass-panel: #fffaf4;
-    --card: #fffaf4;
+    --flo-glass-panel: #f4f8fc;
+    --card: #f4f8fc;
   }
   .dark .flo-staff-shell {
-    --flo-glass-panel: #24201e;
-    --card: #24201e;
+    --flo-glass-panel: #1c2b3b;
+    --card: #1c2b3b;
   }
   .flo-staff-menu-sheet { background: var(--popover); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
@@ -527,15 +527,15 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   .flo-staff-shell {
     padding: clamp(.5rem, 1.15vw, 1.25rem);
     background:
-      radial-gradient(ellipse at 14% -25%, #527184 0%, transparent 67%),
-      radial-gradient(ellipse at 105% 125%, #ae684f 0%, transparent 64%),
+      radial-gradient(ellipse at 14% -25%, #7b9bb6 0%, transparent 67%),
+      radial-gradient(ellipse at 105% 125%, #a9b5dd 0%, transparent 64%),
       var(--flo-stage-base);
   }
   .dark .flo-staff-shell {
     background:
-      radial-gradient(ellipse at 14% -25%, #3c586f 0%, transparent 66%),
-      radial-gradient(ellipse at 105% 125%, #6c392e 0%, transparent 67%),
-      #17191f;
+      radial-gradient(ellipse at 14% -25%, #334f6a 0%, transparent 66%),
+      radial-gradient(ellipse at 105% 125%, #283b5d 0%, transparent 67%),
+      #101825;
   }
   .flo-staff-desktop-rail {
     margin: 0;
@@ -543,7 +543,7 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
     border-radius: 1.125rem 0 0 1.125rem;
     box-shadow: none;
     background: linear-gradient(152deg, rgb(68 95 114 / 48%), transparent 47%),
-      linear-gradient(15deg, rgb(102 50 36 / 32%), transparent 58%), #21242e;
+      linear-gradient(15deg, rgb(38 63 99 / 54%), transparent 58%), #172230;
   }
   .flo-staff-deck {
     border: 1px solid var(--flo-glass-edge);
@@ -583,16 +583,16 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
 
 /* Home gets tinted glass edges; keep feeds, forms and the fixed iOS inset clear. */
 .flo-home-dashboard {
-  --flo-pane-top: rgb(255 244 222 / 92%);
-  --flo-pane-bottom: rgb(224 238 239 / 74%);
+  --flo-pane-top: rgb(245 252 255 / 95%);
+  --flo-pane-bottom: rgb(222 237 245 / 89%);
   --flo-pane-edge: rgb(255 255 255 / 87%);
   --flo-pane-sheen: rgb(255 255 255 / 72%);
 }
 .dark .flo-home-dashboard {
-  --flo-pane-top: rgb(95 63 52 / 83%);
-  --flo-pane-bottom: rgb(32 44 51 / 84%);
-  --flo-pane-edge: rgb(238 208 185 / 30%);
-  --flo-pane-sheen: rgb(255 218 184 / 19%);
+  --flo-pane-top: rgb(45 69 91 / 88%);
+  --flo-pane-bottom: rgb(24 39 56 / 94%);
+  --flo-pane-edge: rgb(179 213 243 / 30%);
+  --flo-pane-sheen: rgb(205 232 252 / 14%);
 }
 .flo-home-dashboard :is(.flo-home-pane, #dashboard-room > :is(details, section)) {
   border-radius: 1.125rem;

@@ -20,8 +20,8 @@ function measureStartup(current: Active, step: StartupPhase) {
   performance.measure(name, bounds);
 }
 
-export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, autoStart = false, compact = false }: {
-  cameraId: string; title: string; onDirectPtz?: (send: DirectPtzSend | null, ready: boolean) => void; onLiveChange?: (live: boolean, sessionId?: string) => void; autoStart?: boolean; compact?: boolean;
+export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, autoStart = false, compact = false, embedded = false, headerActions }: {
+  cameraId: string; title: string; onDirectPtz?: (send: DirectPtzSend | null, ready: boolean) => void; onLiveChange?: (live: boolean, sessionId?: string) => void; autoStart?: boolean; compact?: boolean; embedded?: boolean; headerActions?: React.ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -292,8 +292,9 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
   return (
     <div ref={root} className={compact ? "flo-room-cam-player flex min-h-0 flex-1 flex-col gap-1.5" : "space-y-3"}>
       <div className={compact ? "flo-room-video-status flex shrink-0 flex-wrap items-center justify-between gap-2" : "flex shrink-0 flex-wrap items-center justify-between gap-2"}>
-        {compact ? <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><span aria-hidden="true" className={state === "live" ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-muted-foreground/50"} />{state === "live" ? soundOn ? "Live · sound on" : "Live · muted" : state === "connecting" ? "Connecting" : "Preview"}</span> : <h3 className="font-semibold">Room View · {title}</h3>}
-        <div className="flex min-w-0 items-center gap-1">
+        {compact ? <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><span aria-hidden="true" className={state === "live" ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-muted-foreground/50"} />{state === "live" ? soundOn ? "Live · sound on" : "Live · muted" : state === "connecting" ? "Connecting" : "Preview"}</span> : embedded ? <span className="text-xs font-medium text-muted-foreground">{state === "live" ? "Live" : state === "connecting" ? "Connecting…" : "Camera preview"}</span> : <h3 className="font-semibold">Room View · {title}</h3>}
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          {headerActions}
           {compact && timing && <Dialog>
             <DialogTrigger render={<Button type="button" variant="ghost" size="sm" className="min-h-10" aria-label="Connection timing" />}>{(timing.totalMs / 1000).toFixed(1)} s</DialogTrigger>
             <DialogContent className="max-h-[80dvh] overflow-y-auto">

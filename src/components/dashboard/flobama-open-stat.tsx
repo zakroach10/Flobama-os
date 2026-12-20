@@ -29,7 +29,7 @@ export function FloBamaOpenStat({ initialNowMs }: { initialNowMs: number }) {
   }, []);
   const {days, clock} = formatFloBamaOpenTime(nowMs);
   return (
-    <section aria-labelledby="flobama-open-title" className="rounded-lg border bg-card px-2.5 py-1.5 sm:rounded-xl sm:px-4 sm:py-3">
+    <section aria-labelledby="flobama-open-title" className="flo-opening-clock rounded-lg border bg-card px-2.5 py-1.5 sm:rounded-xl sm:px-4 sm:py-3">
       <h2 id="flobama-open-title" className="text-[10px] font-medium text-muted-foreground sm:text-xs">Time since FloBama opened</h2>
       <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1 text-xs font-semibold tabular-nums sm:mt-1 sm:gap-x-2 sm:text-base" aria-live="off">
         <span>{days.toLocaleString("en-US")} {days === 1 ? "day" : "days"}</span>

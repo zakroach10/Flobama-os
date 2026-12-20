@@ -97,7 +97,7 @@ export function LedWallControl({ scenes, activeSceneId, runner, canPushUpdate, c
   }
 
   return (
-    <section className="rounded-xl border bg-card p-3">
+    <section className="flo-home-pane rounded-xl border bg-card p-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold">Wall scenes</h2>

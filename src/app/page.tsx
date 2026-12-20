@@ -23,11 +23,11 @@ export default async function RootLoginPage({
   const nextPath = safeInternalPath(params.next, "");
 
   return (
-    <AuthFrame title={nextPath === "/production" ? "Production sign-in" : "Sign in"} subtitle="Staff access only. There is no public registration." showBackToLogin={false}>
+    <AuthFrame title={nextPath === "/production" ? "Production sign-in" : "Sign in"} subtitle={nextPath === "/production" ? "Use your staff account to open the production workspace." : "Use your staff account to access FloBama OS."} showBackToLogin={false} showcase>
       <LoginForm nextPath={nextPath} />
       {!nextPath || nextPath === "/production" ? (
-        <p className="mt-4 text-center text-sm">
-          <Link className="text-primary hover:underline" href={nextPath ? "/" : "/?next=%2Fproduction"}>
+        <p className="flo-auth-other">
+          <Link className="underline-offset-4 hover:underline" href={nextPath ? "/" : "/?next=%2Fproduction"}>
             {nextPath ? "Back to general sign-in" : "Production sign-in for booth staff"}
           </Link>
         </p>

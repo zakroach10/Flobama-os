@@ -15,7 +15,7 @@ import { FLO_BAMA_VENUE_ID, type EventStatus } from "@/lib/constants";
 import { describeLedRunnerLink, freshestLedRunner } from "@/lib/display-devices/types";
 import { isAgentStale, ledSceneKindLabel } from "@/lib/screens/led-wall";
 import { Button } from "@/components/ui/button";
-import { FloBamaOpenStat } from "@/components/dashboard/flobama-open-stat";
+import { TodayHeading } from "@/components/dashboard/today-heading";
 import { DashboardRoomView } from "@/components/dashboard/dashboard-room-view";
 import { LedWallControl } from "@/components/dashboard/led-wall-control";
 import { ExportWeekSocialButton } from "@/components/print/export-week-social-button";
@@ -112,18 +112,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="flo-home-dashboard mx-auto flex w-full max-w-[96rem] flex-col gap-3 pb-4 sm:gap-4 sm:pb-6">
-      <header className={showOpeningClock ? "flo-today-heading grid lg:sticky lg:top-0 lg:z-20 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 py-1.5 sm:gap-4 sm:py-2 lg:border-b lg:bg-background" : undefined}>
-        <div className="min-w-0">
-          <p className="hidden text-sm text-muted-foreground sm:block">{context.venue.name}</p>
-          <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Today</h1>
-          <p className="text-sm text-muted-foreground">{formatVenueTodayHeading(now, timeZone)}</p>
-        </div>
-        {showOpeningClock && (
-          <div className="min-w-0 max-w-[10rem] justify-self-end sm:max-w-none">
-            <FloBamaOpenStat initialNowMs={now.getTime()} />
-          </div>
-        )}
-      </header>
+      <TodayHeading dateLabel={formatVenueTodayHeading(now, timeZone)} openingClockMs={showOpeningClock ? now.getTime() : undefined} />
       <section aria-label="Today at a glance" className="grid gap-3 sm:grid-cols-2">
         <div className="flo-home-pane rounded-xl border bg-card p-3 sm:p-4">
           <p className="text-sm font-semibold">{inProgress ? "Scheduled now" : "Next up"}</p>
@@ -141,13 +130,16 @@ export default async function DashboardPage() {
         </div>
         <div className="flo-home-pane rounded-xl border bg-card p-3 sm:p-4">
           <p className="text-sm font-semibold">LED Wall</p>
-          <p className="mt-1 text-base font-medium">{wallIssue ? wallIssue.title : "Connected"}</p>
+          <p className="mt-1 flex items-center gap-2 text-base font-medium">
+            <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${wallIssue ? "bg-amber-500" : "bg-emerald-500"}`} />
+            {wallIssue ? wallIssue.title : "Connected"}
+          </p>
           <p className="mt-1 break-words text-sm text-muted-foreground">
             {wallIssue ? wallIssue.detail : runner.programScene ? `OBS reported on page load: ${runner.programScene}` : "The booth responded on page load. Physical playback isn’t verified here."}
           </p>
           <div className="mt-1 flex flex-wrap gap-x-4">
             {canOpenScreens && <Link className="inline-flex min-h-11 items-center sm:min-h-9 text-sm font-medium text-primary hover:underline" href="/screens">{wallIssue ? "Open wall status" : "Open LED Wall"}</Link>}
-            {allowRoomView && <a className="inline-flex min-h-11 items-center sm:min-h-9 text-sm font-medium text-primary hover:underline" href="#dashboard-room">Open Room View</a>}
+            {allowRoomView && <a className="inline-flex min-h-11 items-center sm:min-h-9 text-sm font-medium text-primary hover:underline" href="#dashboard-room">Open Room Cam</a>}
           </div>
         </div>
       </section>
@@ -171,24 +163,26 @@ export default async function DashboardPage() {
         </details>
       )}
 
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-        {allowRoomView && <div id="dashboard-room" className="min-w-0 scroll-mt-3"><DashboardRoomView cameras={roomCameras} /></div>}
-        {canOpenScreens && !ledMissing && !ledError && (
-          <div className="min-w-0">
-            <LedWallControl scenes={ledScenes} activeSceneId={runtimeRes.runtime?.active_scene_id ?? null}
-              runner={runner} canPushUpdate={canPushUpdate} canActivate={authorizeLedWallActivate(context.role).allowed} setupHref="/screens" />
-          </div>
-        )}
-      </div>
+      <div className={`grid items-start gap-3 ${allowRoomView && (data || canOpenScreens) ? "xl:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]" : ""}`}>
+        {allowRoomView && <div id="dashboard-room" className="min-w-0 scroll-mt-3 lg:scroll-mt-28"><DashboardRoomView cameras={roomCameras} /></div>}
+        <div className="grid min-w-0 gap-3">
+          {canOpenScreens && !ledMissing && !ledError && (
+            <div className="min-w-0">
+              <LedWallControl scenes={ledScenes} activeSceneId={runtimeRes.runtime?.active_scene_id ?? null}
+                runner={runner} canPushUpdate={canPushUpdate} canActivate={authorizeLedWallActivate(context.role).allowed} setupHref="/screens" />
+            </div>
+          )}
 
-      {data && <div className="grid items-start gap-3 lg:grid-cols-2">
-        <Panel title="Today’s lineup" href={canOpenSchedule ? "/programming" : undefined} action="Full schedule"
-          empty="Nothing on the schedule today." rows={rowsFor(today.slice(0, TODAY_CAP))}
-          extra={Math.max(0, today.length - TODAY_CAP)} />
-        <Panel title="Upcoming" href={canOpenSchedule ? "/programming" : undefined} action="Full schedule"
-          empty="No upcoming events." rows={rowsFor(upcoming.slice(0, UPCOMING_CAP), true)}
-          extra={Math.max(0, upcoming.length - UPCOMING_CAP)} />
-      </div>}
+          {data && <>
+          <Panel title="Today’s lineup" href={canOpenSchedule ? "/programming" : undefined} action="Full schedule"
+            empty="Nothing on the schedule today." rows={rowsFor(today.slice(0, TODAY_CAP))}
+            extra={Math.max(0, today.length - TODAY_CAP)} />
+          <Panel title="Upcoming" href={canOpenSchedule ? "/programming" : undefined} action="Full schedule"
+            empty="No upcoming events." rows={rowsFor(upcoming.slice(0, UPCOMING_CAP), true)}
+            extra={Math.max(0, upcoming.length - UPCOMING_CAP)} />
+          </>}
+        </div>
+      </div>
       {canProgram && <div><Button size="sm" render={<Link href="/programming/new" />}>Add event</Button></div>}
       {data && (
         <details className="flo-home-pane rounded-xl border bg-card px-4 py-3">
@@ -240,7 +234,7 @@ function Panel({
   extra: number;
 }) {
   return (
-    <section className="min-w-0 rounded-xl border bg-card">
+    <section className="flo-home-pane min-w-0 rounded-xl border bg-card">
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <h2 className="text-sm font-semibold">{title}</h2>
         {extra > 0 ? <span className="text-xs text-muted-foreground">+{extra} more</span> : null}

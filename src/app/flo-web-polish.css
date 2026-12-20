@@ -1,0 +1,172 @@
+/* Cool glass for the operator workspace. Keep public pages and dedicated consoles unchanged. */
+.flo-staff-shell {
+  --background: #edf4fa;
+  --foreground: #162b3d;
+  --muted: #e5eef6;
+  --muted-foreground: #455c70;
+  --border: #c1d1df;
+  --popover: #f5f9fd;
+  --popover-foreground: #162b3d;
+  --card-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+}
+.dark .flo-staff-shell {
+  --background: #142030;
+  --foreground: #f0f6fd;
+  --muted: #273b50;
+  --muted-foreground: #afc1d3;
+  --border: #435970;
+  --popover: #1d2e41;
+  --popover-foreground: #f2f7ff;
+  --primary: #ffb791;
+  --primary-foreground: #241710;
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+}
+.flo-staff-shell .flo-staff-deck { color: var(--foreground); }
+.flo-staff-shell [data-slot="card"] { border-radius: 1rem; }
+.flo-home-dashboard .flo-today-heading {
+  min-width: 0;
+  padding: clamp(.625rem, 1.2vw, 1rem);
+  border: 1px solid var(--flo-glass-edge);
+  border-radius: 1.125rem;
+  background: linear-gradient(118deg, #f4faff, #e5eff7 72%, #e8eef9);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 68%), 0 12px 28px -23px #153959;
+}
+.dark .flo-home-dashboard .flo-today-heading {
+  background: linear-gradient(118deg, #2b4459, #25394e 70%, #202d46);
+  box-shadow: inset 0 1px 0 rgb(214 236 255 / 13%), 0 12px 28px -23px #020913;
+}
+.flo-today-kicker, .flo-auth-kicker, .flo-auth-location {
+  font-size: .6875rem;
+  font-weight: 650;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.flo-today-kicker { color: var(--muted-foreground); }
+.flo-home-dashboard .flo-opening-clock {
+  background: color-mix(in srgb, var(--background) 77%, transparent);
+  border-color: var(--flo-glass-edge);
+}
+.flo-home-dashboard .flo-dashboard-video video { max-block-size: 29rem; }
+@media (prefers-reduced-transparency: reduce) {
+  .flo-home-dashboard .flo-opening-clock,
+  .dark .flo-home-dashboard .flo-today-heading,
+  .flo-home-dashboard .flo-today-heading { background: var(--card); }
+}
+
+/* Sign-in: a quiet form next to a venue-branded panel, without external media. */
+.flo-auth {
+  min-block-size: 100svh;
+  display: grid;
+  align-items: center;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 14% 14%, #263f58, transparent 64%), #101a29;
+}
+.flo-auth-shell {
+  width: min(100%, 29rem);
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid rgb(197 220 243 / 26%);
+  border-radius: 1.4rem;
+  box-shadow: 0 28px 80px #040c1b65;
+}
+.flo-auth-shell[data-showcase] { width: min(100%, 60rem); }
+.flo-auth-panel {
+  min-width: 0;
+  padding: clamp(1.2rem, 4vw, 3rem);
+  background: #f5f9fd;
+  color: #15283a;
+  --muted-foreground: #4b6176;
+  --color-muted-foreground: var(--muted-foreground);
+  --input: #b9cbda;
+  --color-input: var(--input);
+  --border: #c8d6e3;
+  --color-border: var(--border);
+  --foreground: #15283a;
+  --color-foreground: var(--foreground);
+  --primary: #183d5b;
+  --color-primary: var(--primary);
+  --primary-foreground: #ffffff;
+  --color-primary-foreground: var(--primary-foreground);
+}
+.dark .flo-auth-panel {
+  background: #1c2c40;
+  color: #f2f7ff;
+  --muted-foreground: #b6c9da;
+  --input: #58708a;
+  --border: #425871;
+  --foreground: #f2f7ff;
+  --primary: #a9d9ee;
+  --primary-foreground: #112a3b;
+}
+.flo-auth-panel h1 {
+  margin: .55rem 0 .35rem;
+  font-weight: 650;
+  font-size: clamp(1.85rem, 3.2vw, 2.6rem);
+  line-height: 1.08;
+  letter-spacing: -.04em;
+}
+.flo-auth-logo { margin-bottom: 1.4rem; }
+.flo-auth-panel .flo-auth-kicker { display:flex; align-items:center; gap:.45rem; color:var(--muted-foreground); }
+.flo-auth-subtitle { margin: 0 0 1.4rem; font-size: .875rem; line-height: 1.55; color:var(--muted-foreground); }
+.flo-auth-panel input:not([type="hidden"]) {
+  border-radius: .65rem;
+  min-height: 2.8rem;
+  font-size: 16px;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.flo-auth-panel button[type="submit"] { min-height: 2.8rem; border-radius:.65rem; font-weight: 650; }
+.flo-auth-reveal {
+  position: absolute;
+  inset: 0 .2rem 0 auto;
+  width: 2.6rem;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+  border-radius: .55rem;
+}
+.flo-auth-reveal:hover { color: var(--foreground); }
+.flo-auth-forgot, .flo-auth-back, .flo-auth-other { font-size:.8125rem; color:var(--primary); font-weight: 600; }
+.flo-auth-forgot, .flo-auth-back { display:inline-flex; align-items:center; gap:.4rem; min-block-size:1.8rem; text-underline-offset:.2rem; }
+.flo-auth-forgot:hover, .flo-auth-back:hover { text-decoration: underline; }
+.flo-auth-back, .flo-auth-other { margin-top: .8rem; }
+.flo-auth-other { text-align: center; }
+.flo-auth-booth { margin-top: 1.15rem; padding-top:.55rem; border-top:1px solid var(--border); }
+.flo-auth-booth summary { display:flex; align-items:center; gap:.5rem; min-height:2rem; color:var(--muted-foreground); font-size:.8125rem; cursor:pointer; }
+.flo-auth-booth summary::after { content:"+"; margin-left:auto; font-weight:600; }
+.flo-auth-booth[open] summary::after { content:"−"; }
+.flo-auth-stage { display:none; }
+
+@media (min-width: 50rem) {
+  .flo-auth-shell[data-showcase] { display:grid; grid-template-columns:minmax(0,1.04fr) minmax(0,1fr); }
+  .flo-auth-shell[data-showcase] .flo-auth-panel { padding-block: clamp(2rem, 6vh, 4.5rem); }
+  .flo-auth-logo { display:none; }
+  .flo-auth-stage {
+    position:relative; isolation:isolate; overflow:hidden;
+    display:flex; justify-content:space-between; flex-direction:column;
+    gap:3rem; min-height: 32rem; padding:clamp(1.75rem, 4.5vw, 3.15rem);
+    background: radial-gradient(ellipse at 10% 0%, #345a76, transparent 62%), #132337;
+    color:#f4f8ff; border-inline-end:1px solid #436078;
+  }
+  .flo-auth-art { position:absolute; inset:0; width:100%; height:100%; z-index:-1; stroke:#71c3dc; stroke-width:1.25px; opacity:.52; pointer-events:none; }
+  .flo-auth-stage .flo-auth-kicker, .flo-auth-location { color:#b6d8ed; }
+  .flo-auth-stage-title {
+    margin:.5rem 0 .85rem;
+    font-size:clamp(2.6rem, 5vw, 4.7rem); font-weight:650; line-height:.98; letter-spacing:-.057em;
+  }
+  .flo-auth-stage-copy > p:last-child { max-width:27ch; color:#d1e4f4; font-size:.94rem; line-height:1.55; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .flo-auth-panel, .flo-auth-stage { box-shadow:none; }
+  .flo-auth-art { display:none; }
+}

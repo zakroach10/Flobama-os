@@ -127,6 +127,8 @@ function Brand({ homeHref }: { homeHref: string }) {
 }
 
 function mobileSection(pathname: string) {
+  if (pathname.startsWith("/screens/media")) return "Media Library";
+  if (pathname.startsWith("/programming/history")) return "Artist Costs";
   const menu = menuForPath(pathname);
   return menu ? staffSidebarLabel(menu) : "FloBama OS";
 }
