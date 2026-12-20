@@ -274,6 +274,14 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
     return () => window.clearTimeout(timer);
   }, [autoStart,start]);
 
+  const fitSource = (element: HTMLVideoElement) => {
+    if (element.videoWidth && element.videoHeight) {
+      const frame = element.parentElement;
+      frame?.style.setProperty("--room-source-ratio", `${element.videoWidth} / ${element.videoHeight}`);
+      frame?.style.setProperty("--room-source-aspect", String(element.videoWidth / element.videoHeight));
+    }
+  };
+
   const status = notice || (state === "live" ? hasAudio ? "Live · not recording" : "Live · no audio or recording" :
     state === "connecting" ? `${loading.label}…` : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`);
   const timingDetails = timing ? <>
@@ -295,7 +303,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {headerActions}
           {compact && timing && <Dialog>
-            <DialogTrigger render={<Button type="button" variant="ghost" size="sm" className="min-h-10" aria-label="Connection timing" />}>{(timing.totalMs / 1000).toFixed(1)} s</DialogTrigger>
+            <DialogTrigger render={<Button type="button" variant="ghost" size="sm" className="min-h-10" aria-label="Connection timing" />}>Timing</DialogTrigger>
             <DialogContent className="max-h-[80dvh] overflow-y-auto">
               <DialogTitle>Connection timing · {timing.complete ? "first picture" : "no picture"}</DialogTitle>
               {timingDetails}
@@ -305,8 +313,8 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
             <Button type="button" variant={compact ? "ghost" : "outline"} size={compact ? "sm" : "default"} className={compact?"min-h-10":undefined} onClick={() => end()}>{compact ? "Stop video" : "Stop Live View"}</Button>}
         </div>
       </div>
-      <div className={compact ? "relative min-h-0 flex-1 overflow-hidden rounded-lg bg-black" : "relative overflow-hidden rounded-lg bg-black"} data-room-video-player>
-        <video ref={video} aria-label={`Room View of ${title}`} muted={!soundOn} playsInline autoPlay className={compact ? "absolute inset-0 block size-full object-contain" : "block aspect-video w-full bg-black object-contain"} />
+      <div className={compact ? "flo-room-fit-source relative min-h-0 overflow-hidden rounded-xl bg-black" : "relative overflow-hidden rounded-lg bg-black"} data-room-video-player>
+        <video ref={video} onLoadedMetadata={event => fitSource(event.currentTarget)} onResize={event => fitSource(event.currentTarget)} aria-label={`Room View of ${title}`} muted={!soundOn} playsInline autoPlay className={compact ? "absolute inset-0 block size-full object-contain" : "block aspect-video w-full bg-black object-contain"} />
         {state === "live" && hasAudio && (
           <div className="absolute right-2 bottom-2 z-[2] flex flex-col items-end gap-1">
             {audioIssue && <p role="status" className="rounded bg-black/90 px-2 py-1 text-xs text-white">{audioIssue}</p>}

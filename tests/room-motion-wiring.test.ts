@@ -16,10 +16,11 @@ it("polls independently, stops on errors, and never replays opted-in movement fr
   expect(worker).toContain('void roomPtz?.issue({kind:"ptz_stop"})');
 });
 
-it("routes explicit Room View recalls through the same live-view fast path, with no native store command", () => {
+it("routes explicit Room View recalls through the same live-view fast path, and keeps signed preset stores on the authenticated polling path", () => {
   const native = readFileSync("clients/mac-camera-connector/native/room.cc", "utf8");
   expect(route).toContain('"ptz_preset_recall"');
-  expect(route).not.toContain('"ptz_preset_save"');
+  expect(route).toContain('verifyRoomPresetStore(');
+  expect(route).toContain('status:"accepted"');
   expect(native).toContain("NDIlib_recv_ptz_recall_preset");
-  expect(native).not.toContain("NDIlib_recv_ptz_store_preset");
+  expect(native).toContain("NDIlib_recv_ptz_store_preset");
 });

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type PointerEventHandler, type Poin
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createLatestPtzInput } from "@/lib/cameras/latest-ptz-input";
+import { projectZoomRocker, zoomRockerMotion } from "@/lib/cameras/zoom-rocker";
 import { projectJoystick } from "@/lib/cameras/joystick";
 import { Label } from "@/components/ui/label";
 import type { CameraCommandKind, PtzDirection, ZoomDirection } from "@/lib/cameras/types";
@@ -75,6 +76,10 @@ export function CameraPtzPad({
   const keyHeld = useRef<string | null>(null);
   const speedLabel = useId();
   const [presetDialog,setPresetDialog] = useState(false);
+  const [zoomPosition, setZoomPosition] = useState(0);
+  const zoomMotion = useRef<ReturnType<typeof zoomRockerMotion>>(null);
+  const zoomLevels = [...new Set(speeds)].sort((a, b) => a - b);
+  const speedIndex = Math.max(0, zoomLevels.indexOf(speed));
   const activePointer = useRef<number | null>(null);
   const roomInput = useRef<ReturnType<typeof createLatestPtzInput> | null>(null);
   const input = roomInput.current ?? (roomInput.current = createLatestPtzInput());
@@ -90,7 +95,11 @@ export function CameraPtzPad({
     keyHeld.current = null;
     dragDirection.current = null;
     lastDragDirection.current = null;
-    if (joystick) setThumb({ x:0, y:0 });
+    zoomMotion.current = null;
+    if (joystick) {
+      setThumb({ x:0, y:0 });
+      setZoomPosition(0);
+    }
     const wasHolding = holding.current;
     holding.current = false;
     if (wasHolding) onActiveChange?.(false);
@@ -234,6 +243,75 @@ export function CameraPtzPad({
     },fastRoom ? 100 : ROOM_HOLD_SAMPLE_MS);
   }
 
+  function setZoomDeflection(value: number) {
+    const previous = zoomMotion.current;
+    const next = zoomRockerMotion(value, zoomLevels);
+    setZoomPosition(value);
+    zoomMotion.current = next;
+    if (previous && (!next || previous.direction !== next.direction)) releaseMotion();
+    if (next && (!previous || !roomView)) sampleZoomRocker();
+  }
+
+  function sampleZoomRocker() {
+    const command = zoomMotion.current;
+    if (!command) return;
+    const sampledAt = Date.now();
+    input.move(sampledAt, () => callbacks.current.onCommand("ptz_zoom", command, roomView ? sampledAt : undefined));
+  }
+
+  function beginZoomRocker() {
+    holding.current = true;
+    onActiveChange?.(true);
+    const startedAt = performance.now();
+    repeat.current = setInterval(() => {
+      if (document.hidden || performance.now() - startedAt >= ROOM_HOLD_LIMIT_MS) { endMove(); return; }
+      if (roomView) sampleZoomRocker();
+    }, fastRoom ? 100 : ROOM_HOLD_SAMPLE_MS);
+  }
+
+  function positionZoom(event: ReactPointerEvent<HTMLDivElement>) {
+    const box = event.currentTarget.getBoundingClientRect();
+    setZoomDeflection(projectZoomRocker(box.top + box.height / 2 - event.clientY, box.height * .39));
+  }
+
+  const rocker = supportsZoom && (
+    <div className="flo-room-zoom" aria-label="Zoom controls">
+      <span className="text-xs font-medium text-muted-foreground">Zoom</span>
+      <div
+        role="slider" tabIndex={disabled ? -1 : 0} aria-disabled={disabled || undefined}
+        aria-label="Zoom rocker" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={zoomPosition}
+        aria-valuetext={zoomPosition === 0 ? "Stopped" : `Zoom ${zoomPosition > 0 ? "in" : "out"} ${Math.abs(zoomPosition)} percent`}
+        aria-orientation="vertical"
+        className="flo-room-zoom-rocker relative touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-45"
+        onPointerDown={event => {
+          if (disabled || holding.current || activePointer.current !== null || (event.pointerType === "mouse" && event.button !== 0)) return;
+          event.preventDefault();
+          activePointer.current = event.pointerId;
+          try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Window catches release. */ }
+          beginZoomRocker();
+          positionZoom(event);
+        }}
+        onPointerMove={event => { if (event.pointerId === activePointer.current && holding.current) positionZoom(event); }}
+        onPointerUp={event => { if (event.pointerId === activePointer.current) endMove(); }}
+        onPointerCancel={event => { if (event.pointerId === activePointer.current) endMove(); }}
+        onKeyDown={event => {
+          if (event.key === "Escape") { endMove(); return; }
+          if (disabled || holding.current || !["ArrowUp", "ArrowDown", "+", "-"].includes(event.key)) return;
+          event.preventDefault();
+          keyHeld.current = event.key;
+          beginZoomRocker();
+          setZoomDeflection(event.key === "ArrowUp" || event.key === "+" ? 55 : -55);
+        }}
+        onKeyUp={event => { if (event.key === keyHeld.current) { event.preventDefault(); endMove(); } }}
+        onBlur={() => { if (keyHeld.current) endMove(); }}
+      >
+        <span aria-hidden="true" className="flo-room-zoom-plus">+</span>
+        <span aria-hidden="true" className="flo-room-zoom-minus">−</span>
+        <span aria-hidden="true" className="flo-room-zoom-thumb" style={{top:`${50 - .32 * zoomPosition}%`}} />
+      </div>
+    </div>
+  );
+
   const stick = (
           <div
             role="group" aria-label="Pan and tilt joystick. Drag or use arrow keys." aria-disabled={disabled || undefined}
@@ -274,7 +352,7 @@ export function CameraPtzPad({
               type="button"
               aria-label="Zoom in"
               disabled={disabled}
-              className={joystick ? "min-h-11 min-w-11 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted" : "min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"}
+              className="min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"
               style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
               {...bindHold(() => beginZoom("in"))}
             >
@@ -284,7 +362,7 @@ export function CameraPtzPad({
               type="button"
               aria-label="Zoom out"
               disabled={disabled}
-              className={joystick ? "min-h-11 min-w-11 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted" : "min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"}
+              className="min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"
               style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
               {...bindHold(() => beginZoom("out"))}
             >
@@ -295,31 +373,31 @@ export function CameraPtzPad({
   if (joystick) return (
     <div className="flo-fitted-ptz" onContextMenu={(event)=>event.preventDefault()}>
       <div className="flo-fitted-ptz-aim">
-        {stick}
-        {zoom}
+        <div className="flo-room-stick">
+          {stick}
+        </div>
+        {rocker}
       </div>
       <div className="flo-fitted-ptz-tools">
         <label className="flo-fitted-speed min-w-0" htmlFor={speedLabel}>
-          <span className="text-xs font-medium text-muted-foreground">Speed</span>
-          <select id={speedLabel} value={speed} disabled={disabled} onChange={event=>onSpeedChange(Number(event.target.value))}
-            className="h-11 w-full min-w-0 rounded-md border bg-background px-1.5 text-base">
-            {speeds.map(value=><option key={value} value={value}>{value}</option>)}
-          </select>
+          <span className="flex justify-between gap-2 text-xs font-medium text-muted-foreground">
+            <span>Pan / tilt speed</span><span className="tabular-nums">{speed}</span>
+          </span>
+          <input type="range" id={speedLabel} value={speedIndex} min={0} max={Math.max(0, zoomLevels.length - 1)}
+            step={1} aria-valuetext={String(speed)} disabled={disabled || zoomLevels.length < 2}
+            onChange={event => onSpeedChange(zoomLevels[Number(event.target.value)] ?? speed)}
+            className="h-9 w-full min-w-0 accent-primary" />
         </label>
         <Button type="button" variant="destructive" disabled={disabled} className="min-h-11 min-w-0 px-2" onClick={()=>{
           clearHold();releaseMotion();
         }}>Stop</Button>
-        {presets.length>0 || supportsFocus ? (
+        {supportsFocus ? (
           <Dialog open={presetDialog} onOpenChange={setPresetDialog}>
-            <DialogTrigger render={<Button type="button" variant="outline" disabled={disabled} className="min-h-11 min-w-0 px-2" />}>
-              {presets.length>0 ? "Presets" : "Focus"}
-            </DialogTrigger>
-            <DialogContent className="max-h-[80dvh] overflow-y-auto">
-              <DialogTitle>{presets.length>0 ? "Camera presets" : "Camera focus"}</DialogTitle>
+            <DialogTrigger render={<Button type="button" variant="outline" disabled={disabled} className="min-h-11 min-w-0 px-2" />}>Focus</DialogTrigger>
+            <DialogContent>
+              <DialogTitle>Camera focus</DialogTitle>
               <div className="flex flex-wrap gap-2">
-                {presets.map(preset=><Button key={preset.id} type="button" variant="outline" disabled={disabled}
-                  onClick={()=>{setPresetDialog(false);void onCommand("ptz_preset_recall",{presetId:preset.id});}}>{preset.label}</Button>)}
-                {supportsFocus && (["near","far","auto"] as const).map(direction=><Button key={direction} type="button" variant="outline" disabled={disabled}
+                {(["near","far","auto"] as const).map(direction=><Button key={direction} type="button" variant="outline" disabled={disabled}
                   onClick={()=>void onCommand("ptz_focus",{direction})}>{direction==="auto"?"Auto focus":`Focus ${direction}`}</Button>)}
               </div>
             </DialogContent>

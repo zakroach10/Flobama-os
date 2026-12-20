@@ -25,11 +25,16 @@ function diskImageText(bytes: Buffer) {
 }
 
 describe("Mac Camera disk image", () => {
-  it("publishes the current connector with pairing flow and no invented shell exec", () => {
+  it("keeps the standalone installer and the separately bundled worker versions consistent", () => {
     expect(CAMERA_CONNECTOR_DMG_HREF).toBe(`/downloads/FloBama-Mac-Camera-${CAMERA_CONNECTOR_VERSION}.dmg`);
     const script = readFileSync(path.join(process.cwd(), "clients/mac-camera-connector/mac/mac-camera.sh"), "utf8");
     const client = readFileSync(path.join(process.cwd(), "clients/mac-camera-connector/index.mjs"), "utf8");
-    expect(script).toContain(`EXPECTED_VERSION="${CAMERA_CONNECTOR_VERSION}"`);
+    const pkg = JSON.parse(
+      readFileSync(path.join(process.cwd(), "clients/mac-camera-connector/package.json"), "utf8"),
+    );
+    // The in-app Room Cam worker is released in the FloBama OS ZIP; the
+    // standalone installer remains available on its own release schedule.
+    expect(script).toContain(`EXPECTED_VERSION="${pkg.version}"`);
     expect(script).toContain("FloBama Mac Camera");
     expect(script).toContain("--pair");
     expect(script).toContain("Pairing code from FloBama OS");
@@ -37,7 +42,7 @@ describe("Mac Camera disk image", () => {
     expect(script).toContain("Local Network");
     expect(script).toContain("connector.pid");
     expect(client).toContain("/api/agent/v1/cameras/sync");
-    expect(client).toContain(`const VERSION = "${CAMERA_CONNECTOR_VERSION}"`);
+    expect(client).toContain(`const VERSION = "${pkg.version}"`);
     expect(client).toContain("startMenubarHelper");
     expect(client).toContain("buildLocalCameras");
     expect(client).toContain("discoverNdiSources");
@@ -47,10 +52,6 @@ describe("Mac Camera disk image", () => {
     expect(script).toContain("grandi");
     expect(script).toContain("Delete /Applications/FloBama Mac Camera.app");
 
-    const pkg = JSON.parse(
-      readFileSync(path.join(process.cwd(), "clients/mac-camera-connector/package.json"), "utf8"),
-    );
-    expect(pkg.version).toBe(CAMERA_CONNECTOR_VERSION);
     expect(pkg.dependencies?.grandi).toBeTruthy();
 
     const ndi = readFileSync(path.join(process.cwd(), "clients/mac-camera-connector/lib/ndi.mjs"), "utf8");
@@ -67,6 +68,8 @@ describe("Mac Camera disk image", () => {
     expect(bytes.subarray(bytes.byteLength - 512, bytes.byteLength - 508).toString()).toBe("koly");
     const text = diskImageText(bytes);
     expect(text).toContain(`FloBama Mac Camera ${CAMERA_CONNECTOR_VERSION}`);
+    expect(text).toContain(`EXPECTED_VERSION="${CAMERA_CONNECTOR_VERSION}"`);
+    expect(text).toContain(`const VERSION = "${CAMERA_CONNECTOR_VERSION}"`);
     expect(text).toContain("--pair");
     expect(text).toContain("startMenubarHelper");
     expect(text).toContain("CONTROLLING");

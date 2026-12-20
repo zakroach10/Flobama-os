@@ -57,7 +57,7 @@ export function CameraViewLabels({ camera }: { camera: StaffCameraSource }) {
           <div>
             <h3 className="font-medium">Named PTZ presets</h3>
             <p className="text-sm text-muted-foreground">
-              Link a slot you already saved on this camera. FloBama OS recalls it, but never writes to or erases a camera slot.
+              Link or rename a slot you already saved. To store a new position, open Room Cam and choose Save preset.
             </p>
             {!camera.capabilities.roomPresetRecall ? (
               <p className="text-xs text-muted-foreground">Recall buttons require a compatible Mac Camera connector.</p>

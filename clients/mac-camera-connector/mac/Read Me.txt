@@ -1,14 +1,15 @@
-FloBama Mac Camera 1.4.5
+FloBama Mac Camera 1.4.6
 
 IMPORTANT — replace any older install
 1. Quit Cam ● / any old FloBama Mac Camera process
 2. Eject every disk named FloBama Mac Camera
 3. Delete /Applications/FloBama Mac Camera.app
-4. Download Mac Camera 1.4.5 from FloBama OS → Cameras
-5. Open THIS disk (title must say FloBama Mac Camera 1.4.5)
+4. Download Mac Camera 1.4.6 from FloBama OS → Cameras
+5. Open THIS disk (title must say FloBama Mac Camera 1.4.6)
 6. Drag into Applications, then open it
 
-1.4.5 fixes preview hang: stuck NDI receive was freezing heartbeats (Connected flashing)
+1.4.6 adds Room Cam preset saving when the booth Room View helper has also been rebuilt.
+Refresh the helper using the FloBama OS Room Cam setup after installing the update.
 and blocking “Waiting for a frame from the Mac connector”.
 
 Local Network: allow “FloBama Mac Camera” when prompted.

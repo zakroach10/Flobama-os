@@ -45,3 +45,37 @@ it("drops stale drag samples and stops when a touch ends outside the joystick", 
     Reflect.deleteProperty(globalThis,"React");Reflect.deleteProperty(globalThis,"IS_REACT_ACT_ENVIRONMENT");
   }
 });
+
+it("zooms gently near center, speeds up, and springs back on pointer cancel", async () => {
+  vi.useFakeTimers();
+  Reflect.set(globalThis,"IS_REACT_ACT_ENVIRONMENT",true);Reflect.set(globalThis,"React",React);
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  const command = vi.fn(), stop = vi.fn();
+  const pointer = (type: string, y: number) => Object.assign(new Event(type,{bubbles:true,cancelable:true}), {
+    pointerId: 1, pointerType: "touch", buttons: 1, clientX: 25, clientY: y,
+  });
+  try {
+    await act(async () => root.render(createElement(CameraPtzPad,{
+      joystick:true, roomView:true, speed:4, speeds:[2,4,6,8], presets:[], supportsZoom:true,
+      supportsFocus:false, supportsPresetSave:false, onSpeedChange:vi.fn(), onCommand:command, onStop:stop, onRelease:vi.fn(),
+    })));
+    const rocker = host.querySelector('[aria-label="Zoom rocker"]')!;
+    vi.spyOn(rocker,"getBoundingClientRect").mockReturnValue({top:0,height:120} as DOMRect);
+    await act(async () => rocker.dispatchEvent(pointer("pointerdown", 49)));
+    expect(command.mock.calls[0]?.slice(0,2)).toEqual(["ptz_zoom",{direction:"in",speed:2}]);
+    await act(async () => rocker.dispatchEvent(pointer("pointermove", 5)));
+    await act(async () => vi.advanceTimersByTime(200));
+    expect(command.mock.calls.at(-1)?.slice(0,2)).toEqual(["ptz_zoom",{direction:"in",speed:8}]);
+    await act(async () => document.body.dispatchEvent(pointer("pointercancel", 5)));
+    expect(rocker.getAttribute("aria-valuenow")).toBe("0");
+    expect(stop).toHaveBeenCalledTimes(1);
+    const count = command.mock.calls.length;
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(command).toHaveBeenCalledTimes(count);
+    expect(host.querySelector('input[type="range"]')?.getAttribute("aria-valuetext")).toBe("4");
+  } finally {
+    act(() => root.unmount()); host.remove(); vi.useRealTimers();
+    Reflect.deleteProperty(globalThis,"React"); Reflect.deleteProperty(globalThis,"IS_REACT_ACT_ENVIRONMENT");
+  }
+});

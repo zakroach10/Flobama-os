@@ -19,6 +19,7 @@ const h=vi.hoisted(()=>{
   const grant=vi.fn(async()=>state.approved?override:null);
   return {id,pause,override,state,from,grant,gte,eq};
 });
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/cameras/agent-auth",()=>({
   readBearerToken:()=> "test-token",
   authenticateCameraDevice:async()=>h.state.authenticated

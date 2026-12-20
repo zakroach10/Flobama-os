@@ -98,7 +98,8 @@ export async function POST(request: Request) {
       .update(patch)
       .eq("id", result.id)
       .eq("device_id", device.id)
-      .eq("status", "pending");
+      .eq("status", "pending")
+      .neq("kind", "ptz_preset_save");
   }
 
   const reported = parsed.data.cameras.map((cam, index) =>
@@ -173,6 +174,7 @@ export async function POST(request: Request) {
     .select("id, kind, payload, camera_id, expires_at, status")
     .eq("device_id", device.id)
     .eq("status", "pending")
+    .neq("kind", "ptz_preset_save") // Room Cam uses its own authenticated store path.
     .order("issued_at", { ascending: true })
     .limit(40);
 

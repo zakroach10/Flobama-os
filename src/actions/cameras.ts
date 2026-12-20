@@ -1,10 +1,14 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CAMERA_ALIAS_SLOT, ROOM_PRESET_SLOT_PATTERN } from "@/lib/cameras/view-labels";
 import { activeRoomTakeover, isRoomTakeoverOwner, ROOM_TAKEOVER_CAPABILITY } from "@/lib/cameras/room-view-takeover";
 import { freshestRoomSample } from "@/lib/cameras/latest-ptz-input";
+import { isWallOpsAccount } from "@/lib/auth/wall-ops";
+import { roomPresetStoreSchema, ROOM_PRESET_STORE_TTL_MS, ROOM_PRESET_RECEIPT_TTL_MS,
+  roomPresetStoreVersionSupported, signRoomPresetStore, verifyRoomPresetStore } from "@/lib/cameras/room-preset-store";
 import { checkRoomPresetSession } from "@/lib/cameras/room-preset-session";
 import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 import { getStaffContext } from "@/lib/auth/staff";
@@ -53,6 +57,7 @@ export type CameraActionResult = {
   leaseExpiresAt?: string;
   previewSessionId?: string;
   previewUrl?: string;
+  presetStatus?: "pending" | "saved" | "failed";
 };
 
 function fieldMessage(error: z.ZodError) {
@@ -346,8 +351,8 @@ export async function issueCameraCommandAction(input: unknown, sampledAt?: numbe
   if (!camera) return { ok: false, message: "Camera not found." };
 
   const roomCapabilities = camera.capabilities as { roomView?: boolean; roomPresetRecall?: boolean } | null;
-  if (roomCapabilities?.roomView && parsed.data.kind === "ptz_preset_save") {
-    return { ok: false, message: "Room View cannot write to camera preset slots." };
+  if (parsed.data.kind === "ptz_preset_save") {
+    return { ok: false, message: "Save camera positions through the confirmed Room Cam preset workflow." };
   }
   if (roomCapabilities?.roomView && parsed.data.kind === "ptz_preset_recall") {
     if (!roomCapabilities.roomPresetRecall || !ROOM_PRESET_SLOT_PATTERN.test(parsed.data.payload.presetId)) {
@@ -469,6 +474,86 @@ export async function issueCameraCommandAction(input: unknown, sampledAt?: numbe
     commandId: command.id,
     leaseExpiresAt: lease.expiresAt,
   };
+}
+
+function canStoreRoomPreset(context: Extract<Awaited<ReturnType<typeof getStaffContext>>, {status: "ok"}>) {
+  return context.menus.includes("cameras") && canConfigureCameraConnector(context.role) &&
+    !isWallOpsAccount({ userId:context.userId, email:context.email, wallOpsUserId:context.venue.wall_ops_user_id }) &&
+    roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, context.venue.id);
+}
+
+export async function saveRoomCameraPresetAction(input: unknown): Promise<CameraActionResult> {
+  const gate = await staffGate("configure");
+  if (!gate.ok) return { ok:false, message:gate.message };
+  const { context, supabase } = gate;
+  if (!canStoreRoomPreset(context)) return { ok:false, message:"Your account can’t save Room Cam presets." };
+  const parsed = roomPresetStoreSchema.safeParse(input);
+  if (!parsed.success) return { ok:false, message:"Enter a name and slot, and confirm you can replace the camera’s preset in that slot." };
+  const { cameraId, sessionId, slot, label, confirmOverwrite } = parsed.data;
+  const venueId = context.venue.id;
+  const { data:camera } = await supabase.from("camera_sources")
+    .select("id, source_key, device_id, protocol, is_simulated, is_program_output, online, supports_preset_save, capabilities")
+    .eq("venue_id",venueId).eq("id",cameraId).maybeSingle();
+  if (!camera || camera.is_simulated || camera.is_program_output || camera.protocol !== "ndi_ptz" || !camera.online) {
+    return { ok:false, message:"This camera isn’t available for saving a position." };
+  }
+  if (!camera.supports_preset_save || (camera.capabilities as {roomView?:boolean} | null)?.roomView !== true || !camera.device_id) {
+    return { ok:false, message:"Update the booth Mac Camera connector to save positions from Room Cam." };
+  }
+  const deviceId = camera.device_id;
+  const { data:device } = await supabase.from("camera_connector_devices").select("id,remote_control_enabled,revoked_at,connector_version")
+    .eq("id",deviceId).eq("venue_id",venueId).maybeSingle();
+  if (!device || device.revoked_at || !roomPresetStoreVersionSupported(device.connector_version)) {
+    return { ok:false, message:"The booth Mac Camera connector needs the preset save update." };
+  }
+  if (!device.remote_control_enabled) return { ok:false, message:"Enable external camera controls on the booth Mac before saving." };
+  const admin = createServiceRoleClient();
+  if (!admin) return { ok:false, message:"Couldn’t verify the live camera session." };
+  const viewer = await checkRoomPresetSession(admin, { sessionId,venueId,cameraId,deviceId,userId:context.userId,now:new Date().toISOString() });
+  if (viewer.status !== "live") return { ok:false, message:"Resume this camera’s live view before saving a shot." };
+  const lease = await ensureControlLease(supabase, { venueId,cameraId,userId:context.userId });
+  if (!lease.ok) return { ok:false, message:lease.message };
+
+  const id = randomUUID();
+  const expiresAt = new Date(Date.now() + ROOM_PRESET_STORE_TTL_MS).toISOString();
+  const payload = signRoomPresetStore({ id,venueId,cameraId,deviceId,userId:context.userId,expiresAt }, {
+    roomSessionId:viewer.id, sourceKey:camera.source_key, slot,label,confirmOverwrite,
+  });
+  if (!payload) return { ok:false, message:"Couldn’t authorize this preset save." };
+  const { error } = await admin.from("camera_commands").insert({
+    id, venue_id:venueId, camera_id:cameraId, device_id:deviceId, issued_by:context.userId,
+    kind:"ptz_preset_save", payload, expires_at:expiresAt,
+  });
+  if (error) return { ok:false, message:"Couldn’t request this preset save." };
+  await writeAudit(venueId,context.userId,"room_preset_store_requested",{ commandId:id,slot }, { deviceId,cameraId });
+  return { ok:true, message:"Waiting for the booth camera.", commandId:id, presetStatus:"pending" };
+}
+
+export async function finishRoomCameraPresetAction(input: unknown): Promise<CameraActionResult> {
+  const gate = await staffGate("configure");
+  if (!gate.ok) return { ok:false, message:gate.message, presetStatus:"failed" };
+  const { context, supabase } = gate;
+  const parsed = z.object({commandId:z.string().uuid()}).safeParse(input);
+  if (!parsed.success || !canStoreRoomPreset(context)) return { ok:false, message:"Couldn’t check that preset save.", presetStatus:"failed" };
+  const { data:row } = await supabase.from("camera_commands")
+    .select("id, camera_id, device_id, payload, status, expires_at, reject_reason")
+    .eq("venue_id",context.venue.id).eq("issued_by",context.userId).eq("kind","ptz_preset_save").eq("id",parsed.data.commandId).maybeSingle();
+  if (!row || !verifyRoomPresetStore({
+    id:row.id, venueId:context.venue.id, cameraId:row.camera_id, deviceId:row.device_id, userId:context.userId, expiresAt:row.expires_at,
+  }, row.payload)) return { ok:false, message:"Couldn’t verify that preset save.", presetStatus:"failed" };
+  if (row.status === "completed") {
+    revalidateCameras();
+    revalidatePath("/dashboard");
+    revalidatePath("/settings");
+    return { ok:true, message:"The booth sent the preset to the camera and saved its name in FloBama OS.", presetStatus:"saved" };
+  }
+  if (row.status === "rejected" || row.status === "expired") {
+    return { ok:false, message:row.reject_reason ?? "The booth didn’t confirm the preset save.", presetStatus:"failed" };
+  }
+  if (Date.now() >= Date.parse(row.expires_at) + ROOM_PRESET_RECEIPT_TTL_MS) {
+    return { ok:false, message:"The booth didn’t confirm the save. Check the slot before trying again.", presetStatus:"failed" };
+  }
+  return { ok:true, message:"Waiting for the booth camera.", presetStatus:"pending" };
 }
 
 export async function startCameraPreviewAction(input: unknown): Promise<CameraActionResult> {

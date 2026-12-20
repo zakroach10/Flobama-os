@@ -101,11 +101,19 @@ static void runRoomPtz(Receiver& recv) {
       int slot = -1;
       moving = false;
       const bool valid = (in >> slot) && !(in >> extra) && slot >= 0 && slot <= 99;
-      // Recall an existing camera position at a moderate speed. Never store a
-      // preset here: NDI cannot inspect whether a slot is occupied or shared.
+      // Recall an existing camera position at a moderate speed.
       const bool stopped = stop();
       const bool ok = valid && stopped && NDIlib_recv_ptz_recall_preset(recv.ptr, slot, .35f);
       std::cout << (ok ? "recalled" : "error") << std::endl;
+      return;
+    }
+    if (op == "store") {
+      int slot = -1;
+      const bool valid = (in >> slot) && !(in >> extra) && slot >= 0 && slot <= 99;
+      // Do not capture while driving the camera. The parent independently
+      // checks active-viewer authorization and explicit overwrite confirmation.
+      const bool ok = valid && !moving && stop() && NDIlib_recv_ptz_store_preset(recv.ptr, slot);
+      std::cout << (ok ? "stored" : "error") << std::endl;
       return;
     }
     float pan = 0, tilt = 0, zoom = 0;
@@ -207,6 +215,10 @@ static bool runRoomVideo(Receiver& recv, int firstFrameMs = 5000) {
 }
 int main(int argc,const char* argv[]) {
   try {
+    if (argc == 2 && std::string(argv[1]) == "room-preset-store-version") {
+      std::cout << "room-preset-store-v1" << std::endl;
+      return 0;
+    }
     if(argc<3 || argc>4) throw std::runtime_error("Expected a Room View mode and an exact source name");
     const std::string mode=argv[1];
     if (mode=="room-ptz" && argc==3) {

@@ -28,6 +28,11 @@ try {
       assert.deepEqual(bundled,twin);
     }
   }
+  const bundledWorker = name => execFileSync("unzip",["-p",branded,
+    "FloBama OS.app/Contents/Resources/client/room-worker-bundle/" + name], {encoding:"utf8"});
+  assert.equal(JSON.parse(bundledWorker("package.json")).version,
+    JSON.parse(await readFile("clients/mac-camera-connector/package.json","utf8")).version);
+  assert.equal(bundledWorker("native/room.cc"), await readFile("clients/mac-camera-connector/native/room.cc","utf8"));
   const updater = createUpdater({
     configDir: dir,current:"0.6.4",
     fetcher: async url=>url.endsWith(".json")?Response.json(manifest):new Response(bytes),

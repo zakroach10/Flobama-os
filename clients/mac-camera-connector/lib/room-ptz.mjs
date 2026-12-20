@@ -27,6 +27,10 @@ export function roomQueueDisposition(command, latest, now) {
 
 export function nativeVelocity(command, exactSource) {
   if (command.kind === "ptz_stop") return "stop";
+  if (command.kind === "ptz_preset_save") {
+    const {slot,confirmOverwrite} = command.payload ?? {};
+    return Number.isInteger(slot) && slot >= 0 && slot <= 99 && confirmOverwrite === true ? `store ${slot}` : null;
+  }
   if (command.kind === "ptz_preset_recall") {
     const slot = command.payload?.presetId;
     return typeof slot === "string" && /^(?:0|[1-9]\d?)(?![\s\S])/.test(slot) ? `recall ${slot}` : null;
@@ -45,7 +49,7 @@ export function nativeVelocity(command, exactSource) {
 
 // One exact physical source per short-lived viewer. The native helper has its
 // own 450ms watchdog and zeroes motion when its stdin closes.
-export function createRoomPtzWorker({ nativePath, exactSource, canMove, spawnChild = spawn }) {
+export function createRoomPtzWorker({ nativePath, exactSource, canMove, canStore = () => false, spawnChild = spawn }) {
   const child = spawnChild(nativePath, ["room-ptz", exactSource], { stdio: ["pipe", "pipe", "ignore"] });
   let ready = false, closed = false, request = null;
   const lines = createInterface({input:child.stdout, crlfDelay:Infinity});
@@ -81,17 +85,18 @@ export function createRoomPtzWorker({ nativePath, exactSource, canMove, spawnChi
   async function issue(command) {
     const sample = nativeVelocity(command, exactSource);
     if (!sample || closed || !ready) return {ok:false,reason:"Room View PTZ isn’t ready or does not support that command."};
+    if (command.kind === "ptz_preset_save" && !canStore()) return {ok:false,reason:"Preset saving requires external control on the booth Mac."};
     if (sample === "stop") {
       // Send stop even while waiting for a movement acknowledgement. Do not
       // queue or mistake its acknowledgement for a new movement request.
-      finish(false,"Movement canceled.");
+      if (!request || request.ack !== "stored") finish(false,"Movement canceled.");
       child.stdin.write("stop\n");
       return {ok:true};
     }
     if (!canMove()) return {ok:false,reason:"External control is disabled on the Mac."};
     if (request) return {ok:false,reason:"Waiting for the camera’s last sample."};
     return new Promise((resolve) => {
-      request = {resolve,ack:command.kind === "ptz_preset_recall" ? "recalled" : "moving",timer:setTimeout(close,650)};
+      request = {resolve,ack:command.kind === "ptz_preset_save" ? "stored" : command.kind === "ptz_preset_recall" ? "recalled" : "moving",timer:setTimeout(close,650)};
       child.stdin.write(sample+"\n");
     });
   }

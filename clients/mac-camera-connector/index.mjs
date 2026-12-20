@@ -1,4 +1,5 @@
 import { bindDirectRoomPtz } from "./lib/room-direct-ptz.mjs";
+import { spawnSync } from "node:child_process";
 import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -21,7 +22,7 @@ import { createMoveWatchdog } from "./lib/watchdog.mjs";
 import { encodeRgbaPng, renderCameraPreviewPng } from "./lib/preview-render.mjs";
 import { startMenubarHelper, writeMenubarStatus } from "./lib/menubar.mjs";
 
-const VERSION = "1.4.5";
+const VERSION = "1.4.6";
 const NDI_PREVIEW_TIMEOUT_MS = 1800;
 const MAX_NDI_CAPTURES_PER_TICK = 1;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -274,6 +275,7 @@ async function run() {
     startMenubarHelper(log);
   }
 
+  let roomPresetStore = false;
   let roomPtz = null, roomPtzSource = null, roomPtzSession = null, roomMedia = null, takeover = null, directGrant = null;
   function stopRoomPtz() {
     roomPtz?.close();
@@ -334,6 +336,7 @@ async function run() {
       const sourceNames = new Set(Array.isArray(configured)
         ? configured.filter(s => typeof s === "string" && s.trim() && s.length <= 200).slice(0, 2) : []);
       if (!sourceNames.size || !existsSync(nativePath)) throw Error("Configure exact local source names and the SDK helper first.");
+      roomPresetStore = spawnSync(nativePath, ["room-preset-store-version"], {encoding:"utf8",timeout:1500}).stdout?.trim() === "room-preset-store-v1";
       const imported = await import("@roamhq/wrtc");
       const rtc = imported.default ?? imported;
       roomMedia = createRoomMediaWorker({
@@ -399,6 +402,7 @@ async function run() {
     roomPtz = createRoomPtzWorker({
       nativePath, exactSource,
       canMove: () => allowRoomPtz() && roomMedia?.activeSession() === id && roomMedia?.activeSource() === exactSource,
+      canStore: () => roomPresetStore && externalCommandsAllowed(config) && roomMedia?.activeSession() === id && roomMedia?.activeSource() === exactSource,
     });
   }
   let motionSession = null;
@@ -422,7 +426,7 @@ async function run() {
     try {
       const response = await fetch(`${config.apiBase}/api/agent/v1/cameras/room-motion`,{
         method:"POST", headers:{"content-type":"application/json",authorization:`Bearer ${config.token}`},
-        body:JSON.stringify({sessionId,results:motionResults}), signal:AbortSignal.timeout(1600),
+        body:JSON.stringify({sessionId,results:motionResults,...(roomPresetStore ? {presetStore:true} : {})}), signal:AbortSignal.timeout(1600),
       });
       if (!response.ok) {
         takeover = null;
@@ -446,12 +450,15 @@ async function run() {
       const latest = commands.at(-1);
       for (const command of commands) {
         if (!stillActive()) return;
+        const presetStore = command.kind === "ptz_preset_save";
+        const receipt = presetStore ? {presetStore:true} : {};
+        if (presetStore && command.payload?.roomSessionId !== sessionId) continue;
         if (command !== latest || roomQueueDisposition(command,latest,Date.now())) {
-          motionResults.push({id:command.id,status:"expired",reason:"Stale or superseded Room View command."});
+          motionResults.push({id:command.id,status:"expired",...receipt,reason:"Stale or superseded Room View command."});
           continue;
         }
         const result = await worker.issue(command);
-        motionResults.push({id:command.id,status:result.ok?"completed":"rejected",reason:result.reason});
+        motionResults.push({id:command.id,status:result.ok?"completed":"rejected",...receipt,reason:result.reason});
         if (result.ok) void log(`Room View ${command.kind} ${command.payload?.direction ?? ""}`.trim());
       }
     } catch {
@@ -466,7 +473,7 @@ async function run() {
   const reportCamera = (camera) => {
     const report=toReport(camera);
     if (!roomMedia || !selectRoomSource(camera.sourceKey)) return report;
-    return {...report,supportsPtz:true,supportsZoom:true,supportsPresets:true,supportsPresetSave:false,capabilities:{...report.capabilities,ptz:true,zoom:true,roomView:true,roomPresetRecall:true,presets:true,presetSave:false}};
+    return {...report,supportsPtz:true,supportsZoom:true,supportsPresets:true,supportsPresetSave:roomPresetStore,capabilities:{...report.capabilities,ptz:true,zoom:true,roomView:true,roomPresetRecall:true,presets:true,presetSave:roomPresetStore}};
   };
   let pendingRoomCommandResults = [];
   let lastNdiLog = "";

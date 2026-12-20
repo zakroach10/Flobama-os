@@ -10,6 +10,8 @@ import {
   deleteCameraSourceAction,
   endCameraPreviewAction,
   issueCameraCommandAction,
+  saveRoomCameraPresetAction,
+  finishRoomCameraPresetAction,
   releaseCameraLeaseAction,
   renewCameraLeaseAction,
   revokeCameraDeviceAction,
@@ -25,6 +27,7 @@ import { RoomTakeoverControl } from "@/components/cameras/room-takeover-control"
 import type { DirectPtzSend } from "@/lib/cameras/room-direct-ptz";
 import { SharedRoomPreview } from "@/components/cameras/shared-room-preview";
 import { CameraViewLabels } from "@/components/cameras/camera-view-labels";
+import { RoomPresetStrip } from "@/components/cameras/room-preset-strip";
 import { CameraPtzPad } from "@/components/cameras/camera-ptz-pad";
 import { CameraPreviewFrame } from "@/components/cameras/camera-preview-frame";
 import { CameraInventoryForm } from "@/components/cameras/camera-inventory-form";
@@ -190,10 +193,7 @@ export function CamerasWorkspace({
   const stopAll = useCallback(async () => {
     if (!selected || !canOperate) return;
     const direct = directPtz.current;
-    if (direct?.cameraId === selected.id) {
-      direct.send("ptz_stop");
-      return;
-    }
+    if (direct?.cameraId === selected.id && direct.send("ptz_stop")) return;
     const result = await issueCameraCommandAction({ cameraId: selected.id, kind: "ptz_stop" });
     if (!result.ok) toast.error(result.message);
   }, [selected, canOperate]);
@@ -242,6 +242,30 @@ export function CamerasWorkspace({
                   localControlsOn={roomDevice?.remoteControlEnabled === true}
                   compact={singleRoom} onApproval={setTakeoverSession} />
               );
+  const roomPresets = selected?.capabilities.roomView
+    ? (roomEligible && selected.capabilities.roomPresetRecall ? selected.roomPresets ?? [] : [])
+    : (selected?.supportsPresets ? selected.capabilities.presetsList : []);
+  const controlsDisabled = !selected || (roomEligible && liveCameraId !== selected.id) ||
+    (Boolean(useDirect) && !directReady) ||
+    !(roomEligible ? roomDevice?.online : link.online) ||
+    (!(roomEligible ? roomDevice : activeDevice)?.remoteControlEnabled &&
+      !(roomEligible && liveRoomSession && takeoverSession === liveRoomSession)) ||
+    selected.linkStatus === "ndi_pending" || selected.linkStatus === "visca_pending";
+  const presetSaveUnavailable = !selected?.supportsPresetSave || !selected.capabilities.roomView
+    ? "Update the booth Mac’s FloBama camera worker to save shots directly here."
+    : !roomDevice?.remoteControlEnabled
+      ? "Turn on external controls on the booth Mac to save a preset."
+      : !roomEligible || liveCameraId !== selected.id || !liveRoomSession
+        ? "Start live video before saving a preset."
+        : controlsDisabled ? "Enable camera controls before saving a preset." : null;
+
+  async function recallPreset(presetId: string) {
+    if (!selected || controlsDisabled) return;
+    const result = await issueCameraCommandAction({ cameraId: selected.id, kind: "ptz_preset_recall", payload: { presetId } },
+      undefined, roomEligible && liveCameraId === selected.id ? liveRoomSession : null);
+    if (!result.ok) toast.error(result.message);
+  }
+  const selectedSpeed = selected?.capabilities.speeds.includes(speed) ? speed : selected?.capabilities.speeds[0] ?? speed;
   const controls = selected ? (
     <>{!singleRoom && takeover}
               {useDirect && !directReady && (roomDevice?.remoteControlEnabled || (liveRoomSession && takeoverSession === liveRoomSession)) &&
@@ -253,24 +277,14 @@ export function CamerasWorkspace({
                   roomView={roomEligible}
                   fastRoom={Boolean(useDirect)}
                   joystick={singleRoom}
-                  speed={speed}
+                  speed={selectedSpeed}
                   speeds={selected.capabilities.speeds}
-                  presets={selected.capabilities.roomView
-                    ? (roomEligible && selected.capabilities.roomPresetRecall ? selected.roomPresets ?? [] : [])
-                    : (selected.supportsPresets ? selected.capabilities.presetsList : [])}
+                  presets={roomPresets}
                   supportsZoom={selected.supportsZoom}
                   supportsFocus={!roomEligible && selected.supportsFocus}
                   supportsPresetSave={!selected.capabilities.roomView && selected.supportsPresetSave}
                   onActiveChange={setIsSteering}
-                  disabled={
-                    (roomEligible && liveCameraId!==selected.id) ||
-                    (Boolean(useDirect) && !directReady) ||
-                    !(roomEligible ? roomDevice?.online : link.online) ||
-                    (!(roomEligible ? roomDevice : activeDevice)?.remoteControlEnabled &&
-                      !(roomEligible && liveRoomSession && takeoverSession === liveRoomSession)) ||
-                    selected.linkStatus === "ndi_pending" ||
-                    selected.linkStatus === "visca_pending"
-                  }
+                  disabled={controlsDisabled}
                   onSpeedChange={setSpeed}
                   onCommand={async (kind, payload, sampledAt) => {
                     const direct = directPtz.current;
@@ -316,6 +330,18 @@ export function CamerasWorkspace({
           {settingsHref && <Link href={settingsHref} className="inline-flex min-h-10 items-center rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Settings</Link>}
         </div>
       </header>
+      {selected && canOperate && selected.supportsPtz && !selected.isProgramOutput && <RoomPresetStrip
+        key={selected.id} presets={roomPresets} disabled={controlsDisabled}
+        canSave={canConfigure && selected.protocol === "ndi_ptz" && !selected.isSimulated}
+        saveUnavailable={presetSaveUnavailable}
+        onRecall={id => { void recallPreset(id).catch(() => toast.error("Couldn’t recall the preset.")); }}
+        startSave={async (slot, label) => {
+          if (!liveRoomSession) return { ok: false, message: "Start live video first." };
+          return saveRoomCameraPresetAction({ cameraId: selected.id, sessionId: liveRoomSession, slot, label, confirmOverwrite: true });
+        }}
+        checkSave={commandId => finishRoomCameraPresetAction({ commandId })}
+        onSaved={() => { toast.success("Preset saved on the camera."); router.refresh(); }}
+      />}
       {!selected ? <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">Room Cam isn’t available right now.</p> : (
         <div id="camera-live" data-room-view-activity className="flo-room-cam-stage grid min-h-0 flex-1 gap-2.5">
           <section aria-label="Room Cam live video" className="flo-room-cam-video flex min-h-0 min-w-0 flex-col">
