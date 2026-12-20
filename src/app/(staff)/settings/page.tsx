@@ -198,7 +198,7 @@ export default async function SettingsPage({
               staff={members.filter((m) => (m.role === "manager" || m.role === "viewer") &&
                 m.userId !== context.userId && !isMasterAdminEmail(m.email) &&
                 !isWallOpsAccount({ userId: m.userId, email: m.email, wallOpsUserId })
-              ).map((m) => ({ id: m.userId, name: m.displayName, role: m.role }))}
+              ).map((m) => ({ id: m.userId, name: m.displayName, role: m.role === "manager" ? "manager" as const : "viewer" as const }))}
             /> : null}
             <details className="rounded-lg border p-4">
               <summary className="cursor-pointer font-medium">Role and permission guide</summary>
