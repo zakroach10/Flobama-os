@@ -541,3 +541,51 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
     background: color-mix(in srgb, var(--flo-glass-panel) 80%, transparent);
   }
 }
+
+/* In the Home Screen dashboard, paint the area below iOS as one surface.
+   The heading keeps its content out of the status region without a second bar. */
+@media (max-width: 63.999rem) and (orientation: portrait) {
+  .flo-staff-shell:has(.flo-today-heading) {
+    --flo-ios-status-band: max(3.75rem, env(safe-area-inset-top, 0px));
+    background:
+      radial-gradient(ellipse at 109% 34%, color-mix(in srgb, var(--flo-stage-cool) 33%, transparent), transparent 52%),
+      radial-gradient(ellipse at -9% 108%, color-mix(in srgb, var(--flo-stage-warm) 43%, transparent), transparent 58%),
+      var(--flo-stage-base);
+  }
+  .flo-staff-shell[data-ios-pre-inset]:has(.flo-today-heading) {
+    --flo-ios-status-band: .5rem;
+  }
+  .flo-staff-shell:has(.flo-today-heading) .flo-staff-pwa-top {
+    background: transparent;
+  }
+  .flo-staff-shell[data-ios-home-screen] .flo-staff-workspace:has(.flo-today-heading) {
+    padding-block-start: .375rem;
+  }
+}
+
+/* Home gets tinted glass edges; keep feeds, forms and the fixed iOS inset clear. */
+.flo-home-dashboard {
+  --flo-pane-top: rgb(255 244 222 / 92%);
+  --flo-pane-bottom: rgb(224 238 239 / 74%);
+  --flo-pane-edge: rgb(255 255 255 / 87%);
+  --flo-pane-sheen: rgb(255 255 255 / 72%);
+}
+.dark .flo-home-dashboard {
+  --flo-pane-top: rgb(95 63 52 / 83%);
+  --flo-pane-bottom: rgb(32 44 51 / 84%);
+  --flo-pane-edge: rgb(238 208 185 / 30%);
+  --flo-pane-sheen: rgb(255 218 184 / 19%);
+}
+.flo-home-dashboard :is(.flo-home-pane, #dashboard-room > :is(details, section)) {
+  border-radius: 1.125rem;
+  border-color: var(--flo-pane-edge);
+  background: linear-gradient(151deg,var(--flo-pane-top),var(--flo-pane-bottom));
+  box-shadow: inset 0 1px 0 var(--flo-pane-sheen), 0 8px 22px -16px #121a25ad;
+}
+.flo-home-dashboard .flo-home-pane-alert { border-color: color-mix(in srgb, #b2792a 66%, var(--flo-pane-edge)); }
+@media (prefers-reduced-transparency: reduce) {
+  .flo-home-dashboard :is(.flo-home-pane, #dashboard-room > :is(details, section)) {
+    background: var(--card);
+    box-shadow: none;
+  }
+}

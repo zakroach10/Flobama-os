@@ -111,8 +111,8 @@ export default async function DashboardPage() {
   }));
 
   return (
-    <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-3 pb-4 sm:gap-4 sm:pb-6">
-      <header className={showOpeningClock ? "grid lg:sticky lg:top-0 lg:z-20 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 border-b bg-background py-1.5 sm:gap-4 sm:py-2" : undefined}>
+    <div className="flo-home-dashboard mx-auto flex w-full max-w-[96rem] flex-col gap-3 pb-4 sm:gap-4 sm:pb-6">
+      <header className={showOpeningClock ? "flo-today-heading grid lg:sticky lg:top-0 lg:z-20 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 py-1.5 sm:gap-4 sm:py-2 lg:border-b lg:bg-background" : undefined}>
         <div className="min-w-0">
           <p className="hidden text-sm text-muted-foreground sm:block">{context.venue.name}</p>
           <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Today</h1>
@@ -125,7 +125,7 @@ export default async function DashboardPage() {
         )}
       </header>
       <section aria-label="Today at a glance" className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border bg-card p-3 sm:p-4">
+        <div className="flo-home-pane rounded-xl border bg-card p-3 sm:p-4">
           <p className="text-sm font-semibold">{inProgress ? "Scheduled now" : "Next up"}</p>
           {error || !data ? (
             <p className="mt-1 text-sm text-muted-foreground">The schedule is unavailable. {canOpenSchedule ? "Try opening Show Schedule." : "Ask your venue team."}</p>
@@ -139,7 +139,7 @@ export default async function DashboardPage() {
           ) : null}
           {canOpenSchedule && <Link className="mt-2 inline-flex min-h-11 items-center sm:min-h-9 text-sm font-medium text-primary hover:underline" href="/programming">Open Show Schedule</Link>}
         </div>
-        <div className="rounded-xl border bg-card p-3 sm:p-4">
+        <div className="flo-home-pane rounded-xl border bg-card p-3 sm:p-4">
           <p className="text-sm font-semibold">LED Wall</p>
           <p className="mt-1 text-base font-medium">{wallIssue ? wallIssue.title : "Connected"}</p>
           <p className="mt-1 break-words text-sm text-muted-foreground">
@@ -153,7 +153,7 @@ export default async function DashboardPage() {
       </section>
 
       {attention.length > 0 && (
-        <details className="rounded-xl border border-amber-500/40 bg-card px-4 py-3">
+        <details className="flo-home-pane flo-home-pane-alert rounded-xl border border-amber-500/40 bg-card px-4 py-3">
           <summary className="cursor-pointer py-1.5 text-sm font-semibold sm:py-0">Needs attention <span className="ml-1 font-normal text-muted-foreground">{attention.length} {attention.length === 1 ? "event" : "events"} · earliest first</span></summary>
           <ul className="mt-2 divide-y border-t">
             {attention.slice(0, ATTENTION_CAP).map((event) => (
@@ -191,7 +191,7 @@ export default async function DashboardPage() {
       </div>}
       {canProgram && <div><Button size="sm" render={<Link href="/programming/new" />}>Add event</Button></div>}
       {data && (
-        <details className="rounded-xl border bg-card px-4 py-3">
+        <details className="flo-home-pane rounded-xl border bg-card px-4 py-3">
           <summary className="cursor-pointer py-1.5 text-sm font-semibold sm:py-0">Reports and exports</summary>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <Stat label="Next 7 days" value={data.nextSevenCount} />
