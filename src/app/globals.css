@@ -318,7 +318,7 @@
 .flo-staff-pwa-top { display: none; }
 @media (max-width: 63.999rem) {
   .flo-staff-shell {
-    --flo-ios-status-band: max(3rem, calc(env(safe-area-inset-top, 0px) + 2.75rem));
+    --flo-ios-status-band: max(4.5rem, calc(env(safe-area-inset-top, 0px) + 0.5rem));
   }
   .flo-staff-shell[data-ios-home-screen] .flo-staff-phone-header { display: none; }
   .flo-staff-shell[data-ios-home-screen] .flo-staff-pwa-top {

@@ -64,10 +64,11 @@ it("does not show raw errors or action links to areas the account cannot open", 
 });
 
 
-it("keeps the FloBama opening counter inside the pinned dashboard header", async()=>{
+it("pins the opening counter on desktop only so the phone heading cannot cover content", async()=>{
   const markup = await dashboardMarkup();
   const header = markup.match(/<header[^>]*>[\s\S]*?<\/header>/)?.[0];
-  expect(header).toContain("sticky top-0");
+  expect(header).toContain("lg:sticky lg:top-0");
+  expect(header).not.toMatch(/\s(?:sticky|top-0)(?:\s|")/);
   expect(header).toContain("justify-self-end");
   expect(header).toContain("July 26, 2011 at 5 p.m.");
 });

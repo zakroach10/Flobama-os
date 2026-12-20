@@ -112,7 +112,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-3 pb-4 sm:gap-4 sm:pb-6">
-      <header className={showOpeningClock ? "sticky top-0 z-20 grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 border-b bg-background py-1.5 sm:gap-4 sm:py-2" : undefined}>
+      <header className={showOpeningClock ? "grid lg:sticky lg:top-0 lg:z-20 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 border-b bg-background py-1.5 sm:gap-4 sm:py-2" : undefined}>
         <div className="min-w-0">
           <p className="hidden text-sm text-muted-foreground sm:block">{context.venue.name}</p>
           <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Today</h1>
