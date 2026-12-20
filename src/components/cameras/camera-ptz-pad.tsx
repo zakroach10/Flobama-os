@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type PointerEventHandler, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createLatestPtzInput } from "@/lib/cameras/latest-ptz-input";
 import { projectJoystick } from "@/lib/cameras/joystick";
 import { Label } from "@/components/ui/label";
@@ -71,6 +72,7 @@ export function CameraPtzPad({
   const lastDragDirection = useRef<PtzDirection | null>(null);
   const keyHeld = useRef<string | null>(null);
   const speedLabel = useId();
+  const [presetDialog,setPresetDialog] = useState(false);
   const activePointer = useRef<number | null>(null);
   const roomInput = useRef<ReturnType<typeof createLatestPtzInput> | null>(null);
   const input = roomInput.current ?? (roomInput.current = createLatestPtzInput());
@@ -230,45 +232,11 @@ export function CameraPtzPad({
     },ROOM_HOLD_SAMPLE_MS);
   }
 
-  return (
-    <div className={joystick ? "space-y-3" : "space-y-4"} onContextMenu={roomView ? (event) => event.preventDefault() : undefined}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <Label htmlFor={speedLabel}>{joystick ? "Speed" : "Movement speed"}</Label>
-          <select
-            id={speedLabel}
-            className="flex h-11 min-w-[7rem] rounded-md border bg-background px-3 text-base sm:h-10 sm:text-sm"
-            value={speed}
-            disabled={disabled}
-            onChange={(event) => onSpeedChange(Number(event.target.value))}
-          >
-            {speeds.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </div>
-        <Button
-          type="button"
-          variant="destructive"
-          className={joystick ? "min-h-10 px-4 font-semibold" : "min-h-12 min-w-[8rem] text-base font-semibold"}
-          disabled={disabled}
-          onClick={() => {
-            clearHold();
-            releaseMotion();
-          }}
-        >
-          Stop
-        </Button>
-      </div>
-
-      <div className={joystick ? "flex items-center justify-center gap-3 sm:gap-4" : "grid grid-cols-[minmax(0,1fr)_auto] gap-3 sm:gap-4"}>
-        {joystick ? (
+  const stick = (
           <div
             role="group" aria-label="Pan and tilt joystick. Drag or use arrow keys." aria-disabled={disabled || undefined}
             tabIndex={disabled ? -1 : 0}
-            className="relative size-28 shrink-0 touch-none select-none rounded-full border border-border bg-muted/40 shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-45 min-[390px]:size-32 sm:size-40"
+            className="flo-fitted-joystick relative size-28 shrink-0 touch-none select-none rounded-full border border-border bg-muted/40 shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-45 min-[390px]:size-32 sm:size-40"
             style={{touchAction:"none",WebkitUserSelect:"none",WebkitTouchCallout:"none"}}
             onContextMenu={(event)=>event.preventDefault()}
             onPointerDown={startDrag}
@@ -287,17 +255,116 @@ export function CameraPtzPad({
             onKeyUp={(event)=>{if(event.key===keyHeld.current){event.preventDefault();endMove();}}}
             onBlur={()=>{if(keyHeld.current)endMove();}}
           >
-            <span aria-hidden="true" className="pointer-events-none absolute inset-6 rounded-full border border-border/60" />
+            <span aria-hidden="true" className="flo-fitted-joystick-ring pointer-events-none absolute inset-6 rounded-full border border-border/60" />
             <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1 text-center text-sm text-muted-foreground">↑</span>
             <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-sm text-muted-foreground">↓</span>
             <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-sm text-muted-foreground">←</span>
             <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-sm text-muted-foreground">→</span>
-            <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 size-12 rounded-full border border-primary/40 bg-primary/15 shadow-sm"
+            <span aria-hidden="true" className="flo-fitted-joystick-thumb pointer-events-none absolute left-1/2 top-1/2 size-12 rounded-full border border-primary/40 bg-primary/15 shadow-sm"
               style={{transform:`translate(calc(-50% + ${thumb.x}px), calc(-50% + ${thumb.y}px))`}}>
               <span className="absolute inset-[35%] rounded-full bg-primary" />
             </span>
           </div>
-        ) : <div
+  );
+  const zoom = (supportsZoom ? (
+          <div className="flex flex-col gap-2" style={{ touchAction: "none" }}>
+            <button
+              type="button"
+              aria-label="Zoom in"
+              disabled={disabled}
+              className={joystick ? "min-h-11 min-w-11 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted" : "min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"}
+              style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+              {...bindHold(() => beginZoom("in"))}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              aria-label="Zoom out"
+              disabled={disabled}
+              className={joystick ? "min-h-11 min-w-11 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted" : "min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"}
+              style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+              {...bindHold(() => beginZoom("out"))}
+            >
+              −
+            </button>
+          </div>
+        ) : null);
+  if (joystick) return (
+    <div className="flo-fitted-ptz" onContextMenu={(event)=>event.preventDefault()}>
+      <div className="flo-fitted-ptz-aim">
+        {stick}
+        {zoom}
+      </div>
+      <div className="flo-fitted-ptz-tools">
+        <label className="flo-fitted-speed min-w-0" htmlFor={speedLabel}>
+          <span className="text-xs font-medium text-muted-foreground">Speed</span>
+          <select id={speedLabel} value={speed} disabled={disabled} onChange={event=>onSpeedChange(Number(event.target.value))}
+            className="h-11 w-full min-w-0 rounded-md border bg-background px-1.5 text-base">
+            {speeds.map(value=><option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        <Button type="button" variant="destructive" disabled={disabled} className="min-h-11 min-w-0 px-2" onClick={()=>{
+          clearHold();releaseMotion();
+        }}>Stop</Button>
+        {presets.length>0 || supportsFocus ? (
+          <Dialog open={presetDialog} onOpenChange={setPresetDialog}>
+            <DialogTrigger render={<Button type="button" variant="outline" disabled={disabled} className="min-h-11 min-w-0 px-2" />}>
+              {presets.length>0 ? "Presets" : "Focus"}
+            </DialogTrigger>
+            <DialogContent className="max-h-[80dvh] overflow-y-auto">
+              <DialogTitle>{presets.length>0 ? "Camera presets" : "Camera focus"}</DialogTitle>
+              <div className="flex flex-wrap gap-2">
+                {presets.map(preset=><Button key={preset.id} type="button" variant="outline" disabled={disabled}
+                  onClick={()=>{setPresetDialog(false);void onCommand("ptz_preset_recall",{presetId:preset.id});}}>{preset.label}</Button>)}
+                {supportsFocus && (["near","far","auto"] as const).map(direction=><Button key={direction} type="button" variant="outline" disabled={disabled}
+                  onClick={()=>void onCommand("ptz_focus",{direction})}>{direction==="auto"?"Auto focus":`Focus ${direction}`}</Button>)}
+              </div>
+            </DialogContent>
+          </Dialog>
+        ):null}
+        <Button type="button" variant="ghost" aria-label="Release camera control" className="min-h-11 min-w-0 px-2"
+          onClick={()=>{endMove();void onRelease();}}>Release</Button>
+      </div>
+    </div>
+  );
+
+
+  return (
+    <div className="space-y-4" onContextMenu={roomView ? (event) => event.preventDefault() : undefined}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-1">
+          <Label htmlFor={speedLabel}>Movement speed</Label>
+          <select
+            id={speedLabel}
+            className="flex h-11 min-w-[7rem] rounded-md border bg-background px-3 text-base sm:h-10 sm:text-sm"
+            value={speed}
+            disabled={disabled}
+            onChange={(event) => onSpeedChange(Number(event.target.value))}
+          >
+            {speeds.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Button
+          type="button"
+          variant="destructive"
+          className="min-h-12 min-w-[8rem] text-base font-semibold"
+          disabled={disabled}
+          onClick={() => {
+            clearHold();
+            releaseMotion();
+          }}
+        >
+          Stop
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 sm:gap-4">
+        <div
           className="grid grid-cols-3 gap-2 select-none"
           onContextMenu={(event) => event.preventDefault()}
           style={{ touchAction: "none" }}
@@ -328,35 +395,10 @@ export function CameraPtzPad({
               </button>
             );
           })}
-        </div>}
+        </div>
 
-        {supportsZoom ? (
-          <div className="flex flex-col gap-2" style={{ touchAction: "none" }}>
-            <button
-              type="button"
-              aria-label="Zoom in"
-              disabled={disabled}
-              className={joystick ? "min-h-11 min-w-11 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted" : "min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"}
-              style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
-              {...bindHold(() => beginZoom("in"))}
-            >
-              +
-            </button>
-            <button
-              type="button"
-              aria-label="Zoom out"
-              disabled={disabled}
-              className={joystick ? "min-h-11 min-w-11 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted" : "min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"}
-              style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
-              {...bindHold(() => beginZoom("out"))}
-            >
-              −
-            </button>
-          </div>
-        ) : null}
+        {zoom}
       </div>
-
-      {joystick && <p className="text-center text-xs text-muted-foreground">Drag to aim. Release to stop.</p>}
 
       {presets.length > 0 ? (
         <div className="space-y-2">

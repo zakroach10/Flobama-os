@@ -210,13 +210,14 @@ export function CamerasWorkspace({
                 )}
               </div>
               )) : null;
-  const controls = selected ? (
-    <>{canTakeOver && roomEligible && liveCameraId===selected.id && liveRoomSession && (
+  const takeover = canTakeOver && roomEligible && liveCameraId===selected?.id && liveRoomSession && (
                 <RoomTakeoverControl key={liveRoomSession} sessionId={liveRoomSession}
                   supported={Boolean(roomDevice?.statusDetail?.startsWith("Room View ready · PTZ takeover v1 ·"))}
                   localControlsOn={roomDevice?.remoteControlEnabled === true}
-                  onApproval={setTakeoverSession} />
-              )}
+                  compact={singleRoom} onApproval={setTakeoverSession} />
+              );
+  const controls = selected ? (
+    <>{!singleRoom && takeover}
               {canOperate && selected.supportsPtz && !selected.isProgramOutput ? (
                 <CameraPtzPad
                   key={selected.id}
@@ -273,7 +274,10 @@ export function CamerasWorkspace({
     <main className="flo-room-cam-console mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col gap-2.5">
       <header className="flex min-h-9 shrink-0 items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">Room Cam</h1>
-        {settingsHref && <Link href={settingsHref} className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Settings</Link>}
+        <div className="flex min-w-0 items-center gap-1">
+          {takeover}
+          {settingsHref && <Link href={settingsHref} className="inline-flex min-h-10 items-center rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Settings</Link>}
+        </div>
       </header>
       {!selected ? <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">Room Cam isn’t available right now.</p> : (
         <div id="camera-live" data-room-view-activity className="flo-room-cam-stage grid min-h-0 flex-1 gap-2.5">
@@ -281,9 +285,9 @@ export function CamerasWorkspace({
             {preview}
             {!roomEligible && canOperate && link.online ? <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => void startPreview(selected.id)}>Retry preview</Button> : null}
           </section>
-          <aside aria-label="Camera controls" className="flo-room-cam-controls min-h-0 min-w-0 space-y-2 rounded-xl border bg-card p-2.5 sm:p-3">
+          <aside aria-label="Camera controls" className="flo-glass-console flo-room-cam-controls min-h-0 min-w-0 space-y-2 rounded-xl border bg-card p-2.5 sm:p-3">
             {canOperate && selected.supportsPtz ? <>
-              {roomEligible && liveCameraId !== selected.id ? <p className="text-xs text-muted-foreground">Controls unlock when live video starts.</p> : null}
+              {roomEligible && liveCameraId !== selected.id ? <p className="text-xs text-muted-foreground">Controls unlock with live video.</p> : null}
               {roomEligible && liveCameraId === selected.id && !roomDevice?.remoteControlEnabled && takeoverSession !== liveRoomSession ? <p className="text-xs text-muted-foreground">External controls are off on the booth Mac.</p> : null}
               {controls}
             </> : <p className="text-sm text-muted-foreground">View only</p>}

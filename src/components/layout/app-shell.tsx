@@ -53,10 +53,12 @@ function NavLinks({
   onNavigate,
   className,
   menus,
+  screenTools = [],
 }: {
   onNavigate?: () => void;
   className?: string;
   menus: readonly StaffMenuId[];
+  screenTools?: readonly { href: string; label: string }[];
 }) {
   const current = menuForPath(usePathname());
   return (
@@ -71,7 +73,7 @@ function NavLinks({
               const active = !item.external && current === item.id;
               const Icon = MENU_ICONS[item.id];
               const row = cn(
-                "flex min-h-11 items-center gap-2.5 rounded-md border-l-2 border-transparent px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] lg:min-h-9",
+                "flo-staff-rail-link flex min-h-11 items-center gap-2.5 rounded-md border-l-2 border-transparent px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] lg:min-h-9",
                 active
                   ? "border-l-primary bg-sidebar-accent text-sidebar-accent-foreground"
                   : "text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
@@ -97,6 +99,18 @@ function NavLinks({
           </ul>
         </div>
       ))}
+      {screenTools.length > 0 && <div role="group" aria-label="Screen tools">
+        <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-sidebar-foreground/65">Screen tools</p>
+        <ul className="space-y-0.5">
+          {screenTools.map(tool=><li key={tool.href}>
+            <Link href={tool.href} onClick={onNavigate}
+              className="flex min-h-11 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground lg:min-h-9">
+              <MonitorPlayIcon className="size-4 shrink-0" aria-hidden />
+              {tool.label}
+            </Link>
+          </li>)}
+        </ul>
+      </div>}
     </nav>
   );
 }
@@ -244,6 +258,7 @@ export function AppShell({
   menus,
   homeHref,
   notificationScope,
+  allowVerticalTool = false,
 }: {
   children: React.ReactNode;
   venueName: string;
@@ -252,6 +267,7 @@ export function AppShell({
   menus: readonly StaffMenuId[];
   homeHref: string;
   notificationScope?: string;
+  allowVerticalTool?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [iosHomeScreen, setIosHomeScreen] = useState(false);
@@ -289,6 +305,10 @@ export function AppShell({
   const pathname = usePathname();
   const activeMenu = menuForPath(pathname);
   const dock = staffMobileShortcuts(menus, activeMenu);
+  const screenTools = menus.includes("screens") ? [
+    ...(allowVerticalTool ? [{ href:"/screens?tab=vertical", label:"Vertical Screens" }] : []),
+    { href:"/screens?tab=trivia", label:"Trivia" },
+  ] : [];
   const workspace = useRef<HTMLDivElement>(null);
   const previousPath = useRef(pathname);
   useEffect(() => {
@@ -334,15 +354,15 @@ export function AppShell({
 
   return (
     <div className="flo-staff-shell flex h-dvh max-h-dvh overflow-hidden bg-background" data-ios-home-screen={iosHomeScreen || undefined} data-ios-pre-inset={iosPreInset || undefined}>
-      <aside className="hidden w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
+      <aside className="flo-staff-desktop-rail hidden w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
         <Brand homeHref={homeHref} />
         <div className="min-h-0 flex-1 overflow-y-auto px-2">
-          <NavLinks menus={menus} />
+          <NavLinks menus={menus} screenTools={screenTools} />
         </div>
         <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
       </aside>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flo-staff-deck flex min-h-0 min-w-0 flex-1 flex-col">
         <a href="#staff-workspace-content" className="sr-only z-50 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md focus:bg-background focus:px-3 focus:py-2">Skip to content</a>
         <div className="flo-staff-pwa-top hidden shrink-0" aria-hidden="true" />
         <header className="flo-staff-phone-header shrink-0 border-b border-border/70 bg-card lg:hidden">
@@ -355,6 +375,10 @@ export function AppShell({
               {notificationScope && !iosHomeScreen && <StaffNotificationBell key={notificationScope} scope={notificationScope} pauseBackground={activeMenu==="cameras"} />}
             </div>
           </div>
+        </header>
+        <header className="flo-staff-desktop-bar hidden shrink-0 items-center justify-between gap-4 px-5 lg:flex">
+          <span className="truncate text-sm font-semibold text-foreground">{mobileSection(pathname)}</span>
+          <span className="truncate text-xs text-muted-foreground">{venueName}</span>
         </header>
         <div ref={workspace} id="staff-workspace-content" tabIndex={-1}
           className="flo-staff-workspace flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-3 py-3 sm:px-5 lg:px-5">
@@ -390,7 +414,7 @@ export function AppShell({
                   <p className="truncate pr-12 text-xs text-sidebar-foreground/70">{roleLabel} · {venueName}</p>
                 </SheetHeader>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
-                  <NavLinks menus={menus} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
+                  <NavLinks menus={menus} screenTools={screenTools} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
                 </div>
                 <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
               </SheetContent>

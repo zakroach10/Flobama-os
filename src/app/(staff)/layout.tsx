@@ -10,7 +10,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { StaffAssistant } from "@/components/assistant/staff-assistant";
 import { WallOpsPwaRegister } from "@/components/pwa/wall-ops-pwa-register";
 import { showStaffAssistant } from "@/lib/assistant/access";
-import { authorizeLedWallActivate, canManageProgramming } from "@/lib/auth/permissions";
+import { authorizeLedWallActivate, canManageProgramming, canManageScreensControls } from "@/lib/auth/permissions";
 import { STAFF_ROLE_LABELS } from "@/lib/constants";
 import { firstMenuHref, isAudienceOnlyShell, isWallOpsShell } from "@/lib/auth/menus";
 import { WALL_OPS_HOME_PATH, WALL_OPS_LOGIN_PATH } from "@/lib/auth/wall-ops";
@@ -71,6 +71,9 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       roleLabel={STAFF_ROLE_LABELS[context.role]}
       userLabel={context.profile?.display_name || context.email || "Staff"}
       menus={context.menus}
+      allowVerticalTool={canManageScreensControls(context.role, context.email, {
+        userId: context.userId, wallOpsUserId: context.venue.wall_ops_user_id,
+      })}
       notificationScope={context.menus.includes("screens") || (context.menus.includes("programming") && canManageProgramming(context.role))
         ? `${context.venue.id}:${context.userId}:${context.role}` : undefined}
       homeHref={firstMenuHref(context.menus) ?? "/no-menus"}

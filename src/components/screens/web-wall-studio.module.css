@@ -1,0 +1,297 @@
+:global(.flo-staff-workspace):has(.page) {
+  overflow: hidden;
+  overflow: clip;
+  overscroll-behavior: none;
+}
+
+:global(body):has(.page) :global(.flo-assistant-floater) {
+  display: none;
+}
+
+.page {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  flex: 1 1 0;
+  gap: .375rem;
+  min-block-size: 0;
+  min-inline-size: 0;
+  inline-size: 100%;
+  max-inline-size: 84rem;
+  margin-inline: auto;
+}
+
+.studio {
+  display: grid;
+  grid-template-rows: minmax(4.5rem, 4fr) minmax(0, 6fr);
+  gap: .375rem;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.production,
+.library {
+  display: grid;
+  min-inline-size: 0;
+  min-block-size: 0;
+  gap: .25rem;
+  padding: .375rem;
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+  background: var(--card);
+}
+
+.production { grid-template-rows: auto minmax(0, 1fr) auto; }
+.library { grid-template-rows: auto minmax(0, 1fr) auto; }
+
+.programHeader,
+.programFooter,
+.navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .375rem;
+  min-inline-size: 0;
+}
+
+.programFooter { font-size: .6875rem; line-height: 1rem; }
+.programDetails,
+.overflowMenu { position: relative; }
+
+.navigation {
+  justify-content: flex-end;
+}
+
+.utility {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.25rem;
+  padding-inline: .5rem;
+  border: 1px solid var(--border);
+  border-radius: .375rem;
+  color: var(--foreground);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.125;
+  text-align: center;
+  cursor: pointer;
+}
+
+.utility:hover { background: var(--muted); }
+.utility::-webkit-details-marker { display: none; }
+.utility:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+.monitorInfo,
+.toolbox {
+  position: absolute;
+  z-index: 5;
+  inset-inline-end: 0;
+  display: grid;
+  gap: .375rem;
+  inline-size: min(18rem, calc(100vw - 2.5rem));
+  max-block-size: min(50dvh, 16rem);
+  padding: .5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 .25rem 1rem #0004;
+  font-size: .8125rem;
+}
+.monitorInfo { inset-block-start: calc(100% + .25rem); }
+.toolbox { inset-block-end: calc(100% + .25rem); }
+
+.player,
+.placeholder {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-radius: .375rem;
+  background: #000;
+  color: white;
+}
+
+.placeholder {
+  padding-inline: .25rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: .75rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.bins {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .25rem;
+  min-inline-size: 0;
+}
+
+.bin.bin {
+  min-block-size: 2.5rem;
+  block-size: auto;
+  min-inline-size: 0;
+  padding: .125rem .2rem;
+  white-space: normal;
+  font-size: .6875rem;
+  line-height: 1.1;
+}
+
+.cueDesk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: .375rem;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.browser,
+.selection {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: .25rem;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.selection {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.search.search {
+  min-inline-size: 0;
+  min-block-size: 2rem;
+  padding-inline: .375rem;
+  font-size: 1rem; /* Keep iOS Safari from zooming in on focus. */
+}
+
+.cueScroller {
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+
+.cueGrid { display: grid; gap: .25rem; }
+
+.cue {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: .375rem;
+  background: var(--background);
+  color: var(--foreground);
+  text-align: start;
+}
+
+.cue:hover, .cue[aria-pressed="true"] { background: var(--muted); }
+.cue[aria-pressed="true"] { border-color: var(--primary); }
+.cue:focus-visible, .cueScroller:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+.cue:disabled { opacity: .65; }
+
+.thumb {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  inline-size: 2.25rem;
+  aspect-ratio: 16 / 9;
+  padding-inline: .125rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: .5rem;
+  text-align: center;
+}
+
+.cueNote {
+  display: none;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: .75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.take.take {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  block-size: auto;
+  min-inline-size: 0;
+  padding: .25rem .125rem;
+  white-space: normal;
+  font-size: .75rem;
+  line-height: 1.1;
+}
+
+.notice {
+  max-block-size: 2.75rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--foreground);
+  font-size: .75rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 40rem) {
+  .page, .studio { gap: .625rem; }
+  .production, .library { padding: .5rem; gap: .375rem; }
+  .cueDesk { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .625rem; }
+  .bin.bin, .utility, .take.take { font-size: .875rem; }
+  .programFooter { font-size: .75rem; }
+  .cueGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cue { flex-direction: column; align-items: stretch; gap: 0; }
+  .thumb { inline-size: 100%; padding: 0; font-size: .75rem; }
+  .cueNote { display: block; }
+  .search.search { font-size: .875rem; }
+}
+
+@media (min-width: 64rem) and (min-height: 44rem) {
+  .studio { grid-template-rows: minmax(0, 5fr) minmax(0, 5fr); }
+  .cueGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Keep the program at the top even if chrome leaves little height, while giving
+   the source list enough room to show at least one row on short/zoomed views. */
+@media (max-height: 38rem) {
+  .studio { grid-template-rows: minmax(4.5rem, 3.8fr) minmax(0, 6.2fr); }
+}
+
+@media (orientation: landscape) and (max-height: 30rem) {
+  .page, .studio { gap: .25rem; }
+  .studio { grid-template-rows: minmax(4rem, 3.4fr) minmax(0, 6.6fr); }
+  .production {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(8.5rem, 26%);
+    gap: .125rem .375rem;
+    padding: .25rem;
+  }
+  .production .player { grid-area: 1 / 1 / 3 / 2; }
+  .programHeader { grid-area: 1 / 2; }
+  .programFooter { grid-area: 2 / 2; flex-wrap: wrap; row-gap: 0; }
+  .programHeader .utility, .navigation .utility { min-block-size: 1.75rem; }
+  .library {
+    grid-template: minmax(0, 1fr) auto / minmax(7.5rem, 19%) minmax(0, 1fr);
+    padding: .25rem;
+  }
+  .bins { grid-column: 1; grid-row: 1 / 3; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+  .bin.bin { min-block-size: 2.25rem; font-size: .6875rem; }
+  .cueDesk { grid-column: 2; grid-row: 1; }
+  .notice { grid-column: 2; grid-row: 2; max-block-size: 1.5rem; }
+  .cueGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cue { flex-direction: row; align-items: center; min-block-size: 2rem; }
+  .thumb { inline-size: 1.5rem; font-size: .5rem; }
+  .cueNote { display: none; }
+}

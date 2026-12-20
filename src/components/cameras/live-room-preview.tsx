@@ -5,6 +5,7 @@ import { openLiveRoomAction, pollLiveRoomAction, closeLiveRoomAction, getRoomVie
 import { openRoomBrowserPeer } from "@/lib/cameras/room-view-browser-peer";
 import { ROOM_VIEW_IDLE_MS, ROOM_VIEW_KEEPALIVE_MS, roomViewCanContinue } from "@/lib/cameras/room-view-session";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createRoomStartupTiming, roomLoadingStep, type RoomStartupSnapshot, type StartupPhase } from "@/lib/cameras/room-startup-timing";
 
 type Active = { peer?: ReturnType<typeof openRoomBrowserPeer>; id?: string; startedAt: number; timing: ReturnType<typeof createRoomStartupTiming>; sawFrame?: boolean; manualPlay?: boolean };
@@ -234,12 +235,35 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
     return () => window.clearTimeout(timer);
   }, [autoStart,start]);
 
+  const status = notice || (state === "live" ? "Live · no audio or recording" :
+    state === "connecting" ? `${loading.label}…` : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`);
+  const timingDetails = timing ? <>
+    <dl className="space-y-1">
+      {timing.phases.map(({ label, ms }) => (
+        <div key={label} className="flex justify-between gap-2">
+          <dt>{label}</dt><dd className="shrink-0 tabular-nums">{ms === null ? "Not completed" : `${(ms / 1000).toFixed(1)} s`}</dd>
+        </div>
+      ))}
+    </dl>
+    {timing.manualPlay && <p>Includes time before Play was tapped.</p>}
+    <p className="text-xs text-muted-foreground">Measured from Room View start on this device. Nothing is uploaded.</p>
+  </> : null;
+
   return (
     <div ref={root} className={compact ? "flo-room-cam-player flex min-h-0 flex-1 flex-col gap-1.5" : "space-y-3"}>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+      <div className={compact ? "flo-room-video-status flex shrink-0 flex-wrap items-center justify-between gap-2" : "flex shrink-0 flex-wrap items-center justify-between gap-2"}>
         {compact ? <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><span aria-hidden="true" className={state === "live" ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-muted-foreground/50"} />{state === "live" ? "Live · muted" : state === "connecting" ? "Connecting" : "Preview"}</span> : <h3 className="font-semibold">Room View · {title}</h3>}
-        {(state === "live" || state === "connecting" || state === "tap-to-play") &&
-          <Button type="button" variant={compact ? "ghost" : "outline"} size={compact ? "sm" : "default"} onClick={() => end()}>{compact ? "Stop video" : "Stop Live View"}</Button>}
+        <div className="flex min-w-0 items-center gap-1">
+          {compact && timing && <Dialog>
+            <DialogTrigger render={<Button type="button" variant="ghost" size="sm" className="min-h-10" aria-label="Connection timing" />}>{(timing.totalMs / 1000).toFixed(1)} s</DialogTrigger>
+            <DialogContent className="max-h-[80dvh] overflow-y-auto">
+              <DialogTitle>Connection timing · {timing.complete ? "first picture" : "no picture"}</DialogTitle>
+              {timingDetails}
+            </DialogContent>
+          </Dialog>}
+          {(state === "live" || state === "connecting" || state === "tap-to-play") &&
+            <Button type="button" variant={compact ? "ghost" : "outline"} size={compact ? "sm" : "default"} className={compact?"min-h-10":undefined} onClick={() => end()}>{compact ? "Stop video" : "Stop Live View"}</Button>}
+        </div>
       </div>
       <div className={compact ? "relative min-h-0 flex-1 overflow-hidden rounded-lg bg-black" : "relative overflow-hidden rounded-lg bg-black"} data-room-video-player>
         <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className={compact ? "absolute inset-0 block size-full object-contain" : "block aspect-video w-full bg-black object-contain"} />
@@ -268,26 +292,15 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
           </div>
         )}
       </div>
-      <p role="status" className={compact ? "max-h-10 shrink-0 overflow-y-auto text-xs text-muted-foreground" : "text-sm text-muted-foreground"}>
-        {notice || (state === "live" ? "Live · no audio or recording" :
-          state === "connecting" ? `${loading.label}…` : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`)}
-      </p>
-      {timing && (
-        <details className={compact ? "flo-room-cam-timing max-h-20 shrink-0 overflow-y-auto rounded-md border px-2.5 py-1.5 text-xs text-muted-foreground" : "rounded-md border px-3 py-2 text-xs text-muted-foreground"}>
-          <summary className="cursor-pointer font-medium">
-            Connection timing · {timing.complete ? "first picture" : "no picture"} · {(timing.totalMs / 1000).toFixed(1)} s
-          </summary>
-          <dl className="mt-2 space-y-1">
-            {timing.phases.map(({ label, ms }) => (
-              <div key={label} className="flex justify-between gap-2">
-                <dt>{label}</dt><dd className="shrink-0 tabular-nums">{ms === null ? "Not completed" : `${(ms / 1000).toFixed(1)} s`}</dd>
-              </div>
-            ))}
-          </dl>
-          {timing.manualPlay && <p className="mt-2">Includes time before Play was tapped.</p>}
-          <p className="mt-2">Measured from Room View start on this device. Nothing is uploaded.</p>
-        </details>
-      )}
+      {compact ? (
+        <p role="status" className={notice ? "flo-room-video-notice line-clamp-2 shrink-0 text-xs text-muted-foreground" : "sr-only"}>{status}</p>
+      ) : <>
+        <p role="status" className="text-sm text-muted-foreground">{status}</p>
+        {timing && <details className="rounded-md border px-3 py-2 text-xs text-muted-foreground">
+          <summary className="cursor-pointer font-medium">Connection timing · {timing.complete ? "first picture" : "no picture"} · {(timing.totalMs / 1000).toFixed(1)} s</summary>
+          <div className="mt-2 space-y-1">{timingDetails}</div>
+        </details>}
+      </>}
     </div>
   );
 }

@@ -25,7 +25,6 @@ import { MAX_SCREEN_AD_BYTES } from "@/lib/screens/upload";
 import { ObsClientDownload } from "@/components/screens/obs-client-download";
 import { LocalRunnerDownload } from "@/components/screens/local-runner-download";
 import { LedTimerSettings } from "@/components/screens/led-timer-settings";
-import { TriviaWallShareCard } from "@/components/screens/trivia-wall-share-card";
 
 export function LedWallPanel({
   scenes,
@@ -40,8 +39,6 @@ export function LedWallPanel({
   timerObsSceneName = "",
   timerReturnObsSceneName = "",
   supabaseEnv,
-  hasTriviaScene = false,
-  triviaWallUrl = null,
   view = "live",
 }: {
   scenes: LedWallSceneRow[];
@@ -56,18 +53,15 @@ export function LedWallPanel({
   timerObsSceneName?: string;
   timerReturnObsSceneName?: string;
   supabaseEnv: PublicSupabaseEnv | null;
-  hasTriviaScene?: boolean;
-  triviaWallUrl?: string | null;
   view?: "live" | "scenes" | "setup";
 }) {
   // Artist logos/loops live on artist profiles — keep this list to house scenes only.
-  const houseScenes = houseLedScenes(scenes);
+  const allHouseScenes = houseLedScenes(scenes);
+  const houseScenes = allHouseScenes.filter((scene) => scene.kind !== "trivia");
   const managing = canConfigure && view === "scenes";
   const [filter, setFilter] = useState("");
   const ready = houseScenes.filter((scene) => scene.enabled);
   const visible = managing ? houseScenes : ready.filter((scene) => scene.title.toLowerCase().includes(filter.trim().toLowerCase()));
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
 
   return (
     <div className="min-w-0 space-y-4">
@@ -78,27 +72,6 @@ export function LedWallPanel({
             <p className="text-sm text-muted-foreground">
               {managing ? "Rename, reorder, and enable house scenes. Artist visuals are managed on each artist profile." : "Choose an enabled house scene. Go to Schedule & playlists for artist visuals and ad rotation."}
             </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {managing && !hasTriviaScene ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  startTransition(async () => {
-                    const result = await ensureLedTriviaSceneAction();
-                    if (!result.ok) toast.error(result.message);
-                    else {
-                      toast.success(result.message);
-                      router.refresh();
-                    }
-                  });
-                }}
-              >
-                {pending ? "Adding…" : "Add Shoals Trivia"}
-              </Button>
-            ) : null}
           </div>
         </div>
         {!managing && ready.length > 7 && (
@@ -117,7 +90,7 @@ export function LedWallPanel({
                 active={scene.id === activeSceneId}
                 canConfigure={managing}
                 allowActivate={!managing}
-                scenes={houseScenes}
+                scenes={allHouseScenes}
               />
             ))}
           </ul>
@@ -135,10 +108,43 @@ export function LedWallPanel({
           timerReturnObsSceneName={timerReturnObsSceneName}
           supabaseEnv={supabaseEnv}
           view={view}
-          triviaWallUrl={triviaWallUrl}
         />
       ) : null}
     </div>
+  );
+}
+
+export function TriviaWallScenePanel({ scenes }: { scenes: LedWallSceneRow[] }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const ordered = houseLedScenes(scenes);
+  const trivia = ordered.filter((scene) => scene.kind === "trivia");
+
+  return (
+    <section className="space-y-3 rounded-xl border bg-card p-4" aria-label="Trivia display setup">
+      <h2 className="text-lg font-semibold">Trivia display setup</h2>
+      {trivia.length ? <ul className="space-y-2">
+        {trivia.map((scene) => <SceneRow key={scene.id} scene={scene} active={false} canConfigure allowActivate={false} scenes={ordered} />)}
+      </ul> : (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={() => {
+            startTransition(async () => {
+              const result = await ensureLedTriviaSceneAction();
+              if (!result.ok) toast.error(result.message);
+              else {
+                toast.success(result.message);
+                router.refresh();
+              }
+            });
+          }}
+        >
+          {pending ? "Adding…" : "Add Shoals Trivia"}
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -274,7 +280,6 @@ function AdminLedWall({
   timerReturnObsSceneName,
   supabaseEnv,
   view,
-  triviaWallUrl,
 }: {
   agent: LedWallAgentSnapshot;
   mediaObsSceneName: string;
@@ -286,7 +291,6 @@ function AdminLedWall({
   timerReturnObsSceneName: string;
   supabaseEnv: PublicSupabaseEnv | null;
   view: "scenes" | "setup";
-  triviaWallUrl: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -486,16 +490,13 @@ function AdminLedWall({
                 />
               )}
               <p className="text-sm text-muted-foreground">
-                In that OBS scene, add a Browser Source pointed at {displayUrl}. Uploaded media plays here. When the
-                trivia scene is active, this page also switches to the live trivia UI. For a scene that shows only
-                trivia, use the link below.
+                In that OBS scene, add a Browser Source pointed at {displayUrl}. Uploaded media plays here.
               </p>
             </div>
             <Button type="submit" variant="outline" disabled={pending}>
               Save media scene
             </Button>
           </form>
-          <TriviaWallShareCard shareUrl={triviaWallUrl} />
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
               {tokenIssuedAt ? "A booth token is already issued. Issuing another replaces it." : "No booth token yet."}{" "}
