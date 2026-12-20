@@ -93,6 +93,7 @@ function snapshotDiscovery() {
     ok: cachedOk,
     sources: cachedSources,
     note: cachedNote,
+    observedAt: cachedOk ? lastDiscoverAt : null,
   };
 }
 

@@ -7,7 +7,7 @@ const MAX_SERVER_LEASE = 65_000;
 // complete current lease list; callers must not feed arbitrary browser input in.
 export function createRoomMediaWorker({
   rtc, nativePath, selectApprovedSource, onStatus, resolveIce = async () => [],
-  peerFactory = createRoomVideoPeer, openNdi = openRoomNdiFrames, now = () => Date.now(),
+  peerFactory = createRoomVideoPeer, openNdi = openRoomNdiFrames, localSourceAddress = () => null, now = () => Date.now(),
 }) {
   let active;
   function stop() {
@@ -50,7 +50,12 @@ export function createRoomMediaWorker({
         offerSdp: entry.offerSdp,
         leaseMs: Date.parse(entry.expiresAt) - now(),
         openFrames({ signal, onFrame }) {
-          return openNdi({ nativePath, exactSource, signal, onFrame, onExit: fail });
+          // Recheck binding at capture time. A vanished or ambiguous feed
+          // must never fall through to a different camera.
+          if (active !== current || selectApprovedSource(entry.sourceKey) !== exactSource) {
+            throw new Error("The approved camera is no longer available.");
+          }
+          return openNdi({ nativePath, exactSource, cachedAddress: localSourceAddress(exactSource), signal, onFrame, onExit: fail });
         },
         onClose(reason) { fail(reason); },
       });

@@ -121,3 +121,69 @@ it("fetches temporary relay config before opening a relay-enabled peer, not afte
   await Promise.resolve();
   expect(peerFactory).not.toHaveBeenCalled();
 });
+
+it("returns the booth answer early only after both relay transports are in it", async () => {
+  vi.useFakeTimers();
+  try {
+    let peer!: Peer;
+    class Peer extends EventTarget {
+      connectionState = "new";
+      iceGatheringState = "gathering";
+      localDescription = { sdp: "v=0\r\n" };
+      constructor() { super(); peer = this; }
+      async setRemoteDescription() {}
+      addTrack() {}
+      async createAnswer() { return this.localDescription; }
+      async setLocalDescription() {}
+      close() {}
+      emit(relayProtocol: string, published: boolean) {
+        const candidate = `candidate:${relayProtocol} 1 udp 1 198.51.100.1 10000 typ relay`;
+        if(published)this.localDescription.sdp += `a=${candidate}\r\n`;
+        this.dispatchEvent(Object.assign(new Event("icecandidate"), { candidate: { type:"relay", relayProtocol, candidate } }));
+      }
+    }
+    const openFrames = vi.fn();
+    const done = vi.fn();
+    const task = createRoomVideoPeer({
+      rtc:{RTCPeerConnection:Peer,nonstandard:{RTCVideoSource:class{createTrack(){return {stop(){}}}}}},
+      offerSdp:offer, iceServers:[{ urls:["turn:example.test", "turns:example.test"] }], openFrames, leaseMs:15000,
+    }).then((result) => { done(); return result; });
+    await vi.advanceTimersByTimeAsync(5);
+    peer.emit("udp",true);
+    peer.emit("tls",false);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(done).not.toHaveBeenCalled();
+    peer.emit("tls",true);
+    const result = await task;
+    expect(done).toHaveBeenCalledOnce();
+    expect(result.answerSdp).toContain("candidate:tls");
+    expect(openFrames).not.toHaveBeenCalled();
+    result.close();
+  } finally { vi.useRealTimers(); }
+});
+
+it("carries the locally discovered address hint without accepting malformed arguments", async () => {
+  const { roomNdiVideoArgs } = await import("../clients/mac-camera-connector/lib/room-ndi.mjs");
+  expect(roomNdiVideoArgs("Exact Name", "192.0.2.40:5961")).toEqual(["room-video", "Exact Name", "192.0.2.40:5961"]);
+  for (const address of [null, "not two tokens", "x\nsecond", "x".repeat(257)])
+    expect(roomNdiVideoArgs("Exact Name", address)).toEqual(["room-video", "Exact Name"]);
+});
+
+it("refuses a feed that no longer matches the approved camera at capture time", async () => {
+  const { createRoomMediaWorker } = await import("../clients/mac-camera-connector/lib/room-media-worker.mjs");
+  let current: string | null = "A";
+  const openNdi = vi.fn();
+  const peerFactory = vi.fn(async (_opts: unknown) => ({close:vi.fn(),renew:vi.fn(),answerSdp:"answer"}));
+  const worker = createRoomMediaWorker({
+    rtc:{},nativePath:"/fixture",selectApprovedSource:()=>current,onStatus:vi.fn(),peerFactory,openNdi,localSourceAddress:()=>"192.0.2.40:5961",
+  });
+  worker.sync([{id:"id",sourceKey:"key",mode:"webrtc",status:"requested",expiresAt:new Date(Date.now()+2000).toISOString(),offerSdp:offer}]);
+  const {openFrames} = peerFactory.mock.calls[0]![0] as {openFrames(input:{signal:AbortSignal,onFrame:()=>void}):void};
+  const input={signal:new AbortController().signal,onFrame:vi.fn()};
+  openFrames(input);
+  expect(openNdi).toHaveBeenCalledWith(expect.objectContaining({exactSource:"A",cachedAddress:"192.0.2.40:5961"}));
+  current="B";
+  expect(()=>openFrames(input)).toThrow("approved camera");
+  expect(openNdi).toHaveBeenCalledOnce();
+  await Promise.resolve(); worker.stop();
+});

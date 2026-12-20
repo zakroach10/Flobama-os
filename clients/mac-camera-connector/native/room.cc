@@ -11,6 +11,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <memory>
 #include <string>
 #include <vector>
 using Clock = std::chrono::steady_clock;
@@ -150,22 +151,24 @@ static void runRoomPtz(Receiver& recv) {
   }
 }
 // A single video-only 16:9 I420 stream over stdout. Frames are never written to disk.
-static void runRoomVideo(Receiver& recv) {
+static bool runRoomVideo(Receiver& recv, int firstFrameMs = 5000) {
   constexpr int W = 1280, H = 720;
   constexpr size_t Luma = W * H, Chroma = Luma / 4;
   std::vector<uint8_t> i420(Luma + Chroma * 2);
   auto next = Clock::now(), last = next;
+  bool sent = false;
   while (std::cout.good()) {
+    if (!sent && Clock::now() - last >= std::chrono::milliseconds(firstFrameMs)) return false;
     NDIlib_video_frame_v2_t frame{};
     if (NDIlib_recv_capture_v3(recv.ptr, &frame, nullptr, nullptr, 150) != NDIlib_frame_type_video) {
-      if (Clock::now() - last > std::chrono::seconds(5)) throw std::runtime_error("No room video frames");
+      if (sent && Clock::now() - last > std::chrono::seconds(5)) throw std::runtime_error("No room video frames");
       continue;
     }
     const auto now = Clock::now();
-    last = now;
     const bool good = frame.p_data && frame.xres >= 16 && frame.xres <= 7680 &&
       frame.yres >= 16 && frame.yres <= 4320 && frame.line_stride_in_bytes >= frame.xres * 4 &&
       (frame.FourCC == NDIlib_FourCC_video_type_BGRX || frame.FourCC == NDIlib_FourCC_video_type_BGRA);
+    if (good) last = now;
     if (good && now >= next) {
       next = now + std::chrono::microseconds(32600);
       // Letterbox non-16:9 sources, then sample luma and average 2x2 chroma.
@@ -195,20 +198,37 @@ static void runRoomVideo(Receiver& recv) {
       }
       NDIlib_recv_free_video_v2(recv.ptr,&frame);
       std::cout.write(reinterpret_cast<char*>(i420.data()),i420.size()).flush();
+      sent = true;
     } else {
       NDIlib_recv_free_video_v2(recv.ptr,&frame);
     }
   }
+  return sent;
 }
 int main(int argc,const char* argv[]) {
   try {
-    if(argc!=3) throw std::runtime_error("Expected a Room View mode and an exact source name");
+    if(argc<3 || argc>4) throw std::runtime_error("Expected a Room View mode and an exact source name");
     const std::string mode=argv[1];
-    if (mode!="room-video" && mode!="room-ptz") throw std::runtime_error("Unsupported Room View command");
+    if (mode=="room-ptz" && argc==3) {
+      Runtime runtime;
+      Receiver receiver(discover(argv[2]));
+      runRoomPtz(receiver);
+      return 0;
+    }
+    if (mode!="room-video") throw std::runtime_error("Unsupported Room View command");
     Runtime runtime;
+    if (argc==4) {
+      // From the booth's own unique exact-name discovery. No hot fallback
+      // after frames start; the normal disconnect behavior still applies.
+      try {
+        auto cached = std::make_unique<Receiver>(Source{argv[2], argv[3]});
+        if (runRoomVideo(*cached, 2500)) return 0;
+      } catch (const std::runtime_error& error) {
+        if (std::string(error.what()) != "NDI receiver failed") throw;
+      }
+    }
     Receiver receiver(discover(argv[2]));
-    if(mode=="room-video") runRoomVideo(receiver);
-    else runRoomPtz(receiver);
+    if (!runRoomVideo(receiver)) throw std::runtime_error("No room video frames");
     return 0;
   } catch(const std::exception& error) {
     std::cerr << error.what() << '\n'; return 1;

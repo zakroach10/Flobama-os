@@ -252,6 +252,7 @@ async function run() {
 
   let inventory = [];
   let discoveredNdi = [];
+  let ndiObservedAt = null;
   let hiddenSourceKeys = [];
   let ndiNote = "NDI discovery starting…";
   let cameras = buildLocalCameras({
@@ -350,6 +351,11 @@ async function run() {
               c.linkStatus !== "ndi_live" || !sourceNames.has(c.connectionTarget)) return null;
           return discoveredNdi.filter(s => s.name === c.connectionTarget).length === 1 ? c.connectionTarget : null;
         },
+        localSourceAddress(exactSource) {
+          if (!ndiObservedAt || Date.now() - ndiObservedAt > 8_000) return null;
+          const matches = discoveredNdi.filter((source) => source.name === exactSource);
+          return matches.length === 1 ? matches[0].urlAddress : null;
+        },
         onStatus(update) { roomUpdates.set(update.sessionId, update); },
       });
     } catch (error) {
@@ -447,6 +453,7 @@ async function run() {
       });
       firstDiscover = false;
       discoveredNdi = discovery.sources;
+      ndiObservedAt = discovery.observedAt ?? null;
       ndiNote = discovery.note;
       if (discovery.note !== lastNdiLog) {
         await log(`NDI: ${discovery.note}`);

@@ -24,12 +24,21 @@ export function createRoomFrameReader(onFrame) {
 }
 
 // nativePath and exactSource are from trusted local setup, not browser input.
-export function openRoomNdiFrames({ nativePath, exactSource, signal, onFrame, onExit }) {
+export function roomNdiVideoArgs(exactSource, cachedAddress) {
+  // Only the booth's own NDI finder can supply this hint; no browser/session URL
+  // is accepted by the caller. Native falls back to exact-name discovery.
+  const trustedHint = typeof cachedAddress === "string" && cachedAddress.length <= 256 &&
+    /^[!-~]+$/.test(cachedAddress) ? cachedAddress : null;
+  return ["room-video", exactSource, ...(trustedHint ? [trustedHint] : [])];
+}
+
+export function openRoomNdiFrames({ nativePath, exactSource, cachedAddress, signal, onFrame, onExit, spawnChild = spawn }) {
   if (!nativePath || typeof exactSource !== "string" || !exactSource.trim() ||
       exactSource.length > 200 || /[\x00-\x1f]/.test(exactSource) || signal.aborted) {
     throw new Error("No eligible Room View NDI source.");
   }
-  const child = spawn(nativePath, ["room-video", exactSource], { stdio: ["ignore", "pipe", "ignore"] });
+  const args = roomNdiVideoArgs(exactSource, cachedAddress);
+  const child = spawnChild(nativePath, args, { stdio: ["ignore", "pipe", "ignore"] });
   let closed = false;
   let timer;
   const close = (notice = null) => {
@@ -55,7 +64,7 @@ export function openRoomNdiFrames({ nativePath, exactSource, signal, onFrame, on
   child.once("exit", () => close("The NDI video helper exited."));
   child.stdout.on("data", consume);
   signal.addEventListener("abort", closeOnAbort, { once: true });
-  arm(12000);
+  arm(args.length === 3 ? 14000 : 12000);
   if (signal.aborted) closeOnAbort();
   return closeOnAbort;
 }

@@ -11,21 +11,30 @@ export function isRoomVideoOffer(sdp) {
     /^a=recvonly\s*$/m.test(sections[1]) && !/^a=(sendrecv|sendonly|inactive)\s*$/m.test(sections[1]);
 }
 
-function waitForIce(peer, signal, timeoutMs) {
+function waitForIce(peer, signal, timeoutMs, allowEarlyRelayPair) {
   if (peer.iceGatheringState === "complete") return Promise.resolve();
   return new Promise((resolve, reject) => {
+    const relays = new Set();
     const cleanup = () => {
       clearTimeout(timer);
       peer.removeEventListener("icegatheringstatechange", onIce);
+      peer.removeEventListener("icecandidate", onCandidate);
       signal.removeEventListener("abort", abort);
     };
-    const fail = (error) => { cleanup(); reject(error); };
-    const onIce = () => {
-      if (peer.iceGatheringState === "complete") { cleanup(); resolve(); }
+    const finish = () => { cleanup(); resolve(); };
+    const onIce = () => { if (peer.iceGatheringState === "complete") finish(); };
+    const onCandidate = ({ candidate }) => {
+      // Both transports must already be in the answer. Unsupported native
+      // implementations, a single relay, and LAN-only sessions keep the full wait.
+      if (candidate?.type !== "relay" || !candidate.relayProtocol ||
+          !candidate.candidate || !peer.localDescription?.sdp.includes(candidate.candidate)) return;
+      relays.add(candidate.relayProtocol);
+      if (relays.has("udp") && relays.has("tls")) finish();
     };
-    const abort = () => fail(new Error("Room View session closed."));
-    const timer = setTimeout(() => { cleanup(); resolve(); }, timeoutMs);
+    const abort = () => { cleanup(); reject(new Error("Room View session closed.")); };
+    const timer = setTimeout(finish, timeoutMs);
     peer.addEventListener("icegatheringstatechange", onIce);
+    if (allowEarlyRelayPair) peer.addEventListener("icecandidate", onCandidate);
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
     else onIce();
@@ -91,7 +100,7 @@ export async function createRoomVideoPeer({
     await peer.setRemoteDescription({ type: "offer", sdp: offerSdp });
     peer.addTrack(track);
     await peer.setLocalDescription(await peer.createAnswer());
-    await waitForIce(peer, abort.signal, iceTimeoutMs);
+    await waitForIce(peer, abort.signal, iceTimeoutMs, iceServers.length > 0);
     if (abort.signal.aborted || !peer.localDescription?.sdp || !/^a=candidate:/m.test(peer.localDescription.sdp)) throw new Error("WebRTC answer unavailable.");
     return { answerSdp: peer.localDescription.sdp, close, renew };
   } catch (error) {
