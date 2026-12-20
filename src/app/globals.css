@@ -736,13 +736,30 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   }
 }
 
-/* The phone player and control panel share the same edges. Budget space
-   for a full-width 16:9 picture before sizing the pad. On very short
-   screens, contain the whole image inside the width rather than crop it. */
+/* Keep the phone tools at their natural height. A nested scroll box inside
+   a size-contained grid can collapse in iOS; only the workspace may scroll
+   if the display or large text leaves too little room. */
 @media (orientation: portrait) and (max-width: 63.999rem) {
+  .flo-staff-workspace:has(.flo-room-cam-console) {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .flo-room-cam-console { flex: none; }
   .flo-room-cam-console .flo-room-cam-stage {
-    container-type: size;
-    grid-template-rows: minmax(0, 1fr) auto;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+  }
+  .flo-room-cam-console .flo-room-cam-video,
+  .flo-room-cam-console .flo-room-cam-player {
+    flex: none;
+    inline-size: 100%;
+  }
+  .flo-room-cam-console .flo-room-cam-controls {
+    flex: none;
+    inline-size: 100%;
+    max-block-size: none;
+    overflow: visible;
   }
   .flo-room-cam-console .flo-room-fit-source,
   .flo-room-cam-console .flo-room-cam-frame,
@@ -750,13 +767,12 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
     inline-size: 100%;
     max-inline-size: 100%;
   }
-  .flo-room-cam-console .flo-fitted-ptz {
-    --flo-stick-size: clamp(6.4rem, min(57cqi, calc(100cqb - 56.25cqi - 11.5rem)), 15rem);
+  .flo-room-cam-console .flo-room-fit-source,
+  .flo-room-cam-console .flo-room-cam-frame {
+    max-block-size: clamp(6rem, calc(100dvh - 29rem), 35rem);
   }
-}
-@media (orientation: portrait) and (max-width: 63.999rem) and (min-height: 56rem) {
-  .flo-room-cam-console .flo-room-cam-stage {
-    grid-template-rows: minmax(0, auto) minmax(0, auto);
+  .flo-room-cam-console .flo-fitted-ptz {
+    --flo-stick-size: clamp(6.4rem, min(51vw, calc(100dvh - 37rem)), 14rem);
   }
 }
 @media (orientation: landscape) and (max-height: 31rem) {
