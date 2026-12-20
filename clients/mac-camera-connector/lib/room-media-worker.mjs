@@ -1,4 +1,4 @@
-import { createRoomVideoPeer } from "./room-video.mjs";
+import { createRoomVideoPeer, roomOfferIncludesDirectPtz } from "./room-video.mjs";
 import { openRoomNdiFrames } from "./room-ndi.mjs";
 
 const MAX_SERVER_LEASE = 65_000;
@@ -6,7 +6,7 @@ const MAX_SERVER_LEASE = 65_000;
 // Owned by the authenticated venue connector. A successful sync provides the
 // complete current lease list; callers must not feed arbitrary browser input in.
 export function createRoomMediaWorker({
-  rtc, nativePath, openAudio, selectApprovedSource, onStatus, resolveIce = async () => [],
+  rtc, nativePath, openAudio, openPtz, selectApprovedSource, onStatus, resolveIce = async () => [],
   peerFactory = createRoomVideoPeer, openNdi = openRoomNdiFrames, localSourceAddress = () => null, now = () => Date.now(),
 }) {
   let active;
@@ -48,6 +48,7 @@ export function createRoomMediaWorker({
         iceServers,
         rtc,
         openAudio: openAudio?.(),
+        openPtz: openPtz && roomOfferIncludesDirectPtz(entry.offerSdp) ? channel => openPtz(entry.id, exactSource, channel) : undefined,
         offerSdp: entry.offerSdp,
         leaseMs: Date.parse(entry.expiresAt) - now(),
         openFrames({ signal, onFrame }) {
@@ -67,5 +68,5 @@ export function createRoomMediaWorker({
       onStatus({ sessionId: entry.id, status: "active", answerSdp: peer.answerSdp });
     }).catch(() => fail("Could not establish Room View video."));
   }
-  return { sync, stop, activeSession: () => active?.peer ? active.id : null, activeSource: () => active?.peer ? selectApprovedSource(active.sourceKey) : null };
+  return { sync, stop, directPtz: () => Boolean(active?.peer && roomOfferIncludesDirectPtz(active.offerSdp)), activeSession: () => active?.peer ? active.id : null, activeSource: () => active?.peer ? selectApprovedSource(active.sourceKey) : null };
 }

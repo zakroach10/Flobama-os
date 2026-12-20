@@ -50,3 +50,5 @@ clients/led-obs/led-obs.config.json
 *.tsbuildinfo
 next-env.d.ts
 tmp/
+
+/clients/mac-camera-connector/node_modules/

@@ -44,6 +44,7 @@ export function CameraPtzPad({
   supportsPresetSave,
   disabled,
   roomView,
+  fastRoom,
   joystick,
   onActiveChange,
   onSpeedChange,
@@ -59,6 +60,7 @@ export function CameraPtzPad({
   supportsPresetSave: boolean;
   disabled?: boolean;
   roomView?: boolean;
+  fastRoom?: boolean;
   joystick?: boolean;
   onActiveChange?: (active: boolean) => void;
   onSpeedChange: (speed: number) => void;
@@ -142,7 +144,7 @@ export function CameraPtzPad({
     sample();
     // The camera watchdog only sustains motion while fresh samples arrive.
     // The coalescer allows one in flight and only the latest waiting sample.
-    repeat.current = setInterval(sample, ROOM_HOLD_SAMPLE_MS);
+    repeat.current = setInterval(sample, fastRoom ? 100 : ROOM_HOLD_SAMPLE_MS);
   }
 
   function beginMove(direction: PtzDirection) {
@@ -229,7 +231,7 @@ export function CameraPtzPad({
     repeat.current=setInterval(()=>{
       if (document.hidden || performance.now()-startedAt>=ROOM_HOLD_LIMIT_MS) { endMove(); return; }
       sampleDrag();
-    },ROOM_HOLD_SAMPLE_MS);
+    },fastRoom ? 100 : ROOM_HOLD_SAMPLE_MS);
   }
 
   const stick = (

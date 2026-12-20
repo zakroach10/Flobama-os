@@ -95,5 +95,5 @@ export function createRoomPtzWorker({ nativePath, exactSource, canMove, spawnChi
       child.stdin.write(sample+"\n");
     });
   }
-  return { issue, close };
+  return { issue, close, ready: () => ready && !closed };
 }

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { validRoomViewOffer } from "@/lib/cameras/room-view-offer";
+import { validRoomViewOffer, roomOfferIncludesDirectPtz, ROOM_DIRECT_PTZ_MARKER } from "@/lib/cameras/room-view-offer";
 import { getStaffContext } from "@/lib/auth/staff";
 import { canConfigureCameraConnector } from "@/lib/auth/permissions";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
@@ -44,14 +44,15 @@ export async function getRoomViewerIceAction(input: unknown) {
   const config = roomViewRelayConfig(process.env);
   const ready = await readyCamera(admin, camera.data, Date.now());
   if (!ready.connector) return fail("The booth Mac is not ready for this camera.");
+  const directPtzAvailable = ready.connector.status_detail?.split(" · ").includes(ROOM_DIRECT_PTZ_MARKER) === true;
   const audioAvailable = ready.connector.status_detail?.split(" · ").includes("Room audio v1") === true;
-  if (!config) return { ok: true as const, audioAvailable, iceServers: [] as RTCIceServer[] };
+  if (!config) return { ok: true as const, audioAvailable, directPtzAvailable, iceServers: [] as RTCIceServer[] };
   if (!(await roomViewRelayBudget(admin.db, admin.venueId, "viewer"))) return fail("Too many Room View starts. Wait a few minutes and try again.");
   try {
-    return { ok: true as const, audioAvailable, iceServers: await issueRoomViewIce(config) };
+    return { ok: true as const, audioAvailable, directPtzAvailable, iceServers: await issueRoomViewIce(config) };
   } catch {
     // Keep existing on-site viewing available if the relay provider is down.
-    return { ok: true as const, audioAvailable, iceServers: [] as RTCIceServer[] };
+    return { ok: true as const, audioAvailable, directPtzAvailable, iceServers: [] as RTCIceServer[] };
   }
 }
 
@@ -66,6 +67,10 @@ export async function openLiveRoomAction(input: unknown) {
   if (!camera) return fail("The selected physical NDI camera is not opted in on the booth Mac.");
   if (!connector) return fail("The paired Mac has not reported a ready Room View worker.");
 
+  if (roomOfferIncludesDirectPtz(parsed.data.offerSdp) &&
+      !connector.status_detail?.split(" · ").includes(ROOM_DIRECT_PTZ_MARKER)) {
+    return fail("The booth worker’s direct controls changed. Select Resume to reconnect.");
+  }
   const prior = await db.from("camera_preview_sessions")
     .update({status:"ended",offer_sdp:null,answer_sdp:null})
     .eq("venue_id",venueId).eq("mode","webrtc").eq("requester_user_id",userId)
