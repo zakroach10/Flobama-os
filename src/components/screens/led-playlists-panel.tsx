@@ -21,6 +21,7 @@ import type { LedWallSceneRow } from "@/lib/queries/led-wall";
 import { houseLedScenes } from "@/lib/screens/artist-led";
 import { ledSceneDetail } from "@/lib/screens/led-wall";
 import { webWallHref } from "@/lib/screens/web-wall-navigation";
+import { useWallObsVisibility } from "@/components/screens/wall-obs-visibility";
 import type { StaffLedPlaylist, StaffLedPlaylistItem } from "@/lib/screens/led-playlists";
 
 export function LedPlaylistsPanel({
@@ -41,13 +42,16 @@ export function LedPlaylistsPanel({
   canConfigure: boolean;
 }) {
   const router = useRouter();
+  const showObs = useWallObsVisibility();
+  const shownItems = showObs ? items : items.filter(item=>item.kind!=="obs");
+  const hasHiddenItems = shownItems.length !== items.length;
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState("");
   const [sceneId, setSceneId] = useState("");
   const [duration, setDuration] = useState(String(LED_PLAYLIST_DEFAULT_SECONDS));
   const selected = playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? null;
   const addableScenes = houseLedScenes(scenes).filter(
-    (scene) => scene.enabled && scene.kind !== "trivia" && scene.kind !== "audience",
+    (scene) => scene.enabled && scene.kind !== "trivia" && scene.kind !== "audience" && (showObs || scene.kind !== "obs"),
   );
 
   if (missingTable) {
@@ -56,7 +60,7 @@ export function LedPlaylistsPanel({
         <h2 className="text-lg font-semibold">LED playlists</h2>
         <p className="text-sm text-muted-foreground">
           Apply <code className="text-xs">{LED_WALL_PLAYLISTS_SQL}</code> in the Supabase SQL editor to
-          rotate media and OBS scenes on the LED wall.
+          rotate visuals on the LED wall.
         </p>
       </section>
     );
@@ -67,7 +71,7 @@ export function LedPlaylistsPanel({
       <div>
         <h2 className="text-lg font-semibold">LED playlists</h2>
         <p className="text-sm text-muted-foreground">
-          Sequence media (and OBS scenes) for the LED wall. Activate a playlist to rotate it on{" "}
+          Sequence visuals for the LED wall. Activate a playlist to rotate it on{" "}
           <code className="text-xs">/display/led</code>. Trivia stays a one-shot activation.
         </p>
       </div>
@@ -229,12 +233,11 @@ export function LedPlaylistsPanel({
               onChange={(e) => setDuration(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Images/OBS use this hold time. Videos advance when the file ends (this value is the OBS sync
-              fallback).
+              Stills use this hold time. Videos advance when the file ends.
             </p>
           </div>
           <div className="flex items-end">
-            <Button type="submit" disabled={pending || addableScenes.length === 0}>
+            <Button type="submit" disabled={pending || !addableScenes.some(scene=>scene.id===sceneId)}>
               Add to playlist
             </Button>
           </div>
@@ -244,17 +247,18 @@ export function LedPlaylistsPanel({
       {selected ? (
         items.length === 0 ? (
           <p className="rounded-lg border border-dashed px-4 py-8 text-sm text-muted-foreground">
-            This playlist is empty. Add media or OBS scenes to start rotating.
+            {hasHiddenItems ? "This playlist contains cues hidden in this view." : "This playlist is empty. Add visuals to start rotating."}
           </p>
         ) : (
           <ul className="space-y-3">
-            {items.map((item, index) => (
+            {hasHiddenItems && <li className="text-xs text-muted-foreground">Hidden cues stay in rotation. Show all tools to reorder the full list.</li>}
+            {shownItems.map((item, index) => (
               <ItemRow
                 key={item.id}
                 item={item}
                 canConfigure={canConfigure}
-                canUp={index > 0}
-                canDown={index < items.length - 1}
+                canUp={!hasHiddenItems && index > 0}
+                canDown={!hasHiddenItems && index < shownItems.length - 1}
                 ids={items.map((entry) => entry.id)}
                 pending={pending}
                 onRefresh={() => router.refresh()}

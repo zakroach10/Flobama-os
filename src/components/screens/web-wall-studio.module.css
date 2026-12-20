@@ -294,3 +294,5 @@
   .programActions { justify-content: start; }
   .adRoll.adRoll { min-height: 1.75rem; }
 }
+
+.bins[data-count="3"] { grid-template-columns: repeat(3,minmax(0,1fr)); }

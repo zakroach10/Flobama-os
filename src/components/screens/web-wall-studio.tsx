@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { captureLedPosterFromMediaUrl } from "@/lib/screens/led-poster";
 import { Input } from "@/components/ui/input";
+import { useWallObsVisibility } from "@/components/screens/wall-obs-visibility";
 import styles from "./web-wall-studio.module.css";
 import { WALL_CUE_BINS, wallMonitorPlayback, type WallCueBin, type WallStudioCue } from "@/lib/screens/web-wall-studio";
 
@@ -19,6 +20,7 @@ type Props = {
   adRoll: { id: string; name: string } | null;
   currentLabel: string;
   runnerLabel: string;
+  runnerOnline?: boolean;
   obsProgram: string | null;
   nextShow: string;
   scheduleHref: string;
@@ -101,7 +103,11 @@ function WallThumbnail({ cue, selected }: { cue: WallStudioCue; selected: boolea
 
 export function WebWallStudio(props: Props) {
   const router = useRouter();
-  const [bin, setBin] = useState<WallCueBin>(() => WALL_CUE_BINS.find((section) => props.cues.some((cue) => cue.bin === section.id))?.id ?? "artists");
+  const showObs = useWallObsVisibility();
+  const bins = showObs ? WALL_CUE_BINS : WALL_CUE_BINS.filter(entry=>entry.id!=="obs");
+  const firstBin = bins.find(section=>props.cues.some(cue=>cue.bin===section.id))?.id ?? "artists";
+  const [selectedBin, setBin] = useState<WallCueBin | null>(null);
+  const bin = selectedBin && bins.some(entry=>entry.id===selectedBin) ? selectedBin : firstBin;
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(CHUNK);
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -116,6 +122,7 @@ export function WebWallStudio(props: Props) {
   const configuredScene = props.cues.find((cue) => cue.id === props.currentSceneId);
   const active = monitor?.state === "configured" ? monitor.id : monitor?.state === "idle" && configuredScene?.visual ? null : props.currentSceneId;
   const program = props.cues.find((cue) => cue.id === active);
+  const shownProgram = !showObs && program?.bin === "obs" ? undefined : program;
   const chosen = props.cues.find((cue) => cue.id === chosenId && cue.bin === bin);
   const visible = props.cues.filter((cue) => cue.bin === bin && `${cue.title} ${cue.note}`.toLowerCase().includes(query.trim().toLowerCase()));
   const activeBin = WALL_CUE_BINS.find((entry) => entry.id === bin)?.label ?? "Sources";
@@ -228,15 +235,15 @@ export function WebWallStudio(props: Props) {
           <details className={styles.programDetails}>
             <summary className={styles.utility} aria-label="Monitor and connection details">Details</summary>
             <div className={styles.monitorInfo}>
-              <p>Configured visual preview. Not a camera or OBS feed.</p>
-              <p><span className="font-medium">Booth connection:</span> {props.obsProgram ? `OBS reports: ${props.obsProgram}` : props.runnerLabel}</p>
+              <p>Configured visual preview. Not a live camera feed.</p>
+              <p><span className="font-medium">Booth connection:</span> {showObs ? (props.obsProgram ? `OBS reports: ${props.obsProgram}` : props.runnerLabel) : props.runnerOnline ? "Booth connected" : "Booth not connected"}</p>
               <p><span className="font-medium">Next on the schedule:</span> {props.nextShow}</p>
               <Link href={props.scheduleHref} className={styles.utility}>Open schedule &amp; playlists</Link>
             </div>
           </details>
           </div>
         </div>
-        <ProgramPicture key={active ?? "program-empty"} cue={program} />
+        <ProgramPicture key={active ?? "program-empty"} cue={shownProgram} />
         <div className={styles.programFooter}>
           <span className="min-w-0 truncate" title={program?.title ?? props.currentLabel}>{program?.title ?? props.currentLabel}</span>
           <span className="shrink-0 text-muted-foreground">
@@ -247,8 +254,8 @@ export function WebWallStudio(props: Props) {
       </section>
 
       <section className={styles.library} aria-label="Wall cue library">
-        <div className={styles.bins} role="group" aria-label="Cue bins">
-          {WALL_CUE_BINS.map((entry) => (
+        <div className={styles.bins} data-count={bins.length} role="group" aria-label="Cue bins">
+          {bins.map((entry) => (
             <Button key={entry.id} type="button" variant={bin === entry.id ? "secondary" : "outline"}
               aria-pressed={bin === entry.id} disabled={sending}
               className={styles.bin}

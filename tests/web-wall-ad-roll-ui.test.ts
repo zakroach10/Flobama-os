@@ -2,6 +2,7 @@
 import React, { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { WallObsVisibilityToggle } from "@/components/screens/wall-obs-visibility";
 import { WebWallStudio } from "@/components/screens/web-wall-studio";
 
 const h=vi.hoisted(()=>({ad:vi.fn(), scene:vi.fn(), capture:vi.fn(), refresh:vi.fn()}));
@@ -41,6 +42,7 @@ const props={
 const button=(name:string)=>Array.from(box.querySelectorAll("button")).find(b=>b.textContent?.trim()===name);
 beforeEach(()=>{
   vi.resetAllMocks();
+  localStorage.clear();
   Reflect.set(globalThis,"React",React); Reflect.set(globalThis,"IS_REACT_ACT_ENVIRONMENT",true);
   box=document.createElement("div");document.body.append(box);root=createRoot(box);
 });
@@ -97,4 +99,23 @@ it("labels unpreviewable media and does not insert a live video into the cue gri
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,140));});
   expect(box.textContent).toContain("Still unavailable");
   expect(box.querySelector("video")).toBeNull();
+});
+
+it("hides OBS by default and restores only the UI when the browser switch is used",async()=>{
+  const cues=[...props.cues,{id:"obs",title:"Booth scene",bin:"obs" as const,note:"Video",visual:null}];
+  const app=createElement(React.Fragment,null,createElement(WallObsVisibilityToggle),createElement(WebWallStudio,{...props,cues}));
+  act(()=>root.render(app));
+  expect(button("OBS Scenes")).toBeUndefined();
+  expect(button("Start Ad Roll")).toBeDefined();
+  const toggle=box.querySelector<HTMLInputElement>('[role="switch"]')!;
+  await act(async()=>toggle.click());
+  expect(button("OBS Scenes")).toBeDefined();
+  expect(localStorage.getItem("flobama-wall-show-obs-tools")).toBe("yes");
+  await act(async()=>button("OBS Scenes")?.click());
+  expect(box.textContent).toContain("Booth scene");
+  await act(async()=>toggle.click());
+  expect(button("OBS Scenes")).toBeUndefined();
+  expect(box.textContent).not.toContain("Booth scene");
+  expect(h.scene).not.toHaveBeenCalled();
+  expect(h.ad).not.toHaveBeenCalled();
 });

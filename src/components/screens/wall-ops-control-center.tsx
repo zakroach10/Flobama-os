@@ -1,5 +1,7 @@
 "use client";
 
+import { useWallObsVisibility, WallObsVisibilityToggle } from "@/components/screens/wall-obs-visibility";
+
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -126,16 +128,17 @@ export function WallOpsControlCenter({
   }, []);
   const { linkState, lastSyncedAt, stale } = useWallOpsSync({ venueId, supabaseEnv });
 
+  const showObs = useWallObsVisibility();
   const houseScenes = useMemo(
-    () => houseLedScenes(scenes).filter((scene) => scene.enabled),
-    [scenes],
+    () => houseLedScenes(scenes).filter((scene) => scene.enabled && (showObs || scene.kind !== "obs")),
+    [scenes,showObs],
   );
   const defaultPlaylist = playlists.find((playlist) => playlist.id === defaultPlaylistId) ?? null;
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? null;
   const activePlaylist = playlists.find((playlist) => playlist.id === activePlaylistId) ?? null;
   const nowPlaying = activePlaylist?.name ?? activeScene?.title ?? "Nothing selected";
   const agentOnline = liveRunner.online || (Boolean(agent.lastSeenAt) && !isAgentStale(agent.lastSeenAt));
-  const wallLabel = liveRunner.deviceId ? liveRunner.label : agentOnline ? "Booth connected" : "Local runner offline";
+  const wallLabel = showObs && liveRunner.deviceId ? liveRunner.label : agentOnline ? "Booth connected" : "Local runner offline";
   const todayArtists = useMemo(() => {
     const rows: Array<{
       key: string;
@@ -505,12 +508,13 @@ export function WallOpsControlCenter({
                 ))}
 
                 <div className="my-2 border-t border-border" />
+                <WallObsVisibilityToggle />
                 <p className="px-2 py-1 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                   Diagnostics
                 </p>
                 <div className="space-y-2 px-2 py-1 text-xs text-muted-foreground">
                   <p>
-                    <span className="text-foreground">Agent:</span> {describeAgentLink(agent)}
+                    <span className="text-foreground">Agent:</span> {showObs ? describeAgentLink(agent) : wallLabel}
                   </p>
                   <p>
                     <span className="text-foreground">Source:</span>{" "}

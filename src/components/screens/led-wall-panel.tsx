@@ -24,6 +24,7 @@ import { uploadLedMediaFromBrowser } from "@/lib/screens/led-upload";
 import { MAX_SCREEN_AD_BYTES } from "@/lib/screens/upload";
 import { ObsClientDownload } from "@/components/screens/obs-client-download";
 import { LocalRunnerDownload } from "@/components/screens/local-runner-download";
+import { useWallObsVisibility } from "@/components/screens/wall-obs-visibility";
 import { LedTimerSettings } from "@/components/screens/led-timer-settings";
 
 export function LedWallPanel({
@@ -56,8 +57,10 @@ export function LedWallPanel({
   view?: "live" | "scenes" | "setup";
 }) {
   // Artist logos/loops live on artist profiles — keep this list to house scenes only.
+  const showObs = useWallObsVisibility();
   const allHouseScenes = houseLedScenes(scenes);
-  const houseScenes = allHouseScenes.filter((scene) => scene.kind !== "trivia");
+  const hasHiddenScenes = !showObs && allHouseScenes.some(s=>s.kind==="obs");
+  const houseScenes = allHouseScenes.filter(scene=>scene.kind!=="trivia" && (showObs || scene.kind!=="obs"));
   const managing = canConfigure && view === "scenes";
   const [filter, setFilter] = useState("");
   const ready = houseScenes.filter((scene) => scene.enabled);
@@ -77,6 +80,7 @@ export function LedWallPanel({
         {!managing && ready.length > 7 && (
           <Input type="search" className="min-h-11 w-full min-w-0 text-base sm:text-sm" aria-label="Find a house scene" placeholder="Find a house scene" value={filter} onChange={(event) => setFilter(event.target.value)} />
         )}
+        {managing && hasHiddenScenes && <p className="text-xs text-muted-foreground">Some cues are hidden. Show all tools to reorder scenes.</p>}
         {visible.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {managing ? "No scenes yet. Add one below." : ready.length ? "No scenes match your search." : "No scenes are ready yet."}
@@ -91,6 +95,7 @@ export function LedWallPanel({
                 canConfigure={managing}
                 allowActivate={!managing}
                 scenes={allHouseScenes}
+                canReorder={!hasHiddenScenes}
               />
             ))}
           </ul>
@@ -99,6 +104,7 @@ export function LedWallPanel({
       {canConfigure && view !== "live" ? (
         <AdminLedWall
           agent={agent}
+          showObs={showObs}
           mediaObsSceneName={mediaObsSceneName}
           tokenIssuedAt={tokenIssuedAt}
           venueId={venueId}
@@ -154,12 +160,14 @@ function SceneRow({
   canConfigure,
   allowActivate,
   scenes,
+  canReorder = true,
 }: {
   scene: LedWallSceneRow;
   active: boolean;
   canConfigure: boolean;
   allowActivate: boolean;
   scenes: LedWallSceneRow[];
+  canReorder?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -242,7 +250,7 @@ function SceneRow({
           <Button
             type="button"
             variant="outline"
-            disabled={pending || scenes[0]?.id === scene.id}
+            disabled={pending || !canReorder || scenes[0]?.id === scene.id}
             onClick={() => run(() => reorderLedWallScenesAction({ ids: moveScene(scenes, scene.id, -1) }))}
           >
             Up
@@ -250,7 +258,7 @@ function SceneRow({
           <Button
             type="button"
             variant="outline"
-            disabled={pending || scenes[scenes.length - 1]?.id === scene.id}
+            disabled={pending || !canReorder || scenes[scenes.length - 1]?.id === scene.id}
             onClick={() => run(() => reorderLedWallScenesAction({ ids: moveScene(scenes, scene.id, 1) }))}
           >
             Down
@@ -271,6 +279,7 @@ function SceneRow({
 
 function AdminLedWall({
   agent,
+  showObs,
   mediaObsSceneName,
   tokenIssuedAt,
   venueId,
@@ -282,6 +291,7 @@ function AdminLedWall({
   view,
 }: {
   agent: LedWallAgentSnapshot;
+  showObs: boolean;
   mediaObsSceneName: string;
   tokenIssuedAt: string | null;
   venueId: string;
@@ -306,7 +316,7 @@ function AdminLedWall({
   return (
     <>
       {view === "scenes" && <>
-      <section className="space-y-4 rounded-xl border bg-card p-5">
+      {showObs && <section className="space-y-4 rounded-xl border bg-card p-5">
         <div>
           <h2 className="text-lg font-semibold">Add an OBS scene</h2>
           <p className="text-sm text-muted-foreground">
@@ -363,14 +373,13 @@ function AdminLedWall({
             {pending ? "Saving…" : "Add OBS scene"}
           </Button>
         </form>
-      </section>
+      </section>}
 
       <section className="space-y-4 rounded-xl border bg-card p-5">
         <div>
           <h2 className="text-lg font-semibold">Upload a loop or still</h2>
           <p className="text-sm text-muted-foreground">
-            MP4 files loop and PNG files stay on screen. Activating an upload or Shoals Trivia cuts OBS to the media
-            browser scene, which loads {displayUrl}.
+            MP4 files loop and PNG files stay on screen.
           </p>
         </div>
         <form
@@ -423,7 +432,14 @@ function AdminLedWall({
       </section>
 
       </>}
-      {view === "setup" && <LedTimerSettings
+      {view === "setup" && !showObs && (
+        <section className="space-y-3 rounded-xl border bg-card p-5">
+          <h2 className="text-lg font-semibold">Local playback</h2>
+          <p className="text-sm text-muted-foreground">Use Local Runner for cached playback on the wall Mac.</p>
+          <LocalRunnerDownload />
+        </section>
+      )}
+      {view === "setup" && showObs && <LedTimerSettings
         timerUrl={timerUrl}
         timerObsSceneName={timerObsSceneName}
         returnObsSceneName={timerReturnObsSceneName}
@@ -431,7 +447,7 @@ function AdminLedWall({
         reportedScenes={agent.obsScenes}
       />}
 
-      {view === "setup" ? (
+      {view === "setup" && showObs ? (
         <section className="space-y-4 rounded-xl border bg-card p-5">
           <div>
             <h2 className="text-lg font-semibold">OBS setup</h2>

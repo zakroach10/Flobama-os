@@ -43,6 +43,7 @@ import { authorizePerformanceConfigure, authorizePerformancePlayback } from "@/l
 import { triviaWallShareUrl } from "@/lib/trivia/wall-share";
 import { webWallHref, webWallSection, webWallSections } from "@/lib/screens/web-wall-navigation";
 import { formatVenueTime } from "@/lib/timezone";
+import { WallObsVisibilityToggle } from "@/components/screens/wall-obs-visibility";
 import { WebWallStudio } from "@/components/screens/web-wall-studio";
 import wallLive from "@/components/screens/web-wall-studio.module.css";
 import { webWallCue } from "@/lib/screens/web-wall-studio";
@@ -262,6 +263,7 @@ export default async function ScreensPage({
           adRoll={houseAdRoll ? { id: houseAdRoll.id, name: houseAdRoll.name } : null}
           currentLabel={selectedScene?.title ?? selectedProgram?.name ?? "Nothing selected"}
           runnerLabel={runner.label}
+          runnerOnline={runner.online}
           obsProgram={runner.online ? runner.programScene : null}
           nextShow={nextShow ? `${formatVenueTime(nextShow.startsAt, context.venue.timezone)} · ${nextShow.title}` : "No later shows today"}
           scheduleHref={webWallHref("schedule")}
@@ -274,6 +276,7 @@ export default async function ScreensPage({
           <details className={wallLive.overflowMenu}>
             <summary className={wallLive.utility}>Wall tools</summary>
             <div className={wallLive.toolbox}>
+              <WallObsVisibilityToggle />
               {webWallSections(canConfigure, canProgram).filter(({ key }) => key !== "live" && key !== "schedule").map(({ key, label }) => (
                 <Link key={key} href={webWallHref(key, params.ledPlaylist)} className={wallLive.utility}>{label}</Link>
               ))}
@@ -296,6 +299,12 @@ export default async function ScreensPage({
             </Link>
           ))}
         </nav>
+        {(wallSection === "scenes" || wallSection === "setup" || wallSection === "schedule") && (
+          <details className="rounded-lg border bg-card px-3">
+            <summary className="cursor-pointer py-2 text-sm font-medium">View options</summary>
+            <WallObsVisibilityToggle />
+          </details>
+        )}
         {(wallSection === "scenes" || wallSection === "setup") && (
         <LedWallPanel
           view={wallSection === "setup" ? "setup" : "scenes"}
