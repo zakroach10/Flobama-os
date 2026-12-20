@@ -43,6 +43,8 @@ import { authorizePerformanceConfigure, authorizePerformancePlayback } from "@/l
 import { triviaWallShareUrl } from "@/lib/trivia/wall-share";
 import { webWallHref, webWallSection, webWallSections } from "@/lib/screens/web-wall-navigation";
 import { formatVenueTime } from "@/lib/timezone";
+import { WebWallStudio } from "@/components/screens/web-wall-studio";
+import { webWallCue } from "@/lib/screens/web-wall-studio";
 
 export const dynamic = "force-dynamic";
 
@@ -270,25 +272,23 @@ export default async function ScreensPage({
               ))}
             </nav>
             {wallSection === "live" && (
-              <section className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border bg-card p-3 sm:grid-cols-3 sm:p-4" aria-label="Wall status">
-                <div className="min-w-0">
-                  <h2 className="text-xs font-medium text-muted-foreground">Selected output</h2>
-                  <p className="mt-1 font-semibold wrap-anywhere">{selectedScene?.title ?? selectedProgram?.name ?? "Nothing selected"}</p>
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-xs font-medium text-muted-foreground">Booth connection</h2>
-                  <p className="mt-1 text-sm wrap-anywhere">{runner.label}</p>
-                </div>
-                <div className="col-span-2 min-w-0 border-t pt-2 sm:col-span-1 sm:border-t-0 sm:pt-0">
-                  <h2 className="text-xs font-medium text-muted-foreground">Next on the schedule</h2>
-                  <p className="mt-1 text-sm wrap-anywhere">{nextShow ? `${formatVenueTime(nextShow.startsAt, context.venue.timezone)} · ${nextShow.title}` : "No later shows today"}</p>
-                  <Link href={webWallHref("schedule")} className="mt-1 inline-flex min-h-11 max-w-full items-center text-sm wrap-anywhere text-primary hover:underline">Open schedule & playlists</Link>
-                </div>
-              </section>
+              <WebWallStudio
+                cues={scenes.filter((scene) => scene.enabled).map((scene) =>
+                  webWallCue(scene, context.venue.id, (path) => supabase.storage.from("screen-ads").getPublicUrl(path).data.publicUrl),
+                )}
+                currentSceneId={activeSceneId}
+                currentLabel={selectedScene?.title ?? selectedProgram?.name ?? "Nothing selected"}
+                runnerLabel={runner.label}
+                obsProgram={runner.online ? runner.programScene : null}
+                nextShow={nextShow ? `${formatVenueTime(nextShow.startsAt, context.venue.timezone)} · ${nextShow.title}` : "No later shows today"}
+                scheduleHref={webWallHref("schedule")}
+                canTake={authorizeLedWallActivate(context.role).allowed}
+                hostedPlaybackEnabled={displaySignalRes.signal?.hostedLedPublicEnabled !== false}
+              />
             )}
-            {(wallSection === "live" || wallSection === "scenes" || wallSection === "setup") && (
+            {(wallSection === "scenes" || wallSection === "setup") && (
             <LedWallPanel
-              view={wallSection === "setup" ? "setup" : wallSection === "scenes" ? "scenes" : "live"}
+              view={wallSection === "setup" ? "setup" : "scenes"}
               scenes={scenes}
               activeSceneId={activeSceneId}
               agent={agentRes.agent}
