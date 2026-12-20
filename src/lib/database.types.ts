@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 28526)
-Total output lines: 3571
-
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
@@ -1777,7 +1774,75 @@ export type Database = {
         Insert: {
           id?: string;
           venue_id: string;
-          provider?: …526 tokens truncated…   online_alerted_at?: string | null;
+          provider?: string;
+          provider_asset_id?: string | null;
+          playback_id?: string | null;
+          title: string;
+          description?: string | null;
+          event_id?: string | null;
+          artist_id?: string | null;
+          duration_seconds?: number | null;
+          thumbnail_url?: string | null;
+          recorded_at?: string | null;
+          published?: boolean;
+          archived_at?: string | null;
+        };
+        Update: {
+          provider_asset_id?: string | null;
+          playback_id?: string | null;
+          title?: string;
+          description?: string | null;
+          event_id?: string | null;
+          artist_id?: string | null;
+          duration_seconds?: number | null;
+          thumbnail_url?: string | null;
+          recorded_at?: string | null;
+          published?: boolean;
+          archived_at?: string | null;
+        };
+        Relationships: [];
+      };
+      runner_alert_settings: {
+        Row: {
+          venue_id: string;
+          enabled: boolean;
+          webhook_urls: string[];
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          venue_id: string;
+          enabled?: boolean;
+          webhook_urls?: string[];
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          enabled?: boolean;
+          webhook_urls?: string[];
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      runner_alert_state: {
+        Row: {
+          device_id: string;
+          venue_id: string;
+          alert_state: "unknown" | "online" | "offline";
+          offline_since: string | null;
+          offline_alerted_at: string | null;
+          online_alerted_at: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          device_id: string;
+          venue_id: string;
+          alert_state?: "unknown" | "online" | "offline";
+          offline_since?: string | null;
+          offline_alerted_at?: string | null;
+          online_alerted_at?: string | null;
           updated_at?: string;
         };
         Update: {
