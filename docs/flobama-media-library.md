@@ -10,3 +10,5 @@ The existing scene Delete action is not suitable as a permanent media operation.
 - Use the authorized Storage API for exact file removal after claim; verify absence before finalizing. Review bucket versioning before calling removal permanent. Runner caches and copies already downloaded elsewhere are a separate retention problem.
 
 Reference: [Supabase Storage object deletion](https://supabase.com/docs/guides/storage/management/delete-objects).
+
+The unconnected orchestration in `media-purge.ts` is tested with fake adapters. It is not a delete endpoint. It accepts one verified immutable managed key, rejects unsupported paths or bucket versioning, and recognizes success only after the authorized storage absence check and persistent audit finalization. The next integration requirement is the transactional backend claim and enforcement by all writers of those managed assets. Legacy objects remain view-only in this library.
