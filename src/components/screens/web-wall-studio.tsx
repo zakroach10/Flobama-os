@@ -23,7 +23,7 @@ type Props = {
 
 const CHUNK = 12;
 
-function Preview({ cue, program = false }: { cue: WallStudioCue | undefined; program?: boolean }) {
+function ProgramPicture({ cue }: { cue: WallStudioCue | undefined }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className={styles.player}>
@@ -36,7 +36,7 @@ function Preview({ cue, program = false }: { cue: WallStudioCue | undefined; pro
       ) : (
         <p className="max-w-sm p-1.5 text-center text-xs leading-tight text-white/80 sm:p-2 sm:text-sm">
           {failed ? "The stored visual could not load." : cue?.bin === "obs" ? "OBS scenes do not have a web picture. Check OBS or the Mac monitor." :
-            program ? "No stored visual can be shown for the current program." : "No stored image or video is available for this cue."}
+            "No stored visual can be shown for the current program."}
         </p>
       )}
     </div>
@@ -138,7 +138,7 @@ export function WebWallStudio(props: Props) {
             </div>
           </details>
         </div>
-        <Preview key={active ?? "program-empty"} cue={program} program />
+        <ProgramPicture key={active ?? "program-empty"} cue={program} />
         <div className={styles.programFooter}>
           <span className="min-w-0 truncate" title={program?.title ?? props.currentLabel}>{program?.title ?? props.currentLabel}</span>
           <span className="shrink-0 text-muted-foreground">
@@ -164,43 +164,39 @@ export function WebWallStudio(props: Props) {
             </Button>
           ))}
         </div>
-        <div className={styles.cueDesk}>
-          <div className={styles.browser}>
+        <div className={styles.browser}>
+          <div className={styles.cueTools}>
             <Input type="search" aria-label={`Search ${activeBin}`} value={query}
-              placeholder={`Search ${activeBin}`} className={styles.search}
-              onChange={(event) => { setQuery(event.target.value); setLimit(CHUNK); }} />
-            <div className={styles.cueScroller} tabIndex={0} aria-label={`${activeBin} cue list`}>
-              {visible.length ? <ul className={styles.cueGrid}>
-                {visible.slice(0, limit).map((cue) => (
-                  <li key={cue.id} className="min-w-0">
-                    <button type="button" aria-pressed={chosenId === cue.id} disabled={sending}
-                      onClick={() => setChosenId(cue.id)}
-                      className={styles.cue}>
-                      <span className={styles.thumb} aria-hidden="true">
-                        {cue.visual?.kind === "image" ? (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img src={cue.visual.url} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-contain" />
-                        ) : <span className="line-clamp-2 wrap-anywhere">{cue.note}</span>}
-                      </span>
-                      <span className="min-w-0 grow px-1.5 py-1">
-                        <span className="block truncate text-xs font-medium sm:text-sm" title={cue.title}>{cue.title}</span>
-                        <span className={styles.cueNote}>{cue.id === active ? "Set as wall cue" : cue.note}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul> : <p className="p-2 text-xs text-muted-foreground sm:text-sm">{query ? "No cues match your search." : "No enabled cues in this bin."}</p>}
-              {limit < visible.length && <Button type="button" variant="outline" className="mt-1 min-h-10 w-full whitespace-normal"
-                onClick={() => setLimit((previous) => previous + CHUNK)}>Show more cues</Button>}
-            </div>
-          </div>
-          <div className={styles.selection} aria-label="Cue preview">
-            <h3 className="min-w-0 truncate text-xs font-semibold sm:text-sm" title={chosen?.title}>{chosen ? `${chosen.title} · Preview only` : "Cue preview"}</h3>
-            {chosen ? <Preview key={chosen.id} cue={chosen} /> : <div className={styles.placeholder}>Choose a cue to preview.</div>}
+              placeholder={`Search ${activeBin}`} className={styles.search} disabled={sending}
+              onChange={(event) => { setQuery(event.target.value); setLimit(CHUNK); setChosenId(null); }} />
             {props.canTake && <Button type="button" className={styles.take}
               disabled={!chosen || sending || chosen.id === active} onClick={() => void take()}>
               {sending ? "Sending…" : chosen && chosen.id === active ? "Already selected" : "Take to wall"}
             </Button>}
+          </div>
+          <div className={styles.cueScroller} tabIndex={0} aria-label={`${activeBin} cue list`}>
+            {visible.length ? <ul className={styles.cueGrid}>
+              {visible.slice(0, limit).map((cue) => (
+                <li key={cue.id} className="min-w-0">
+                  <button type="button" aria-pressed={chosenId === cue.id} disabled={sending}
+                    onClick={() => setChosenId(cue.id)}
+                    className={styles.cue}>
+                    <span className={styles.thumb} aria-hidden="true">
+                      {cue.visual?.kind === "image" ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img src={cue.visual.url} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-contain" />
+                      ) : <span className="line-clamp-2 wrap-anywhere">{cue.note}</span>}
+                    </span>
+                    <span className="min-w-0 grow px-1.5 py-1">
+                      <span className="block truncate text-xs font-medium sm:text-sm" title={cue.title}>{cue.title}</span>
+                      <span className={styles.cueNote}>{cue.id === active ? "Set as wall cue" : cue.note}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul> : <p className="p-2 text-xs text-muted-foreground sm:text-sm">{query ? "No cues match your search." : "No enabled cues in this bin."}</p>}
+            {limit < visible.length && <Button type="button" variant="outline" className="mt-1 min-h-10 w-full whitespace-normal"
+              onClick={() => setLimit((previous) => previous + CHUNK)}>Show more cues</Button>}
           </div>
         </div>
         <p role={notice?.kind === "problem" ? "alert" : "status"} className={notice ? styles.notice : "sr-only"}>{notice?.message}</p>
