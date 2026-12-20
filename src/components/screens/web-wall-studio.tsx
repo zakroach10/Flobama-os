@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { activateLedWallSceneAction } from "@/actions/led-wall";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import styles from "./web-wall-studio.module.css";
 import { WALL_CUE_BINS, wallMonitorPlayback, type WallCueBin, type WallStudioCue } from "@/lib/screens/web-wall-studio";
 
 type Props = {
@@ -25,7 +26,7 @@ const CHUNK = 12;
 function Preview({ cue, program = false }: { cue: WallStudioCue | undefined; program?: boolean }) {
   const [failed, setFailed] = useState(false);
   return (
-    <div className="relative flex aspect-video min-w-0 items-center justify-center overflow-hidden rounded-lg bg-black text-white">
+    <div className={styles.player}>
       {!failed && cue?.visual?.kind === "image" ? (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img src={cue.visual.url} alt={cue.title} referrerPolicy="no-referrer" onError={() => setFailed(true)} className="absolute inset-0 size-full object-contain" />
@@ -33,7 +34,7 @@ function Preview({ cue, program = false }: { cue: WallStudioCue | undefined; pro
         <video src={cue.visual.url} controls muted playsInline preload="metadata" aria-label={`Stored preview of ${cue.title}`}
           onError={() => setFailed(true)} className="absolute inset-0 size-full object-contain" />
       ) : (
-        <p className="max-w-sm p-3 text-center text-sm leading-snug text-white/80">
+        <p className="max-w-sm p-1.5 text-center text-xs leading-tight text-white/80 sm:p-2 sm:text-sm">
           {failed ? "The stored visual could not load." : cue?.bin === "obs" ? "OBS scenes do not have a web picture. Check OBS or the Mac monitor." :
             program ? "No stored visual can be shown for the current program." : "No stored image or video is available for this cue."}
         </p>
@@ -123,39 +124,36 @@ export function WebWallStudio(props: Props) {
   }
 
   return (
-    <section className="min-w-0 space-y-4" aria-label="LED Wall production">
-      <section className="min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">Live production</h2>
-            <p className="text-sm text-muted-foreground">Configured visual preview. Not a camera or OBS feed.</p>
-          </div>
-          <span className="rounded-full border px-2 py-1 text-xs">
-            {!props.hostedPlaybackEnabled || monitor?.state === "disabled" ? "Hosted monitor off" :
-              stale ? "Last known configuration" : monitor?.state === "configured" && monitor.mode === "playlist" ? "Rotation estimate" : "Configured output"}
-          </span>
+    <section className={styles.studio} aria-label="LED Wall production">
+      <section className={styles.production} aria-label="Live production monitor">
+        <div className={styles.programHeader}>
+          <h2 className="truncate text-sm font-semibold sm:text-base">Live production</h2>
+          <details className={styles.programDetails}>
+            <summary className={styles.utility} aria-label="Monitor and connection details">Details</summary>
+            <div className={styles.monitorInfo}>
+              <p>Configured visual preview. Not a camera or OBS feed.</p>
+              <p><span className="font-medium">Booth connection:</span> {props.obsProgram ? `OBS reports: ${props.obsProgram}` : props.runnerLabel}</p>
+              <p><span className="font-medium">Next on the schedule:</span> {props.nextShow}</p>
+              <Link href={props.scheduleHref} className={styles.utility}>Open schedule &amp; playlists</Link>
+            </div>
+          </details>
         </div>
         <Preview key={active ?? "program-empty"} cue={program} program />
-        <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-          <p className="min-w-0 wrap-anywhere"><span className="block text-xs text-muted-foreground">Selected output</span>{program?.title ?? props.currentLabel}</p>
-          <p className="min-w-0 wrap-anywhere"><span className="block text-xs text-muted-foreground">Booth connection</span>{props.obsProgram ? `OBS reports: ${props.obsProgram}` : props.runnerLabel}</p>
-          <p className="col-span-2 min-w-0 wrap-anywhere sm:col-span-1">
-            <span className="block text-xs text-muted-foreground">Next on the schedule</span>{props.nextShow}
-            <Link href={props.scheduleHref} className="ml-2 inline-flex min-h-11 items-center text-sm text-primary hover:underline">Open schedule &amp; playlists</Link>
-          </p>
+        <div className={styles.programFooter}>
+          <span className="min-w-0 truncate" title={program?.title ?? props.currentLabel}>{program?.title ?? props.currentLabel}</span>
+          <span className="shrink-0 text-muted-foreground">
+            {!props.hostedPlaybackEnabled || monitor?.state === "disabled" ? "Hosted monitor off" :
+              stale ? "Last known configuration" : monitor?.state === "configured" && monitor.mode === "playlist" ? "Rotation estimate" : "Configured preview"}
+          </span>
         </div>
       </section>
 
-      <section className="min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-4" aria-label="Wall cue library">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold">Select a cue</h2>
-          <p className="text-sm text-muted-foreground">Preview a visual here without changing the wall.</p>
-        </div>
-        <div className="grid min-w-0 grid-cols-2 gap-1 sm:flex sm:flex-wrap" role="group" aria-label="Cue bins">
+      <section className={styles.library} aria-label="Wall cue library">
+        <div className={styles.bins} role="group" aria-label="Cue bins">
           {WALL_CUE_BINS.map((entry) => (
             <Button key={entry.id} type="button" variant={bin === entry.id ? "secondary" : "outline"}
               aria-pressed={bin === entry.id} disabled={sending}
-              className="min-h-11 min-w-0 whitespace-normal"
+              className={styles.bin}
               onClick={() => {
                 setBin(entry.id);
                 setQuery("");
@@ -166,46 +164,46 @@ export function WebWallStudio(props: Props) {
             </Button>
           ))}
         </div>
-        <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="min-w-0 space-y-2">
+        <div className={styles.cueDesk}>
+          <div className={styles.browser}>
             <Input type="search" aria-label={`Search ${activeBin}`} value={query}
-              placeholder={`Search ${activeBin}`} className="min-h-11 text-base sm:text-sm"
+              placeholder={`Search ${activeBin}`} className={styles.search}
               onChange={(event) => { setQuery(event.target.value); setLimit(CHUNK); }} />
-            {visible.length ? <ul className="grid max-h-[min(38dvh,19rem)] min-w-0 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-px sm:grid-cols-3 lg:max-h-none lg:overflow-visible">
-              {visible.slice(0, limit).map((cue) => (
-                <li key={cue.id} className="min-w-0">
-                  <button type="button" aria-pressed={chosenId === cue.id} disabled={sending}
-                    onClick={() => setChosenId(cue.id)}
-                    className="flex min-h-11 w-full min-w-0 flex-col items-stretch overflow-hidden rounded-lg border bg-background text-left hover:bg-muted focus-visible:outline-2 aria-pressed:border-primary aria-pressed:bg-muted disabled:opacity-60">
-                    <span className="grid aspect-video min-w-0 place-items-center overflow-hidden bg-muted px-1 text-center text-xs text-muted-foreground">
-                      {cue.visual?.kind === "image" ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img src={cue.visual.url} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-contain" />
-                      ) : <span className="line-clamp-2 wrap-anywhere">{cue.note}</span>}
-                    </span>
-                    <span className="block w-full truncate px-2 pt-1.5 text-sm font-medium">{cue.title}</span>
-                    <span className="block w-full truncate px-2 pb-1.5 text-xs text-muted-foreground">{cue.id === active ? "Set as wall cue" : cue.note}</span>
-                  </button>
-                </li>
-              ))}
-            </ul> : <p className="text-sm text-muted-foreground">{query ? "No cues match your search." : "No enabled cues in this bin."}</p>}
-            {limit < visible.length && <Button type="button" variant="outline" className="min-h-11"
-              onClick={() => setLimit((previous) => previous + CHUNK)}>Show more cues</Button>}
+            <div className={styles.cueScroller} tabIndex={0} aria-label={`${activeBin} cue list`}>
+              {visible.length ? <ul className={styles.cueGrid}>
+                {visible.slice(0, limit).map((cue) => (
+                  <li key={cue.id} className="min-w-0">
+                    <button type="button" aria-pressed={chosenId === cue.id} disabled={sending}
+                      onClick={() => setChosenId(cue.id)}
+                      className={styles.cue}>
+                      <span className={styles.thumb} aria-hidden="true">
+                        {cue.visual?.kind === "image" ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img src={cue.visual.url} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-contain" />
+                        ) : <span className="line-clamp-2 wrap-anywhere">{cue.note}</span>}
+                      </span>
+                      <span className="min-w-0 grow px-1.5 py-1">
+                        <span className="block truncate text-xs font-medium sm:text-sm" title={cue.title}>{cue.title}</span>
+                        <span className={styles.cueNote}>{cue.id === active ? "Set as wall cue" : cue.note}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul> : <p className="p-2 text-xs text-muted-foreground sm:text-sm">{query ? "No cues match your search." : "No enabled cues in this bin."}</p>}
+              {limit < visible.length && <Button type="button" variant="outline" className="mt-1 min-h-10 w-full whitespace-normal"
+                onClick={() => setLimit((previous) => previous + CHUNK)}>Show more cues</Button>}
+            </div>
           </div>
-          <div className="min-w-0 space-y-2 rounded-lg border p-3" aria-label="Cue preview">
-            <h3 className="font-semibold">Cue preview</h3>
-            {chosen ? <>
-              <Preview key={chosen.id} cue={chosen} />
-              <p className="text-sm font-medium wrap-anywhere">{chosen.title}</p>
-              <p className="text-xs text-muted-foreground wrap-anywhere">{chosen.note} · Preview only</p>
-              {props.canTake && <Button type="button" className="min-h-11 w-full whitespace-normal sm:w-auto"
-                disabled={sending || chosen.id === active} onClick={() => void take()}>
-                {sending ? "Sending…" : chosen.id === active ? "Already selected" : "Take to wall"}
-              </Button>}
-            </> : <p className="text-sm text-muted-foreground">Choose a cue to open its preview.</p>}
-            <p role={notice?.kind === "problem" ? "alert" : "status"} className={notice ? "text-sm wrap-anywhere" : "sr-only"}>{notice?.message}</p>
+          <div className={styles.selection} aria-label="Cue preview">
+            <h3 className="min-w-0 truncate text-xs font-semibold sm:text-sm" title={chosen?.title}>{chosen ? `${chosen.title} · Preview only` : "Cue preview"}</h3>
+            {chosen ? <Preview key={chosen.id} cue={chosen} /> : <div className={styles.placeholder}>Choose a cue to preview.</div>}
+            {props.canTake && <Button type="button" className={styles.take}
+              disabled={!chosen || sending || chosen.id === active} onClick={() => void take()}>
+              {sending ? "Sending…" : chosen && chosen.id === active ? "Already selected" : "Take to wall"}
+            </Button>}
           </div>
         </div>
+        <p role={notice?.kind === "problem" ? "alert" : "status"} className={notice ? styles.notice : "sr-only"}>{notice?.message}</p>
       </section>
     </section>
   );
