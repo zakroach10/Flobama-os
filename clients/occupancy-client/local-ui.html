@@ -183,6 +183,13 @@ body.wall-dashboard{overflow:hidden}
 .stage-point{position:absolute;pointer-events:none;width:36px;height:36px;border-radius:50%;border:3px solid #78e0b6;box-shadow:0 0 1px 2px #111;transform:translate(-50%,-50%)}
 .stage-point[data-lock=holding]{border-color:#ffc57a}
 @media(max-width:780px){#stagePanel .stage-grid{grid-template-columns:1fr}}
+.settings-group{max-width:860px;display:grid;gap:14px}
+.settings-heading h2{margin:0 0 4px;font-size:20px}.settings-heading p{margin:0;color:var(--muted)}
+.settings-nav{margin-bottom:18px}.settings-nav .button{min-height:38px}
+.settings-list .settings-row:first-child{padding-top:0}.settings-list .settings-row:last-child{padding-bottom:0;border-bottom:0}
+.settings-disclosure summary{font-weight:650;cursor:pointer}.settings-disclosure[open] summary{margin-bottom:12px}
+.settings-actions{margin:12px 0}.settings-row .actions{margin-top:8px}
+@media(max-width:680px){.settings-list .settings-row,.settings-disclosure .settings-row{flex-wrap:wrap}.settings-group .runner-fields{grid-template-columns:1fr}}
 </style></head><body><div class="shell"><aside class="sidebar">
 <div class="brand"><div class="logo">F</div><div><h1>FloBama OS</h1><p class="sub">Venue desktop</p></div></div>
 <button class="nav active" data-page="dashboard">Overview</button>
@@ -235,36 +242,23 @@ body.wall-dashboard{overflow:hidden}
 <h2 class="section-title">Rotation queue</h2><div id="wallQueue" class="wall-queue"></div>
 <p class="hint">The local queue below is available on the designated Runner Mac only. The remote venue controls above work from any authorized station. The queue reflects the Runner schedule. It is not a captured OBS program feed: live timers, audience tools, hosted effects, overrides and local playback may change the actual display. Use the existing wall controls to change rotation safely.</p>
 </section>
-<section id="settingsPanel" hidden><div class="panel">
-<div class="settings-row" id="ndiSettingsRow"><div><h3>NDI camera helper</h3><p id="settingsHelper">Required for AI camera analysis only.</p></div><button class="button" id="repairNDI">Set up / repair NDI</button></div>
-<div class="settings-row" id="roomControlRow" hidden><div><h3>External camera controls</h3><p id="roomControlStatus" role="status">Applies to the updated Mac Camera connector on this Mac; previews are unaffected.</p></div><label><input id="roomControlBlock" type="checkbox" disabled> Block external control</label></div>
-<div class="settings-row" id="roomWorkerRow" hidden><div>
-<h3>Room View camera worker</h3>
-<p id="roomWorkerVersions">Checking the booth worker…</p>
-<p id="roomWorkerMessage" role="status">Updates only Room View. Ecamm and the LED wall stay running.</p>
-<div class="actions"><label>NDI camera <select class="venue-input" id="roomWorkerSource"><option value="">Choose the booth camera</option></select></label>
-<button class="button" id="roomWorkerRefresh">Refresh status</button>
-<button class="button primary" id="roomWorkerInstall" disabled>Update Room View worker</button></div>
-</div></div>
-<div class="settings-row"><div><h3>Venue controls</h3><p>Native account session; permissions are managed by FloBama OS.</p></div><button class="button" data-module="admin">Venue settings</button></div>
-</div>
-<section class="panel" id="runnerSetupPanel" style="margin-top:16px" hidden>
-<h2>LED Wall · Local Runner setup</h2>
-<p class="hint" id="runnerSetupStatus">Load existing Mac settings or create a pairing code. Start the built-in Runner only when it is safe to resume wall playback; do not also open the standalone Runner.</p>
-<div class="actions" style="margin:14px 0"><button class="button" data-module="wall">Screens / create pairing code</button><button class="button" id="loadRunnerSetup">Load settings</button></div>
-<div id="runnerSetupFields" class="runner-fields">
-<label>Runner name<input id="runnerLabel" maxlength="100" value="FloBama Local Runner"></label>
-<label>OBS WebSocket host<input id="runnerObsHost" maxlength="120" value="127.0.0.1"></label>
-<label>OBS WebSocket port<input id="runnerObsPort" type="number" min="1" max="65535" value="4455"></label>
-<label>OBS password <input id="runnerObsPass" type="password" maxlength="512" placeholder="Leave blank to keep saved password" autocomplete="off"></label>
-<label>New 8-character device pairing code<input id="runnerPairCode" maxlength="12" placeholder="Only for first setup or re-pair" autocomplete="off"></label>
-</div>
-<p class="hint">The wall stays at the existing local port. Setup never restarts a running show. Stop Local Runner outside show time before saving changes; then start it here.</p>
-<div class="actions" style="margin-top:14px"><button class="button primary" id="saveRunnerSetup">Save setup</button><button class="button" id="openRunner">Start Local Runner</button></div>
-<p class="hint">OBS Browser Source: <code id="runnerWallUrl">http://127.0.0.1:4173/wall</code></p>
-</section>
-<section id="directWallPanel" class="panel" style="margin-top:16px" hidden>
-<h2>Direct LED output (no OBS)</h2>
+<section id="settingsPanel" hidden>
+<nav class="studio-tabs settings-nav" aria-label="Desktop settings">
+<button class="button" type="button" data-settings="mac" aria-current="page" aria-controls="settingsMac">This Mac</button>
+<button class="button" type="button" data-settings="wall" aria-controls="settingsWall" hidden>LED Wall</button>
+<button class="button" type="button" data-settings="cameras" aria-controls="settingsCameras" hidden>Cameras</button>
+</nav>
+<section id="settingsMac" class="settings-group" data-settings-panel="mac">
+<div class="settings-heading"><h2>This Mac</h2><p>Updates and support for this computer.</p></div>
+<div class="panel settings-list">
+<div class="settings-row"><div><h3>App updates</h3><p>Check for a new version of the Mac app.</p></div><button class="button" id="settingsUpdates">Open updates</button></div>
+<div class="settings-row" id="settingsSupportRow" hidden><div><h3>Troubleshooting</h3><p>See connection status or copy a support summary.</p></div><button class="button" id="settingsDiagnostics">Connection &amp; logs</button></div>
+<div class="settings-row" id="settingsAdminRow" hidden><div><h3>Venue administration</h3><p>Manage venue-wide settings rather than settings on this Mac.</p></div><button class="button" data-module="admin">Open venue administration</button></div>
+</div></section>
+<section id="settingsWall" class="settings-group" data-settings-panel="wall" hidden>
+<div class="settings-heading"><h2>LED Wall</h2><p>Display and playback settings for the Mac that runs the wall.</p></div>
+<section id="directWallPanel" class="panel" hidden>
+<h2>LED display</h2>
 <p class="hint">Open the paired Local Runner player on an extended display attached to this Mac. It does not render OBS-only scenes. Check the display and audio before using it live.</p>
 <div class="actions" style="margin:12px 0">
 <label>Display <select class="venue-input" id="directWallDisplay"><option value="">Choose a display</option></select></label>
@@ -275,7 +269,42 @@ body.wall-dashboard{overflow:hidden}
 <button class="button" id="directWallStartup" disabled>Open 3DTV at startup</button>
 <p class="hint" id="directWallStartupStatus">Startup is off. Select the extended 3DTV display to set it up.</p>
 <p class="hint" id="directWallStatus" role="status"></p>
-</section></section>
+</section><section class="panel" id="runnerSetupPanel" hidden>
+<h2>LED Wall Local Runner</h2>
+<div class="actions settings-actions"><button class="button" id="openRunner">Start Local Runner</button></div>
+<p class="hint" id="runnerSetupStatus" role="status">Start only when it is safe to resume playback. Do not run the standalone Runner at the same time.</p>
+<details class="settings-disclosure"><summary>Pairing and OBS connection</summary>
+<div class="actions" style="margin:14px 0"><button class="button" data-module="wall">Screens / create pairing code</button><button class="button" id="loadRunnerSetup">Load settings</button></div>
+<div id="runnerSetupFields" class="runner-fields">
+<label>Runner name<input id="runnerLabel" maxlength="100" value="FloBama Local Runner"></label>
+<label>OBS WebSocket host<input id="runnerObsHost" maxlength="120" value="127.0.0.1"></label>
+<label>OBS WebSocket port<input id="runnerObsPort" type="number" min="1" max="65535" value="4455"></label>
+<label>OBS password <input id="runnerObsPass" type="password" maxlength="512" placeholder="Leave blank to keep saved password" autocomplete="off"></label>
+<label>New 8-character device pairing code<input id="runnerPairCode" maxlength="12" placeholder="Only for first setup or re-pair" autocomplete="off"></label>
+</div>
+<p class="hint">The wall stays at the existing local port. Setup never restarts a running show. Stop Local Runner outside show time before saving changes; then start it here.</p>
+<div class="actions" style="margin-top:14px"><button class="button primary" id="saveRunnerSetup">Save setup</button></div>
+<p class="hint">OBS Browser Source: <code id="runnerWallUrl">http://127.0.0.1:4173/wall</code></p>
+</details></section>
+</section>
+<section id="settingsCameras" class="settings-group" data-settings-panel="cameras" hidden>
+<div class="settings-heading"><h2>Cameras</h2><p>Manage remote camera controls and the Room View connection on this Mac.</p></div>
+<div class="panel settings-list" id="settingsRoomControls" hidden>
+<div class="settings-row" id="roomControlRow" hidden><div><h3>External camera controls</h3><p id="roomControlStatus" role="status">Applies to the updated Mac Camera connector on this Mac; previews are unaffected.</p></div><label><input id="roomControlBlock" type="checkbox" disabled> Block external control</label></div>
+<div class="settings-row" id="roomWorkerRow" hidden><div>
+<h3>Room View camera worker</h3>
+<p id="roomWorkerVersions">Checking the booth worker…</p>
+<p id="roomWorkerMessage" role="status">Updates only Room View. Ecamm and the LED wall stay running.</p>
+<div class="actions"><label>NDI camera <select class="venue-input" id="roomWorkerSource"><option value="">Choose the booth camera</option></select></label>
+<button class="button" id="roomWorkerRefresh">Refresh status</button>
+<button class="button primary" id="roomWorkerInstall" disabled>Update Room View worker</button></div>
+</div></div>
+</div>
+<details class="panel settings-disclosure" id="settingsNdiDetails" hidden><summary>Advanced camera setup</summary>
+<div class="settings-row" id="ndiSettingsRow"><div><h3>NDI camera helper</h3><p id="settingsHelper">Set up local NDI support for Stage Director.</p></div><button class="button" id="repairNDI">Set up / repair NDI</button></div>
+</details>
+</section>
+</section>
 <section id="stagePanel" hidden>
   <section class="panel">
     <h2>Two-camera rehearsal</h2>
@@ -303,27 +332,38 @@ body.wall-dashboard{overflow:hidden}
 <script>
 const $=id=>document.getElementById(id);
 let activePage="dashboard",initialPageChosen=false;
-let current=null,inFlight=false;
+let current=null,inFlight=false,settingsSection="mac";
+function selectSettingsSection(section){
+ const selected=document.querySelector('[data-settings="'+section+'"]');
+ settingsSection=selected&&!selected.hidden?section:"mac";
+ document.querySelectorAll("[data-settings]").forEach(b=>{
+  if(b.dataset.settings===settingsSection)b.setAttribute("aria-current","page");
+  else b.removeAttribute("aria-current");
+ });
+ document.querySelectorAll("[data-settings-panel]").forEach(p=>p.hidden=p.dataset.settingsPanel!==settingsSection);
+}
+document.querySelectorAll("[data-settings]").forEach(b=>b.onclick=()=>selectSettingsSection(b.dataset.settings));
 function showPage(page){
  if(page==="wall"&&!current?.desktop?.modules?.includes("wall"))return;
  if(page==="stage"&&!current?.stageAllowed)return;
- if(page==="settings"&&!current?.desktop?.localSettings&&!!current?.desktop?.configureRunner)return;
+ if(page==="settings"&&!(current?.desktop?.localSettings||current?.desktop?.configureRunner))return;
  if(activePage==="stage"&&page!=="stage")window.stageUI?.stop();
  activePage=page;
  if(page!=="wall")window.venueUI?.close();
  for(const name of ["dashboard","settings","wall","stage"])$(name+"Panel").hidden=page!==name||name==="wall";
  document.querySelectorAll(".nav[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
  text("pageTitle",{dashboard:"Venue overview",wall:"LED Wall",settings:"Desktop settings",stage:"Stage Director"}[page]);
- text("pageSubtitle",{dashboard:"FloBama Music Hall · Mac control station",wall:"Live production · FloBama Music Hall",settings:"Local modules and connection",stage:"Off-air rehearsal · local on this Mac"}[page]);
+ text("pageSubtitle",{dashboard:"FloBama Music Hall · Mac control station",wall:"Live production · FloBama Music Hall",settings:"Settings for this computer",stage:"Off-air rehearsal · local on this Mac"}[page]);
  if(page==="wall")window.venueUI?.open("wall");
  if(page==="settings"&&current?.desktop?.configureRunner)void refreshDirectWall();
- if(page==="settings"){void updateRoomControl("read");if(current?.roomWorkerAllowed)void control("roomWorkerStatus");}
+ if(page==="settings"){selectSettingsSection(settingsSection);void updateRoomControl("read");if(current?.roomWorkerAllowed)void control("roomWorkerStatus");}
 }
 async function updateRoomControl(operation){
  const native=window.webkit?.messageHandlers?.roomViewExternalControl;
  const modules=current?.desktop?.modules||[];
  const row=$("roomControlRow"), toggle=$("roomControlBlock");
  row.hidden=!native||!modules.includes("admin")||!modules.includes("cameras");
+ syncCameraSettings(current);
  if(row.hidden)return;
  toggle.disabled=true;
  try{
@@ -455,6 +495,11 @@ function fillRunnerSetup(value){
  text("runnerWallUrl","http://127.0.0.1:"+value.bindPort+"/wall");
 }
 $("repairNDI").onclick=()=>{if(confirm("Restart the desktop to set up the optional NDI SDK?"))control("repairNDI");};
+function syncCameraSettings(s){
+ const controlsAvailable=Boolean(s?.roomWorkerAllowed||!$("roomControlRow").hidden);
+ $("settingsRoomControls").hidden=!controlsAvailable;
+ document.querySelector('[data-settings="cameras"]').hidden=!(s?.stageAllowed||controlsAvailable);
+}
 function renderDesktop(s){
  const r=s.runner,a=s.desktop;
  window.venueUI?.check(a);
@@ -471,7 +516,14 @@ function renderDesktop(s){
  document.querySelectorAll('[data-page="settings"]').forEach(b=>b.hidden=!(a?.localSettings||a?.configureRunner));
  $("runnerOverview").hidden=!a?.runnerStatus;
  $("shortcutTitle").hidden=$("shortcutGrid").hidden=!a?.modules?.includes("server");
- $("ndiSettingsRow").hidden=!s.stageAllowed;
+ $("ndiSettingsRow").hidden=$("settingsNdiDetails").hidden=!s.stageAllowed;
+ $("settingsSupportRow").hidden=!a?.localSettings;
+ $("settingsAdminRow").hidden=!a?.modules?.includes("admin");
+ document.querySelector('[data-settings="wall"]').hidden=!a?.configureRunner;
+ const roomControlAvailable=window.webkit?.messageHandlers?.roomViewExternalControl&&a?.modules?.includes("admin")&&a?.modules?.includes("cameras");
+ if(!roomControlAvailable)$("roomControlRow").hidden=true;
+ syncCameraSettings(s);
+ selectSettingsSection(settingsSection);
  $("runnerSetupPanel").hidden=$("directWallPanel").hidden=!a?.configureRunner;
  $("roomWorkerRow").hidden=!s.roomWorkerAllowed;
  $("diagnostics").hidden=!a?.localSettings;
@@ -535,6 +587,7 @@ function renderWall(w){
 }
 function text(id,value){$(id).textContent=value;}
 $("updates").onclick=()=>{$("updateform").classList.add("open");renderUpdate(current?.update)};
+$("settingsUpdates").onclick=()=>$("updates").click();
 $("closeUpdate").onclick=()=>$("updateform").classList.remove("open");
 $("checkUpdate").onclick=()=>control("updateCheck");
 $("installUpdate").onclick=()=>{const version=current?.update?.available;if(version)control("updateInstall",{version});};
@@ -550,6 +603,7 @@ function diagnostics(){
  return ["FloBama OS v"+(current?.update?.current||"0.6.5"),"Local dashboard: "+(current?"connected":"disconnected"),"NDI helper: "+(current?.helperAvailable?"available":"unavailable"),"Runner port: "+(current?.runnerPort||4173)].join("\n");
 }
 $("diagnostics").onclick=()=>{$("diagnosticsform").classList.add("open");text("diagnosticSummary",diagnostics());text("diagnosticMessage","");$("runnerPort").value=current?.runnerPort??4173};
+$("settingsDiagnostics").onclick=()=>$("diagnostics").click();
 $("closeDiagnostics").onclick=()=>$("diagnosticsform").classList.remove("open");
 $("openLogs").onclick=()=>{
  if(window.webkit?.messageHandlers?.openLogs){window.webkit.messageHandlers.openLogs.postMessage("open");return;}
