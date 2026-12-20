@@ -190,6 +190,48 @@ body.wall-dashboard{overflow:hidden}
 .settings-disclosure summary{font-weight:650;cursor:pointer}.settings-disclosure[open] summary{margin-bottom:12px}
 .settings-actions{margin:12px 0}.settings-row .actions{margin-top:8px}
 @media(max-width:680px){.settings-list .settings-row,.settings-disclosure .settings-row{flex-wrap:wrap}.settings-group .runner-fields{grid-template-columns:1fr}}
+
+/* Desktop chrome only. Leave the player and its transport geometry alone. */
+:root{
+  --bg:#191b24;--panel:#242937;--line:#454b59;--muted:#b5bac9;--text:#f5f4f7;
+  --flo-chrome:#242a39;--flo-panel:#292e3c;--flo-divider:#4a5161;
+  --flo-nav-active:#45435a;
+}
+body{background:linear-gradient(146deg,#2b384b 0%,#191b24 54%,#402824 100%)}
+.shell>.sidebar{
+  background:linear-gradient(160deg,#303d50 0%,#242a39 52%,#30272e 100%);
+  border-color:var(--flo-divider)
+}
+.shell>main>header{
+  border-bottom:1px solid var(--flo-divider);
+  padding-bottom:8px
+}
+.shell .nav.active{
+  color:var(--text);background:var(--flo-nav-active);
+  box-shadow:inset 0 0 0 1px #9a91b452
+}
+.shell .panel,.shell .studio-right{
+  background:var(--flo-panel);
+  border-color:var(--flo-divider)
+}
+.shell :is(button,.button):focus-visible{
+  outline:2px solid #e5c4fc;outline-offset:2px
+}
+@supports (background:color-mix(in srgb,#fff 80%,transparent)){
+  .shell>.sidebar{
+    background:linear-gradient(160deg,#536c8e30 0%,transparent 52%,#a85d4838 100%),
+      color-mix(in srgb,var(--flo-chrome) 87%,transparent)
+  }
+  .shell .panel,.shell .studio-right{
+    background:color-mix(in srgb,var(--flo-panel) 88%,transparent);
+    box-shadow:inset 0 1px 0 #ffffff0b,0 8px 22px #100d1828
+  }
+}
+@media(prefers-reduced-transparency:reduce){
+  body{background:var(--bg)}
+  .shell>.sidebar{background:var(--flo-chrome)}
+  .shell .panel,.shell .studio-right{background:var(--flo-panel)}
+}
 </style></head><body><div class="shell"><aside class="sidebar">
 <div class="brand"><div class="logo">F</div><div><h1>FloBama OS</h1><p class="sub">Venue desktop</p></div></div>
 <button class="nav active" data-page="dashboard">Overview</button>
