@@ -24,8 +24,9 @@ import { signOutAction, signOutWallOpsAction } from "@/actions/records";
 import { FlobamaLogo } from "@/components/brand/flobama-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { isAudienceOnlyShell, isWallOpsShell, STAFF_MENUS, type StaffMenuId } from "@/lib/auth/menus";
+import { isAudienceOnlyShell, isWallOpsShell, menuForPath, type StaffMenuId } from "@/lib/auth/menus";
 import { cn } from "@/lib/utils";
+import { staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
 import { useState } from "react";
 
 const MENU_ICONS = {
@@ -54,44 +55,45 @@ function NavLinks({
   className?: string;
   menus: readonly StaffMenuId[];
 }) {
-  const pathname = usePathname();
-  const enabled = new Set(menus);
-  const items = STAFF_MENUS.filter((item) => enabled.has(item.id));
+  const current = menuForPath(usePathname());
   return (
-    <nav className={cn("flex flex-col gap-1", className)} aria-label="Staff">
-      {items.map((item) => {
-        const external = Boolean(item.external);
-        const active = !external && (pathname === item.href || pathname.startsWith(`${item.href}/`));
-        const Icon = MENU_ICONS[item.id];
-        const className = cn(
-          "flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
-          active
-            ? "bg-sidebar-accent text-sidebar-accent-foreground"
-            : "text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
-        );
-        if (external) {
-          return (
-            <a
-              key={item.href}
-              href={item.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onNavigate}
-              className={className}
-            >
-              <Icon className="size-4 shrink-0" aria-hidden />
-              <span className="flex-1">{item.label}</span>
-              <ExternalLinkIcon className="size-3.5 shrink-0 opacity-70" aria-hidden />
-            </a>
-          );
-        }
-        return (
-          <Link key={item.href} href={item.href} onClick={onNavigate} className={className}>
-            <Icon className="size-4 shrink-0" aria-hidden />
-            {item.label}
-          </Link>
-        );
-      })}
+    <nav className={cn("flex flex-col gap-4", className)} aria-label="FloBama workspace">
+      {staffSidebarSections(menus).map(({ title, items }) => (
+        <div key={title} role="group" aria-label={title}>
+          {title !== "Overview" && (
+            <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-sidebar-foreground/65">{title}</p>
+          )}
+          <ul className="space-y-0.5">
+            {items.map((item) => {
+              const active = !item.external && current === item.id;
+              const Icon = MENU_ICONS[item.id];
+              const row = cn(
+                "flex min-h-11 items-center gap-2.5 rounded-md border-l-2 border-transparent px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] md:min-h-9",
+                active
+                  ? "border-l-primary bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
+              );
+              return (
+                <li key={item.id}>
+                  {item.external ? (
+                    <a href={item.href} target="_blank" rel="noopener noreferrer" onClick={onNavigate} className={row}>
+                      <Icon className="size-4 shrink-0" aria-hidden />
+                      <span className="flex-1">{item.label}</span>
+                      <span className="sr-only"> (opens in a new tab)</span>
+                      <ExternalLinkIcon className="size-3.5 shrink-0 opacity-70" aria-hidden />
+                    </a>
+                  ) : (
+                    <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={row}>
+                      <Icon className="size-4 shrink-0" aria-hidden />
+                      <span>{item.label}</span>
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }
@@ -108,19 +110,8 @@ function Brand({ homeHref }: { homeHref: string }) {
 }
 
 function mobileSection(pathname: string) {
-  if (pathname.startsWith("/programming") || pathname.startsWith("/events")) return "Programming";
-  if (pathname.startsWith("/booking")) return "Booking";
-  if (pathname.startsWith("/social")) return "Social";
-  if (pathname.startsWith("/audience")) return "Audience";
-  if (pathname.startsWith("/ticketing")) return "Ticketing";
-  if (pathname.startsWith("/artists")) return "Artists";
-  if (pathname.startsWith("/settings")) return "Settings";
-  if (pathname.startsWith("/server")) return "Server Station";
-  if (pathname.startsWith("/screens")) return "Screens";
-  if (pathname.startsWith("/cameras")) return "Cameras";
-  if (pathname.startsWith("/production")) return "Production";
-  if (pathname.startsWith("/dashboard")) return "Dashboard";
-  return "Staff OS";
+  const menu = menuForPath(pathname);
+  return menu ? staffSidebarLabel(menu) : "FloBama OS";
 }
 
 function AccountFooter({
@@ -134,9 +125,8 @@ function AccountFooter({
 }) {
   return (
     <div className="border-t border-sidebar-border px-3 py-3 text-xs text-sidebar-foreground/70">
-      <p className="truncate font-medium text-sidebar-foreground">{venueName}</p>
-      <p className="truncate">{userLabel}</p>
-      <p className="truncate">{roleLabel}</p>
+      <p className="truncate font-medium text-sidebar-foreground">{userLabel}</p>
+      <p className="mt-0.5 truncate">{roleLabel} · {venueName}</p>
       <form action={signOutAction} className="mt-2">
         <button
           type="submit"
@@ -306,7 +296,7 @@ export function AppShell({
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger
               render={
-                <Button variant="outline" size="icon" aria-label="Open navigation" />
+                <Button variant="outline" size="icon" aria-label="Open workspace menu" />
               }
             >
               <MenuIcon />
