@@ -5,8 +5,7 @@ import { SERVER_STATION_STAFF_COOKIE } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { loginSchema, passwordResetRequestSchema } from "@/lib/validation/schemas";
-import { safeInternalPath } from "@/lib/auth/redirects";
-import { firstMenuHref, hasMenu, menuForPath } from "@/lib/auth/menus";
+import { safeInternalPath, staffSignInDestination } from "@/lib/auth/redirects";
 import { getStaffContext } from "@/lib/auth/staff";
 import { getSiteUrl, isSupabaseConfigured } from "@/lib/env";
 
@@ -37,19 +36,9 @@ export async function signInAction(formData: FormData): Promise<AuthActionResult
   });
   if (error) return { ok: false, message: error.message };
 
-  const requested = safeInternalPath(parsed.data.next, "/dashboard");
   const context = await getStaffContext();
-  if (requested === "/desktop") redirect("/desktop");
-  if (context.status === "ok") {
-    const home = firstMenuHref(context.menus) ?? "/no-menus";
-    const menu = menuForPath(requested);
-    if (menu && hasMenu(context.menus, menu)) {
-      redirect(requested);
-    }
-    redirect(home);
-  }
-
-  redirect(requested);
+  if (context.status === "ok") redirect(staffSignInDestination(context.menus, parsed.data.next));
+  redirect(safeInternalPath(parsed.data.next, "/dashboard"));
 }
 
 export async function requestPasswordResetAction(formData: FormData): Promise<AuthActionResult> {

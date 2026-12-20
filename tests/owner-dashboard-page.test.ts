@@ -1,0 +1,64 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import DashboardPage from "../src/app/(staff)/dashboard/page";
+
+const stub = vi.hoisted(() => ({
+  role: "admin",
+  menus: ["dashboard", "programming", "screens", "cameras"],
+  wallError: null as string | null,
+}));
+vi.mock("@/lib/auth/staff", () => ({ getStaffContext: async () => ({
+  status: "ok", role: stub.role, menus: stub.menus, venue: { id: "venue", name: "FloBama", timezone: "America/Chicago" },
+}) }));
+vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({}) }));
+vi.mock("@/lib/cameras/room-view-session", () => ({ roomViewHostEnabled: () => true, roomViewDeviceReady: () => false }));
+vi.mock("@/lib/queries/cameras", () => ({ listCameraDevices: async () => ({ devices: [] }), listCameraSources: async () => ({ cameras: [] }) }));
+vi.mock("@/lib/queries/display-devices", () => ({ listStaffDisplayDevices: async () => ({ devices: [] }) }));
+vi.mock("@/lib/queries/led-wall", () => ({
+  listLedWallScenes: async () => ({ scenes: [], error: stub.wallError }),
+  getLedWallRuntime: async () => ({ runtime: null }),
+  getLedWallAgentStatus: async () => ({ agent: { lastSeenAt: null, programScene: null } }),
+}));
+vi.mock("@/lib/queries/dashboard", () => ({ loadDashboard: async () => ({ data: {
+  today: [], upcoming: [{ id: "next", title: "Next test show", status: "published", starts_at: "2099-01-01T01:00:00Z", ends_at: "2099-01-01T03:00:00Z", event_artists: [] }],
+  nextSevenCount: 1, upcomingDraftCount: 1, activeArtistCount: 1,
+  draftEvents: [{ id: "draft", title: "Draft to review", starts_at: "2099-01-01T03:00:00Z" }],
+  liveMusicMissingArtists: [], artistsMissingLogos: [],
+} }) }));
+vi.mock("@/components/dashboard/dashboard-room-view", () => ({ DashboardRoomView: () => "Room View fixture" }));
+vi.mock("@/components/dashboard/led-wall-control", () => ({ LedWallControl: () => "Wall scenes fixture" }));
+vi.mock("@/components/print/export-week-social-button", () => ({ ExportWeekSocialButton: () => "Export fixture" }));
+vi.mock("@/components/print/print-week-flyer-button", () => ({ PrintWeekFlyerButton: () => "Print fixture" }));
+
+async function dashboardMarkup() {
+  Reflect.set(globalThis, "React", React);
+  try { return renderToStaticMarkup(await DashboardPage()); }
+  finally { Reflect.deleteProperty(globalThis, "React"); }
+}
+
+it("puts Today, next show and wall status ahead of tools and exports", async () => {
+  const markup = await dashboardMarkup();
+  const markers = ["Next test show", "LED Wall connection not confirmed", "Needs attention", "Room View fixture", "Reports and exports", "Print fixture"];
+  const indexes = markers.map((label) => markup.indexOf(label));
+  expect(indexes.every((index) => index >= 0)).toBe(true);
+  expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+});
+
+it("does not show raw errors or action links to areas the account cannot open", async () => {
+  stub.role = "viewer";
+  stub.menus = ["dashboard"];
+  stub.wallError = "An internal schema error";
+  try {
+    const markup = await dashboardMarkup();
+    expect(markup).toContain("LED Wall status unavailable");
+    expect(markup).not.toContain(stub.wallError);
+    for (const label of ['href="/screens"', 'href="/programming', "Room View fixture", "Wall scenes fixture"]) {
+      expect(markup).not.toContain(label);
+    }
+  } finally {
+    stub.role = "admin";
+    stub.menus = ["dashboard", "programming", "screens", "cameras"];
+    stub.wallError = null;
+  }
+});

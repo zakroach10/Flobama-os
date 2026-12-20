@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LoginForm } from "@/components/auth/auth-forms";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { isSupabaseConfigured, missingPublicEnvNames } from "@/lib/env";
@@ -19,11 +20,18 @@ export default async function RootLoginPage({
     return <SetupRequired missing={missingPublicEnvNames()} />;
   }
   const params = await searchParams;
-  const nextPath = safeInternalPath(params.next, "/dashboard");
+  const nextPath = safeInternalPath(params.next, "");
 
   return (
-    <AuthFrame title="Sign in" subtitle="Staff access only. There is no public registration." showBackToLogin={false}>
+    <AuthFrame title={nextPath === "/production" ? "Production sign-in" : "Sign in"} subtitle="Staff access only. There is no public registration." showBackToLogin={false}>
       <LoginForm nextPath={nextPath} />
+      {!nextPath || nextPath === "/production" ? (
+        <p className="mt-4 text-center text-sm">
+          <Link className="text-primary hover:underline" href={nextPath ? "/" : "/?next=%2Fproduction"}>
+            {nextPath ? "Back to general sign-in" : "Production sign-in for booth staff"}
+          </Link>
+        </p>
+      ) : null}
     </AuthFrame>
   );
 }

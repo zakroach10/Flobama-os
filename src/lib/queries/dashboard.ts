@@ -157,8 +157,8 @@ export async function loadDashboard(
         .select(EVENT_SELECT)
         .eq("venue_id", venueId)
         .is("archived_at", null)
-        .neq("status", "cancelled")
-        .gte("ends_at", nowIso)
+        .eq("status", "published")
+        .gt("starts_at", nowIso)
         .order("starts_at", { ascending: true })
         .limit(6),
       client

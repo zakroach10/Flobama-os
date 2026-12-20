@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getStaffContext } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { loadDashboard, type MissingLogoArtist } from "@/lib/queries/dashboard";
+import { loadDashboard } from "@/lib/queries/dashboard";
 import { artistNames } from "@/lib/queries/events";
 import { getLedWallAgentStatus, getLedWallRuntime, listLedWallScenes } from "@/lib/queries/led-wall";
 import { listStaffDisplayDevices } from "@/lib/queries/display-devices";
@@ -9,8 +9,8 @@ import { listCameraDevices, listCameraSources } from "@/lib/queries/cameras";
 import { dashboardRoomSources } from "@/lib/cameras/dashboard-room-view";
 import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 import { formatVenueDate, formatVenueTime, formatVenueTodayHeading } from "@/lib/timezone";
-import { canConfigureCameraConnector, canConfigureLedWall, canManageProgramming, canManageScreensControls } from "@/lib/auth/permissions";
-import { LED_WALL_SQL, type EventStatus } from "@/lib/constants";
+import { authorizeLedWallActivate, canConfigureCameraConnector, canManageProgramming, canManageScreensControls } from "@/lib/auth/permissions";
+import { type EventStatus } from "@/lib/constants";
 import { describeLedRunnerLink, freshestLedRunner } from "@/lib/display-devices/types";
 import { isAgentStale, ledSceneKindLabel } from "@/lib/screens/led-wall";
 import { Button } from "@/components/ui/button";
@@ -20,13 +20,15 @@ import { ExportWeekSocialButton } from "@/components/print/export-week-social-bu
 import { PrintWeekFlyerButton } from "@/components/print/print-week-flyer-button";
 import { StatusBadge } from "@/components/status-badge";
 import { redirect } from "next/navigation";
+import { ownerProgrammingAttention, ownerShowSummary } from "@/lib/dashboard/owner-overview";
+import type { EventRow } from "@/lib/queries/events";
+import type { DashboardLedScene } from "@/components/dashboard/led-wall-control";
 
 export const dynamic = "force-dynamic";
 
 const TODAY_CAP = 5;
 const UPCOMING_CAP = 5;
-const ATTENTION_CAP = 2;
-const MISSING_LOGO_CAP = 8;
+const ATTENTION_CAP = 6;
 
 export default async function DashboardPage() {
   const context = await getStaffContext();
@@ -50,11 +52,14 @@ export default async function DashboardPage() {
   const roomCameras = room ? dashboardRoomSources(room[0].cameras, room[1].devices) : [];
   const ledMissing = scenesRes.missingTable || runtimeRes.missingTable || agentRes.missingTable;
   const ledError = scenesRes.error || runtimeRes.error || agentRes.error;
-  const ledScenes = scenesRes.scenes
+  const ledScenes: DashboardLedScene[] = scenesRes.scenes
     .filter((scene) => scene.enabled)
     .map((scene) => ({
       id: scene.id,
       title: scene.title,
+      preview: scene.kind === "media" && scene.storage_path && scene.public_url?.startsWith("https://") &&
+        (scene.media_kind === "image" || scene.media_kind === "video")
+        ? { kind: scene.media_kind, url: scene.public_url } : undefined,
       detail: ledSceneKindLabel({
         kind: scene.kind,
         mediaKind: scene.media_kind,
@@ -69,146 +74,133 @@ export default async function DashboardPage() {
     userId: context.userId,
     wallOpsUserId: context.venue.wall_ops_user_id,
   });
-  const canProgram = canManageProgramming(context.role);
-
+  const canOpenSchedule = context.menus.includes("programming");
+  const canOpenScreens = context.menus.includes("screens");
+  const canOpenArtists = context.menus.includes("artists");
+  const canProgram = canOpenSchedule && canManageProgramming(context.role);
+  const now = new Date();
+  const timeZone = context.venue.timezone;
   const today = data?.today ?? [];
   const upcoming = data?.upcoming ?? [];
-  const drafts = data?.draftEvents ?? [];
-  const missingArtists = data?.liveMusicMissingArtists ?? [];
-  const missingLogos = data?.artistsMissingLogos ?? [];
-  const attentionCount = drafts.length + missingArtists.length;
-  const thisWeekMissing = missingLogos.filter((row) => row.bucket === "this_week");
-  const upcomingMissing = missingLogos.filter((row) => row.bucket === "upcoming");
+  const { inProgress, next } = ownerShowSummary(today, upcoming, now);
+  const attention = data ? ownerProgrammingAttention(data) : [];
+  const wallIssue = ledMissing ? {
+    title: "LED Wall isn’t set up yet",
+    detail: "Ask your FloBama admin to finish setup before sending visuals.",
+  } : ledError || devicesRes.error ? {
+    title: "LED Wall status unavailable",
+    detail: "Check the wall at the venue before sending another change.",
+  } : !runner.online ? {
+    title: "LED Wall connection not confirmed",
+    detail: "The wall may still be playing locally. Ask the booth to check the connection.",
+  } : null;
+
+  const rowsFor = (events: EventRow[], includeDay = false) => events.map((event) => ({
+    id: event.id,
+    href: canOpenSchedule ? `/programming/${event.id}` : undefined,
+    title: event.title,
+    detail: [
+      includeDay ? formatVenueDate(event.starts_at, timeZone) : null,
+      formatVenueTime(event.starts_at, timeZone),
+      ...artistNames(event),
+    ].filter(Boolean).join(" · "),
+    status: event.status,
+  }));
 
   return (
-    <div className="flex flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
-      <header className="flex shrink-0 flex-wrap items-center gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold tracking-tight">{context.venue.name}</h1>
-          <p className="truncate text-sm text-muted-foreground">
-            {formatVenueTodayHeading(new Date(), context.venue.timezone)}
-          </p>
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <PrintWeekFlyerButton />
-          <ExportWeekSocialButton />
-          {canProgram ? (
-            <Button size="sm" render={<Link href="/programming/new" />}>
-              Add event
-            </Button>
-          ) : null}
-        </div>
+    <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-4 pb-6">
+      <header>
+        <p className="text-sm text-muted-foreground">{context.venue.name}</p>
+        <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Today</h1>
+        <p className="text-sm text-muted-foreground">{formatVenueTodayHeading(now, timeZone)}</p>
       </header>
+      <section aria-label="Today at a glance" className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border bg-card p-4">
+          <p className="text-sm font-semibold">{inProgress ? "Scheduled now" : "Next up"}</p>
+          {error || !data ? (
+            <p className="mt-1 text-sm text-muted-foreground">The schedule is unavailable. {canOpenSchedule ? "Try opening Show Schedule." : "Ask your venue team."}</p>
+          ) : inProgress || next ? (
+            <ShowBrief event={(inProgress ?? next)!} timeZone={timeZone} link={canOpenSchedule} />
+          ) : (
+            <p className="mt-1 text-sm text-muted-foreground">No published shows coming up.</p>
+          )}
+          {inProgress && next ? (
+            <p className="mt-2 text-sm text-muted-foreground">Next: {next.title} · {formatVenueTime(next.starts_at, timeZone)}</p>
+          ) : null}
+          {canOpenSchedule && <Link className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-primary hover:underline" href="/programming">Open Show Schedule</Link>}
+        </div>
+        <div className="rounded-xl border bg-card p-4">
+          <p className="text-sm font-semibold">LED Wall</p>
+          <p className="mt-1 text-base font-medium">{wallIssue ? wallIssue.title : "Connected"}</p>
+          <p className="mt-1 break-words text-sm text-muted-foreground">
+            {wallIssue ? wallIssue.detail : runner.programScene ? `OBS reported on page load: ${runner.programScene}` : "The booth responded on page load. Physical playback isn’t verified here."}
+          </p>
+          <div className="mt-1 flex flex-wrap gap-x-4">
+            {canOpenScreens && <Link className="inline-flex min-h-9 items-center text-sm font-medium text-primary hover:underline" href="/screens">{wallIssue ? "Open wall status" : "Open LED Wall"}</Link>}
+            {allowRoomView && <a className="inline-flex min-h-9 items-center text-sm font-medium text-primary hover:underline" href="#dashboard-room">Open Room View</a>}
+          </div>
+        </div>
+      </section>
 
-      {error || !data ? (
-        <p className="shrink-0 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
-          Dashboard query failed. {error ?? "Unknown error"}
-        </p>
-      ) : (
-        <>
-          <div className="grid shrink-0 grid-cols-3 gap-2">
+      {attention.length > 0 && (
+        <details className="rounded-xl border border-amber-500/40 bg-card px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold">Needs attention <span className="ml-1 font-normal text-muted-foreground">{attention.length} {attention.length === 1 ? "event" : "events"} · earliest first</span></summary>
+          <ul className="mt-2 divide-y border-t">
+            {attention.slice(0, ATTENTION_CAP).map((event) => (
+              <li key={event.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">{event.title}</p>
+                  <p className="text-xs text-muted-foreground">{formatVenueDate(event.startsAt, timeZone)} · {event.issues.join(" · ")}</p>
+                </div>
+                {canOpenSchedule && <Link href={canProgram ? `/programming/${event.id}/edit` : `/programming/${event.id}`} className="inline-flex min-h-9 items-center text-sm text-primary hover:underline">{canProgram ? "Review event" : "View event"}</Link>}
+                {canOpenArtists && event.logoArtistId && <Link href={`/artists/${event.logoArtistId}`} className="inline-flex min-h-9 items-center text-sm text-primary hover:underline">Artist profile</Link>}
+              </li>
+            ))}
+          </ul>
+          {attention.length > ATTENTION_CAP && <p className="mt-2 text-xs text-muted-foreground">{attention.length - ATTENTION_CAP} more to review in Show Schedule.</p>}
+        </details>
+      )}
+
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        {allowRoomView && <div id="dashboard-room" className="min-w-0 scroll-mt-3"><DashboardRoomView cameras={roomCameras} /></div>}
+        {canOpenScreens && !ledMissing && !ledError && (
+          <div className="min-w-0">
+            <LedWallControl scenes={ledScenes} activeSceneId={runtimeRes.runtime?.active_scene_id ?? null}
+              runner={runner} canPushUpdate={canPushUpdate} canActivate={authorizeLedWallActivate(context.role).allowed} setupHref="/screens" />
+          </div>
+        )}
+      </div>
+
+      {data && <div className="grid items-start gap-3 lg:grid-cols-2">
+        <Panel title="Today’s lineup" href={canOpenSchedule ? "/programming" : undefined} action="Full schedule"
+          empty="Nothing on the schedule today." rows={rowsFor(today.slice(0, TODAY_CAP))}
+          extra={Math.max(0, today.length - TODAY_CAP)} />
+        <Panel title="Upcoming" href={canOpenSchedule ? "/programming" : undefined} action="Full schedule"
+          empty="No upcoming events." rows={rowsFor(upcoming.slice(0, UPCOMING_CAP), true)}
+          extra={Math.max(0, upcoming.length - UPCOMING_CAP)} />
+      </div>}
+      {canProgram && <div><Button size="sm" render={<Link href="/programming/new" />}>Add event</Button></div>}
+      {data && (
+        <details className="rounded-xl border bg-card px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold">Reports and exports</summary>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <Stat label="Next 7 days" value={data.nextSevenCount} />
             <Stat label="Upcoming drafts" value={data.upcomingDraftCount} />
             <Stat label="Active artists" value={data.activeArtistCount} />
           </div>
-          <MissingLogosPanel
-            thisWeek={thisWeekMissing}
-            upcoming={upcomingMissing}
-            timeZone={context.venue.timezone}
-            canEdit={canProgram}
-          />
-        </>
+          <div className="mt-3 flex flex-wrap gap-2"><PrintWeekFlyerButton /><ExportWeekSocialButton /></div>
+        </details>
       )}
+    </div>
+  );
+}
 
-      <div className="grid min-h-0 gap-3 lg:flex-1 lg:grid-cols-12">
-        <div className="flex min-h-0 flex-col gap-3 lg:col-span-7 lg:overflow-y-auto">
-          {allowRoomView ? <DashboardRoomView cameras={roomCameras} /> : null}
-          <Panel
-            title="Today"
-            href="/programming"
-            action="Schedule"
-            empty="Nothing on the floor today."
-            rows={today.slice(0, TODAY_CAP).map((event) => ({
-              id: event.id,
-              href: `/programming/${event.id}`,
-              title: event.title,
-              detail: `${formatVenueTime(event.starts_at, context.venue.timezone)}${
-                artistNames(event).length > 0 ? ` · ${artistNames(event).join(", ")}` : ""
-              }`,
-              status: event.status,
-            }))}
-            extra={Math.max(0, today.length - TODAY_CAP)}
-          />
-          <Panel
-            title="Upcoming"
-            href="/programming"
-            action="Event manager"
-            empty="No upcoming events."
-            rows={upcoming.slice(0, UPCOMING_CAP).map((event) => ({
-              id: event.id,
-              href: `/programming/${event.id}`,
-              title: event.title,
-              detail: `${formatVenueTime(event.starts_at, context.venue.timezone)}${
-                artistNames(event).length > 0 ? ` · ${artistNames(event).join(", ")}` : ""
-              }`,
-              status: event.status,
-            }))}
-            extra={Math.max(0, upcoming.length - UPCOMING_CAP)}
-          />
-          {attentionCount > 0 ? (
-            <section className="grid shrink-0 grid-cols-2 gap-2">
-              <Attention
-                title="Drafts"
-                href="/programming"
-                rows={drafts.slice(0, ATTENTION_CAP).map((event) => ({
-                  id: event.id,
-                  href: `/programming/${event.id}`,
-                  label: event.title,
-                }))}
-                extra={Math.max(0, drafts.length - ATTENTION_CAP)}
-                empty="No drafts."
-              />
-              <Attention
-                title="Live music missing artists"
-                href="/programming"
-                rows={missingArtists.slice(0, ATTENTION_CAP).map((event) => ({
-                  id: event.id,
-                  href: `/programming/${event.id}/edit`,
-                  label: event.title,
-                }))}
-                extra={Math.max(0, missingArtists.length - ATTENTION_CAP)}
-                empty="Every live show has artists."
-              />
-            </section>
-          ) : null}
-        </div>
-
-        <div className="min-h-[22rem] lg:col-span-5 lg:min-h-0">
-          {ledMissing ? (
-            <section className="flex h-full flex-col justify-center rounded-xl border bg-card p-4 text-sm">
-              <h2 className="text-base font-semibold">LED wall is not set up</h2>
-              <p className="mt-2 text-muted-foreground">
-                {canConfigureLedWall(context.role)
-                  ? `Apply ${LED_WALL_SQL} in the Supabase SQL editor, then reload.`
-                  : "An admin still needs to finish the LED wall setup."}
-              </p>
-            </section>
-          ) : ledError ? (
-            <section className="flex h-full flex-col justify-center rounded-xl border bg-card p-4 text-sm">
-              <h2 className="text-base font-semibold">Could not load the LED wall</h2>
-              <p className="mt-2 text-muted-foreground">{ledError}</p>
-            </section>
-          ) : (
-            <LedWallControl
-              scenes={ledScenes}
-              activeSceneId={runtimeRes.runtime?.active_scene_id ?? null}
-              runner={runner}
-              canPushUpdate={canPushUpdate}
-              setupHref="/screens"
-            />
-          )}
-        </div>
-      </div>
+function ShowBrief({ event, timeZone, link }: { event: EventRow; timeZone: string; link: boolean }) {
+  return (
+    <div className="mt-1">
+      {link ? <Link className="break-words text-lg font-semibold hover:underline" href={`/programming/${event.id}`}>{event.title}</Link>
+        : <p className="break-words text-lg font-semibold">{event.title}</p>}
+      <p className="text-sm text-muted-foreground">{[formatVenueDate(event.starts_at, timeZone), formatVenueTime(event.starts_at, timeZone), ...artistNames(event)].join(" · ")}</p>
     </div>
   );
 }
@@ -222,81 +214,6 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function MissingLogosPanel({
-  thisWeek,
-  upcoming,
-  timeZone,
-  canEdit,
-}: {
-  thisWeek: MissingLogoArtist[];
-  upcoming: MissingLogoArtist[];
-  timeZone: string;
-  canEdit: boolean;
-}) {
-  const total = thisWeek.length + upcoming.length;
-  const rows = [...thisWeek, ...upcoming].slice(0, MISSING_LOGO_CAP);
-  const extra = Math.max(0, total - MISSING_LOGO_CAP);
-
-  return (
-    <section
-      className={`shrink-0 rounded-xl border bg-card ${
-        total > 0 ? "border-amber-500/40 bg-amber-500/5" : ""
-      }`}
-    >
-      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <h2 className="text-sm font-semibold">Band logos needed</h2>
-        <span className="text-xs text-muted-foreground">
-          {total === 0
-            ? "This week & upcoming covered"
-            : `${total} artist${total === 1 ? "" : "s"} · this week & upcoming`}
-        </span>
-        <Link
-          href="/artists"
-          className="ml-auto text-xs font-medium text-primary underline-offset-4 hover:underline"
-        >
-          Artists
-        </Link>
-      </div>
-      {total === 0 ? (
-        <p className="px-3 py-3 text-sm text-muted-foreground">
-          Every live act this week and upcoming has a logo on file.
-        </p>
-      ) : (
-        <ul className="divide-y">
-          {rows.map((row) => (
-            <li key={row.artistId}>
-              <Link
-                href={canEdit ? `/artists/${row.artistId}` : `/programming/${row.eventId}`}
-                className="flex items-center gap-3 px-3 py-1.5 hover:bg-muted/60"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{row.artistName}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {formatVenueDate(row.startsAt, timeZone)} · {formatVenueTime(row.startsAt, timeZone)}
-                    {` · ${row.eventTitle}`}
-                  </span>
-                </span>
-                <span
-                  className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${
-                    row.bucket === "this_week"
-                      ? "bg-amber-500/20 text-amber-900 dark:text-amber-100"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {row.bucket === "this_week" ? "This week" : "Upcoming"}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      {extra > 0 ? (
-        <p className="border-t px-3 py-2 text-xs text-muted-foreground">+{extra} more on artist profiles</p>
-      ) : null}
-    </section>
-  );
-}
-
 function Panel({
   title,
   href,
@@ -306,20 +223,18 @@ function Panel({
   extra,
 }: {
   title: string;
-  href: string;
+  href?: string;
   action: string;
   empty: string;
-  rows: Array<{ id: string; href: string; title: string; detail: string; status: EventStatus }>;
+  rows: Array<{ id: string; href?: string; title: string; detail: string; status: EventStatus }>;
   extra: number;
 }) {
   return (
-    <section className="flex min-h-36 flex-col rounded-xl border bg-card lg:min-h-0 lg:flex-1">
+    <section className="min-w-0 rounded-xl border bg-card">
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <h2 className="text-sm font-semibold">{title}</h2>
         {extra > 0 ? <span className="text-xs text-muted-foreground">+{extra} more</span> : null}
-        <Link href={href} className="ml-auto text-xs font-medium text-primary underline-offset-4 hover:underline">
-          {action}
-        </Link>
+        {href && <Link href={href} className="ml-auto text-xs font-medium text-primary underline-offset-4 hover:underline">{action}</Link>}
       </div>
       {rows.length === 0 ? (
         <p className="px-3 py-3 text-sm text-muted-foreground">{empty}</p>
@@ -327,56 +242,18 @@ function Panel({
         <ul className="min-h-0 flex-1 divide-y overflow-hidden">
           {rows.map((row) => (
             <li key={row.id}>
-              <Link href={row.href} className="flex items-center gap-3 px-3 py-1.5 hover:bg-muted/60">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{row.title}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{row.detail}</span>
-                </span>
+              <div className="flex items-center gap-3 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  {row.href ? <Link href={row.href} className="block break-words text-sm font-medium hover:underline">{row.title}</Link>
+                    : <p className="break-words text-sm font-medium">{row.title}</p>}
+                  <p className="text-xs text-muted-foreground">{row.detail}</p>
+                </div>
                 <StatusBadge status={row.status} />
-              </Link>
+              </div>
             </li>
           ))}
         </ul>
       )}
     </section>
-  );
-}
-
-function Attention({
-  title,
-  href,
-  rows,
-  extra,
-  empty,
-}: {
-  title: string;
-  href: string;
-  rows: Array<{ id: string; href: string; label: string }>;
-  extra: number;
-  empty: string;
-}) {
-  return (
-    <div className="rounded-xl border bg-card px-3 py-2">
-      <div className="flex items-center gap-2">
-        <h2 className="truncate text-xs font-semibold tracking-wide uppercase">{title}</h2>
-        {extra > 0 ? <span className="text-xs text-muted-foreground">+{extra}</span> : null}
-        <Link href={href} className="ml-auto text-xs font-medium text-primary underline-offset-4 hover:underline">
-          Open
-        </Link>
-      </div>
-      {rows.length === 0 ? (
-        <p className="mt-1 truncate text-xs text-muted-foreground">{empty}</p>
-      ) : (
-        <ul className="mt-1 space-y-0.5">
-          {rows.map((row) => (
-            <li key={row.id}>
-              <Link href={row.href} className="block truncate text-sm font-medium underline-offset-4 hover:underline">
-                {row.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }

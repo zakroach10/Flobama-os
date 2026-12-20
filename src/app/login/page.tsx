@@ -7,8 +7,8 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const params = await searchParams;
-  const nextPath = safeInternalPath(params.next, "/dashboard");
-  if (nextPath !== "/dashboard") {
+  const nextPath = safeInternalPath(params.next, "");
+  if (nextPath) {
     redirect(`/?next=${encodeURIComponent(nextPath)}`);
   }
   redirect("/");
