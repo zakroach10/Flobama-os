@@ -16,12 +16,12 @@ export function BookingContactActions({
   return (
     <div className="flex flex-wrap gap-2">
       {phone ? (
-        <Button variant="outline" size="sm" render={<a href={toTelHref(phone)} />}>
+        <Button variant="outline" className="min-h-11" render={<a href={toTelHref(phone)} />}>
           Call
         </Button>
       ) : null}
       {email ? (
-        <Button variant="outline" size="sm" render={<a href={toMailtoHref(email, subject)} />}>
+        <Button variant="outline" className="min-h-11" render={<a href={toMailtoHref(email, subject)} />}>
           Email
         </Button>
       ) : null}

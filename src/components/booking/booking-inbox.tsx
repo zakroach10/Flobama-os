@@ -50,18 +50,18 @@ export function BookingInbox({
     <div className="space-y-4">
       {error ? <ErrorState title="Could not load records" description={error} /> : null}
       {warning ? <p role="status" className="text-sm text-muted-foreground">{warning}</p> : null}
-      <form className="grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-4" method="get">
+      <form className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:gap-3 sm:p-4" method="get">
         <Input
           name="q"
           defaultValue={query}
           placeholder={bandList ? "Search band submissions" : "Search records"}
-          className="md:col-span-2"
+          className="col-span-2 min-h-11 min-w-0 text-base sm:col-span-1"
           aria-label="Search"
         />
         <select
           name="status"
           defaultValue={status || "all"}
-          className="h-11 rounded-lg border border-input bg-transparent px-3 text-sm"
+          className="h-11 min-w-0 rounded-lg border border-input bg-transparent px-2 text-base sm:px-3 sm:text-sm"
           aria-label="Status"
         >
           <option value="all">All statuses</option>
@@ -71,7 +71,7 @@ export function BookingInbox({
             </option>
           ))}
         </select>
-        <button type="submit" className="h-11 rounded-lg border border-input bg-background px-3 text-sm font-medium">
+        <button type="submit" className="min-h-11 rounded-lg border border-input bg-background px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
           Filter
         </button>
       </form>
@@ -88,19 +88,18 @@ export function BookingInbox({
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {records.map((record) => (
-            <li key={record.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
-              <Link href={`${meta.href}/${record.id}`} className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
+            <li key={record.id}>
+              <Link href={`${meta.href}/${record.id}`}
+                className="flex min-h-11 min-w-0 flex-col gap-2 px-3 py-3 [overflow-wrap:anywhere] hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:flex-row sm:items-start sm:justify-between sm:px-4">
+                <div className="min-w-0">
                   <p className="font-medium">{record.displayName}</p>
+                  {record.requestedDates ? <p className="text-sm text-muted-foreground">{record.requestedDates}</p> : null}
                 </div>
-                {record.requestedDates ? <p className="text-sm text-muted-foreground">{record.requestedDates}</p> : null}
-              </Link>
-              <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-                <div className="flex items-center gap-3">
-                  {record.status ? <Badge variant="secondary">{record.status}</Badge> : null}
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
+                  {record.status ? <Badge variant="secondary" className="h-auto max-w-full whitespace-normal">{record.status}</Badge> : null}
                   <span className="text-xs text-muted-foreground">{formatWhen(record.updatedAt)}</span>
                 </div>
-              </div>
+              </Link>
             </li>
           ))}
         </ul>

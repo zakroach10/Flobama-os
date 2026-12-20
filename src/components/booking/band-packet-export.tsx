@@ -30,7 +30,11 @@ export function BandPacketExportBar({
   const [scope, setScope] = useState<BandPacketScope>("selected");
   const [month, setMonth] = useState(months[0] ?? "");
 
-  const allSelected = items.length > 0 && selectedIds.length === items.length;
+  const selected = useMemo(() => {
+    const visible = new Set(items.map((item) => item.id));
+    return selectedIds.filter((id) => visible.has(id));
+  }, [items, selectedIds]);
+  const allSelected = items.length > 0 && selected.length === items.length;
 
   function openPacket() {
     if (scope === "all") {
@@ -42,12 +46,12 @@ export function BandPacketExportBar({
       window.open(bandPacketPath({ scope: "month", month }), "_blank", "noopener,noreferrer");
       return;
     }
-    if (selectedIds.length === 0) return;
-    window.open(bandPacketPath({ scope: "selected", ids: selectedIds }), "_blank", "noopener,noreferrer");
+    if (selected.length === 0) return;
+    window.open(bandPacketPath({ scope: "selected", ids: selected }), "_blank", "noopener,noreferrer");
   }
 
   const canExport =
-    scope === "all" || (scope === "month" && Boolean(month)) || (scope === "selected" && selectedIds.length > 0);
+    scope === "all" || (scope === "month" && Boolean(month)) || (scope === "selected" && selected.length > 0);
 
   return (
     <div className="space-y-3 rounded-xl border bg-card p-4">
@@ -58,26 +62,26 @@ export function BandPacketExportBar({
             Build a one-page-per-band packet with full submission details and AI fit analysis for management.
           </p>
         </div>
-        <Button type="button" className="w-full sm:w-auto" onClick={openPacket} disabled={!canExport}>
+        <Button type="button" className="min-h-11 w-full sm:w-auto" onClick={openPacket} disabled={!canExport}>
           Create packet
         </Button>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <label className="inline-flex items-center gap-2 text-sm">
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm">
           <input
             type="radio"
             name="band-packet-scope"
             checked={scope === "selected"}
             onChange={() => setScope("selected")}
           />
-          Selected ({selectedIds.length})
+          Selected ({selected.length})
         </label>
-        <label className="inline-flex items-center gap-2 text-sm">
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm">
           <input type="radio" name="band-packet-scope" checked={scope === "month"} onChange={() => setScope("month")} />
           By month
         </label>
-        <label className="inline-flex items-center gap-2 text-sm">
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm">
           <input type="radio" name="band-packet-scope" checked={scope === "all"} onChange={() => setScope("all")} />
           All submissions
         </label>
@@ -86,14 +90,14 @@ export function BandPacketExportBar({
             <input
               type="month"
               aria-label="Packet month"
-              className="h-9 rounded-lg border border-input bg-transparent px-3 text-sm"
+              className="h-11 min-w-0 max-w-full rounded-lg border border-input bg-transparent px-3 text-base sm:text-sm"
               value={month}
               onChange={(event) => setMonth(event.target.value)}
             />
             {months.length > 0 ? (
               <select
                 aria-label="Months on this page"
-                className="h-9 rounded-lg border border-input bg-transparent px-3 text-sm"
+                className="h-11 min-w-0 max-w-full rounded-lg border border-input bg-transparent px-3 text-base sm:text-sm"
                 value={months.includes(month) ? month : ""}
                 onChange={(event) => setMonth(event.target.value)}
               >
@@ -114,6 +118,7 @@ export function BandPacketExportBar({
             type="button"
             variant="outline"
             size="sm"
+            className="min-h-11"
             onClick={() => onSelectedIdsChange(allSelected ? [] : items.map((item) => item.id))}
             disabled={items.length === 0}
           >
@@ -136,6 +141,7 @@ export function BandPacketRowCheckbox({
 }) {
   return (
     <Checkbox
+      className="after:-inset-[14px]"
       checked={checked}
       onCheckedChange={(value) => onCheckedChange(value === true)}
       aria-label={`Select ${label} for PDF packet`}
