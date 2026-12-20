@@ -1,3 +1,4 @@
+import { DIRECT_PTZ_LABEL } from "./room-direct-ptz.mjs";
 // Room View peer. NDI supplies in-memory I420; the optional locally selected
 // input supplies 10 ms PCM frames. Nothing is recorded.
 const MAX_SDP_BYTES = 48_000;
@@ -6,11 +7,20 @@ const FRAME_INTERVAL_MS = 1000 / 30;
 
 export function isRoomVideoOffer(sdp) {
   if (typeof sdp !== "string" || Buffer.byteLength(sdp) > MAX_SDP_BYTES || !sdp.startsWith("v=0")) return false;
-  const sections = sdp.split(/\r?\nm=/);
-  const media = sections.slice(1);
-  if (media.length < 1 || media.length > 2 || !/^video \d+ UDP\/TLS\/RTP\/SAVPF /.test(media[0])) return false;
-  if (media.length === 2 && !/^audio \d+ UDP\/TLS\/RTP\/SAVPF /.test(media[1])) return false;
-  return media.every(section => /^a=recvonly[\t ]*\r?$/m.test(section) && !/^a=(sendrecv|sendonly|inactive)[\t ]*\r?$/m.test(section));
+  const sections = sdp.split(/\r?\nm=/).slice(1);
+  if (!sections.length || sections.length > 3) return false;
+  const video = sections.shift();
+  if (!/^video \d+ UDP\/TLS\/RTP\/SAVPF /.test(video)) return false;
+  const audio = sections[0]?.startsWith("audio ") ? sections.shift() : undefined;
+  if (audio && !/^audio \d+ UDP\/TLS\/RTP\/SAVPF /.test(audio)) return false;
+  if (sections.length && (sections.length !== 1 || !roomOfferIncludesDirectPtz(sdp))) return false;
+  return [video, ...(audio ? [audio] : [])].every(section =>
+    /^a=recvonly[\t ]*\r?$/m.test(section) && !/^a=(sendrecv|sendonly|inactive)[\t ]*\r?$/m.test(section));
+}
+
+export function roomOfferIncludesDirectPtz(sdp) {
+  return sdp.split(/\r?\nm=/).slice(1).some(section =>
+    /^application \d+ UDP\/DTLS\/SCTP webrtc-datachannel[\t ]*(?:\r?\n|$)/.test(section) && /^a=sctp-port:5000\r?$/m.test(section));
 }
 
 export function roomOfferIncludesAudio(sdp) {
@@ -48,7 +58,7 @@ function waitForIce(peer, signal, timeoutMs, allowEarlyRelayPair) {
 }
 
 export async function createRoomVideoPeer({
-  rtc, offerSdp, iceServers = [], openFrames, openAudio, leaseMs, iceTimeoutMs = 6000, onClose = () => {}, now = () => performance.now(),
+  rtc, offerSdp, iceServers = [], openFrames, openAudio, openPtz, leaseMs, iceTimeoutMs = 6000, onClose = () => {}, now = () => performance.now(),
 }) {
   if (!isRoomVideoOffer(offerSdp)) throw new Error("Expected receive-only Room View media.");
   if (!(leaseMs > 0 && leaseMs <= MAX_LEASE_MS)) throw new Error("Invalid viewer lease.");
@@ -59,13 +69,14 @@ export async function createRoomVideoPeer({
     ? new rtc.nonstandard.RTCAudioSource() : null;
   const audioTrack = audioSource?.createTrack();
   const abort = new AbortController();
-  let lease, pumping = false, lastFrameAt = -Infinity, releaseFrames, releaseAudio;
+  let releasePtz, lease, pumping = false, lastFrameAt = -Infinity, releaseFrames, releaseAudio;
 
   const close = (reason = "closed") => {
     if (abort.signal.aborted) return;
     abort.abort();
     clearTimeout(lease);
     try { releaseFrames?.(); } finally {
+      releasePtz?.();
       releaseAudio?.();
       audioTrack?.stop();
       track.stop();
@@ -118,6 +129,14 @@ export async function createRoomVideoPeer({
       close("Camera feed unavailable.");
     }
   };
+  peer.addEventListener("datachannel", ({channel}) => {
+    if (abort.signal.aborted || releasePtz || !openPtz || channel.label !== DIRECT_PTZ_LABEL ||
+        channel.ordered !== false || channel.maxRetransmits !== 0) {
+      channel.close();
+      return;
+    }
+    releasePtz = openPtz(channel);
+  });
   renew(leaseMs);
   peer.addEventListener("connectionstatechange", () => { void syncConnection(); });
   try {

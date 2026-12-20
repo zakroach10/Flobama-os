@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openLiveRoomAction, pollLiveRoomAction, closeLiveRoomAction, getRoomViewerIceAction } from "@/actions/room-view";
+import type { DirectPtzSend } from "@/lib/cameras/room-direct-ptz";
 import { openRoomBrowserPeer } from "@/lib/cameras/room-view-browser-peer";
 import { ROOM_VIEW_IDLE_MS, ROOM_VIEW_KEEPALIVE_MS, roomViewCanContinue } from "@/lib/cameras/room-view-session";
 import { Button } from "@/components/ui/button";
@@ -19,8 +20,8 @@ function measureStartup(current: Active, step: StartupPhase) {
   performance.measure(name, bounds);
 }
 
-export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = false, compact = false }: {
-  cameraId: string; title: string; onLiveChange?: (live: boolean, sessionId?: string) => void; autoStart?: boolean; compact?: boolean;
+export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, autoStart = false, compact = false }: {
+  cameraId: string; title: string; onDirectPtz?: (send: DirectPtzSend | null, ready: boolean) => void; onLiveChange?: (live: boolean, sessionId?: string) => void; autoStart?: boolean; compact?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -119,6 +120,9 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
         if (!ice.ok) { end(ice.message); return; }
         const peer = current.peer = openRoomBrowserPeer({
           iceServers: ice.iceServers,
+          onDirectPtzReady: ice.directPtzAvailable && onDirectPtz ? (ready) => {
+            if (current.peer?.sendDirectPtz) onDirectPtz(current.peer.sendDirectPtz,ready);
+          } : undefined,
           onAudioTrack: ice.audioAvailable ? (track) => {
             if (active.current !== current || !video.current) return;
             (current.media ??= new MediaStream()).addTrack(track);
@@ -145,6 +149,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
             if (active.current === current) end("The live connection was lost. Select Resume to reconnect.");
           },
         });
+        onDirectPtz?.(peer.sendDirectPtz ?? null,false);
         const offerSdp = await peer.offer();
         if (active.current !== current) return;
         measureStartup(current, "browser-candidates");
@@ -179,7 +184,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
         if (active.current === current) end("Could not start live video. Check your connection and try again.");
       }
     })();
-  }, [cameraId,end,playAttachedVideo]);
+  }, [cameraId,end,playAttachedVideo,onDirectPtz]);
 
   useEffect(() => {
     let pollPending = false;

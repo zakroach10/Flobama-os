@@ -8,6 +8,14 @@ describe("Room Cam SDP",()=>{
     expect(validRoomViewOffer(video)).toBe(true);
     expect(validRoomViewOffer(video+audio)).toBe(true);
   });
+  it("allows exactly one optional PTZ data section, with or without sound",()=>{
+    const data="m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=sctp-port:5000\r\n";
+    expect(validRoomViewOffer(video+data)).toBe(true);
+    expect(validRoomViewOffer(video+audio+data)).toBe(true);
+    expect(validRoomViewOffer(video+data+data)).toBe(false);
+    expect(validRoomViewOffer(video+data+audio)).toBe(false);
+    expect(validRoomViewOffer(video+data.replace("5000","9000"))).toBe(false);
+  });
   it("rejects sending, extra tracks and offers without video candidates",()=>{
     expect(validRoomViewOffer(video+audio.replace("recvonly","sendrecv"))).toBe(false);
     expect(validRoomViewOffer(video+audio+audio)).toBe(false);

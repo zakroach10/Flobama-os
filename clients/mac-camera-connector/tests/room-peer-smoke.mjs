@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import rtc from "@roamhq/wrtc";
+import { DIRECT_PTZ_LABEL, bindDirectRoomPtz } from "../lib/room-direct-ptz.mjs";
 import { createRoomVideoPeer } from "../lib/room-video.mjs";
 
 // Optional secondary smoke test: use scoped, short-lived credentials only
@@ -10,6 +11,9 @@ const boothIce = JSON.parse(process.env.ROOM_TEST_BOOTH_ICE ?? "[]");
 if (relay && (!viewerIce.length || !boothIce.length)) throw Error("Provide both synthetic test peers with temporary ICE credentials.");
 const rx = new rtc.RTCPeerConnection({ iceServers: viewerIce, iceTransportPolicy: relay ? "relay" : "all" });
 const wantsAudio = process.argv.includes("--audio");
+const wantsPtz = process.argv.includes("--ptz");
+const commands=[];
+let granted=true, requested=false;
 let sink, audioSink, tx, goodFrames = 0, goodAudio = 0, testTimer;
 const groups = new Map();
 function waitIce(peer) {
@@ -35,6 +39,15 @@ try {
   };
   rx.addTransceiver("video", { direction:"recvonly" });
   if (wantsAudio) rx.addTransceiver("audio", { direction:"recvonly" });
+  if (wantsPtz) {
+    const ctrl=rx.createDataChannel(DIRECT_PTZ_LABEL,{ordered:false,maxRetransmits:0});
+    ctrl.addEventListener("message",({data})=>{
+      if (requested) return;
+      requested=true;
+      const {challenge}=JSON.parse(data);
+      ctrl.send(JSON.stringify({kind:"ptz_zoom",direction:"in",speed:8,sequence:1,challenge}));
+    });
+  }
   await rx.setLocalDescription(await rx.createOffer());
   await waitIce(rx);
   assert.match(rx.localDescription.sdp, /^a=candidate:/m);
@@ -42,6 +55,10 @@ try {
   let nativeFeedStopped = false, audioStopped = false;
   tx = await createRoomVideoPeer({
     rtc, iceServers: boothIce, offerSdp: rx.localDescription.sdp, leaseMs:15000, iceTimeoutMs:9000,
+    openPtz: wantsPtz ? channel=>bindDirectRoomPtz(channel,{
+      authorized:()=>granted,
+      issue(command) { commands.push(command); granted=false; },
+    }) : undefined,
     openAudio: wantsAudio ? ({onData}) => {
       let frame=0;
       const ticker=setInterval(()=>{
@@ -70,6 +87,10 @@ try {
       else if (Date.now()-start>6000) reject(Error("Did not receive the synthetic 720p stream"));
     }, 50);
   });
+  if (wantsPtz) assert.deepEqual(commands,[
+    {kind:"ptz_zoom",payload:{direction:"in",speed:8}},
+    {kind:"ptz_stop"},
+  ]);
   tx.close();
   assert.equal(nativeFeedStopped,true);
   if(wantsAudio) {
@@ -77,7 +98,7 @@ try {
     assert.equal(groups.get("audio"),groups.get("video"));
     assert.equal(audioStopped,true);
   }
-  console.log(`PASS: synthetic ${relay ? "relay-only receiver" : "direct"} WebRTC video${wantsAudio?" + audio in one stream":""} and producer cleanup; no camera`);
+  console.log(`PASS: synthetic ${relay ? "relay-only receiver" : "direct"} WebRTC video${wantsAudio?" + audio in one stream":""}${wantsPtz?" + direct PTZ and fail-safe stop":""} and producer cleanup; no camera`);
 } finally {
   clearInterval(testTimer);tx?.close();sink?.stop();audioSink?.stop();rx.close();
 }

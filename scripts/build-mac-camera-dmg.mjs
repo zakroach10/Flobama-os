@@ -45,7 +45,7 @@ await cp(path.join(clientDir, "lib", "inventory.mjs"), path.join(resourcesApp, "
 await cp(path.join(clientDir, "lib", "menubar.mjs"), path.join(resourcesApp, "lib", "menubar.mjs"));
 await cp(path.join(clientDir, "lib", "preview-render.mjs"), path.join(resourcesApp, "lib", "preview-render.mjs"));
 
-for (const file of ["room-media-worker.mjs","room-video.mjs","room-ndi.mjs","room-ptz.mjs"]) {
+for (const file of ["room-media-worker.mjs","room-video.mjs","room-ndi.mjs","room-ptz.mjs","room-direct-ptz.mjs","room-audio.mjs"]) {
   await cp(path.join(clientDir, "lib", file), path.join(resourcesApp, "lib", file));
 }
 await cp(path.join(macDir, "Read Me.txt"), path.join(staging, "Read Me.txt"));

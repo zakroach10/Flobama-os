@@ -22,6 +22,7 @@ import type { StaffCameraDevice, StaffCameraInventoryItem, StaffCameraSource } f
 import { describeCameraConnectorLink, formatCameraHeartbeat } from "@/lib/cameras/status";
 import { linkStatusLabel } from "@/lib/cameras/map";
 import { RoomTakeoverControl } from "@/components/cameras/room-takeover-control";
+import type { DirectPtzSend } from "@/lib/cameras/room-direct-ptz";
 import { LiveRoomPreview } from "@/components/cameras/live-room-preview";
 import { CameraViewLabels } from "@/components/cameras/camera-view-labels";
 import { CameraPtzPad } from "@/components/cameras/camera-ptz-pad";
@@ -88,6 +89,26 @@ export function CamerasWorkspace({
     setLiveCameraId(live ? resolvedSelectedId : null);
     setLiveRoomSession(live ? sessionId ?? null : null);
   }, [resolvedSelectedId]);
+  const directPtz = useRef<{cameraId: string; send: DirectPtzSend} | null>(null);
+  const [directStatus,setDirectStatus] = useState<{cameraId:string; ready:boolean} | null>(null);
+  const [arming,setArming] = useState(false);
+  const onDirectPtz = useCallback((send: DirectPtzSend | null, ready: boolean) => {
+    if (!resolvedSelectedId) return;
+    directPtz.current = send ? {cameraId:resolvedSelectedId,send} : null;
+    setDirectStatus(send ? {cameraId:resolvedSelectedId,ready} : null);
+  }, [resolvedSelectedId]);
+  const useDirect = roomEligible && directStatus?.cameraId === selected?.id && liveCameraId === selected?.id;
+  const directReady = useDirect && directStatus?.ready;
+  async function armDirect() {
+    if (!selected || arming || !useDirect) return;
+    setArming(true);
+    try {
+      const result = await renewCameraLeaseAction({cameraId:selected.id});
+      if (!result.ok) toast.error(result.message);
+      else router.refresh();
+    } catch { toast.error("Could not enable camera controls. Try again."); }
+    finally { setArming(false); }
+  }
   const activeDevice = useMemo(() => {
     const live = devices.filter((device) => !device.revokedAt);
     if (live.length === 0) return devices[0] ?? null;
@@ -168,6 +189,11 @@ export function CamerasWorkspace({
 
   const stopAll = useCallback(async () => {
     if (!selected || !canOperate) return;
+    const direct = directPtz.current;
+    if (direct?.cameraId === selected.id) {
+      direct.send("ptz_stop");
+      return;
+    }
     const result = await issueCameraCommandAction({ cameraId: selected.id, kind: "ptz_stop" });
     if (!result.ok) toast.error(result.message);
   }, [selected, canOperate]);
@@ -188,7 +214,7 @@ export function CamerasWorkspace({
   }, [stopAll, singleRoom, setupOnly]);
 
   const preview = selected ? (roomEligible ? (
-                <LiveRoomPreview key={selected.id} cameraId={selected.id} title={singleRoom ? "Room Cam" : selected.title} onLiveChange={roomBecameLive} compact={singleRoom} autoStart={singleRoom || selectedId === selected.id} />
+                <LiveRoomPreview key={selected.id} cameraId={selected.id} title={singleRoom ? "Room Cam" : selected.title} onLiveChange={roomBecameLive} onDirectPtz={canOperate ? onDirectPtz : undefined} compact={singleRoom} autoStart={singleRoom || selectedId === selected.id} />
               ) : (
               <div className={cn("relative overflow-hidden rounded-lg bg-black",singleRoom?"flo-room-cam-frame min-h-0 flex-1":"aspect-video")}>
                 {previewSessionId && canOperate ? (
@@ -218,10 +244,14 @@ export function CamerasWorkspace({
               );
   const controls = selected ? (
     <>{!singleRoom && takeover}
+              {useDirect && !directReady && (roomDevice?.remoteControlEnabled || (liveRoomSession && takeoverSession === liveRoomSession)) &&
+                <Button type="button" variant="outline" size="sm" className="shrink-0 self-start" disabled={arming}
+                  onClick={() => void armDirect()}>{arming ? "Enabling…" : "Enable fast controls"}</Button>}
               {canOperate && selected.supportsPtz && !selected.isProgramOutput ? (
                 <CameraPtzPad
                   key={selected.id}
                   roomView={roomEligible}
+                  fastRoom={Boolean(useDirect)}
                   joystick={singleRoom}
                   speed={speed}
                   speeds={selected.capabilities.speeds}
@@ -234,6 +264,7 @@ export function CamerasWorkspace({
                   onActiveChange={setIsSteering}
                   disabled={
                     (roomEligible && liveCameraId!==selected.id) ||
+                    (Boolean(useDirect) && !directReady) ||
                     !(roomEligible ? roomDevice?.online : link.online) ||
                     (!(roomEligible ? roomDevice : activeDevice)?.remoteControlEnabled &&
                       !(roomEligible && liveRoomSession && takeoverSession === liveRoomSession)) ||
@@ -242,6 +273,12 @@ export function CamerasWorkspace({
                   }
                   onSpeedChange={setSpeed}
                   onCommand={async (kind, payload, sampledAt) => {
+                    const direct = directPtz.current;
+                    if ((kind === "ptz_move" || kind === "ptz_zoom") &&
+                        (useDirect || direct?.cameraId === selected.id)) {
+                      if (direct?.cameraId === selected.id) direct.send(kind,payload);
+                      return;
+                    }
                     const result = await issueCameraCommandAction({
                       cameraId: selected.id,
                       kind,

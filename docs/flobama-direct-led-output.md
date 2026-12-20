@@ -46,3 +46,9 @@ The dashboard’s muted Local Runner preview can follow the actual video playhea
 of the FloBama OS direct player on this Mac. Without that window it estimates
 rotation timing from the Runner’s schedule; it is not an OBS or physical-wall
 capture. A configured Syphon source still takes precedence.
+
+## Room Cam: direct PTZ (separate from LED output)
+
+On the booth Mac, install the current FloBama OS update, then open **Settings → Cameras & Room View** and update the paired **Room View worker**. Leave the existing NDI source and pairing in place. When the booth is idle, open Room Cam from a phone on cellular and select **Enable fast controls** to claim the usual camera control lease. The booth's external-controls switch and the existing owner takeover rules still apply. Pan, tilt and zoom use the live peer, without a command write per gesture. Named preset recalls still use the server. Older paired workers continue to use the ordinary control path.
+
+Check one short pan and zoom, then release and verify there is no delayed motion. An observer should record when the camera starts physically moving, separately from when movement appears in the phone picture. Also verify lockout with External Controls off, closing the viewer, and a disconnected viewer; do not interrupt an active performance, recording or broadcast.

@@ -1,3 +1,4 @@
+import { openDirectPtz } from "./room-direct-ptz";
 import { readyRelayTransports } from "./ready-relay-transports";
 
 /** Client-only peer for explicit Room View sessions. The caller owns the viewer lease. */
@@ -5,12 +6,14 @@ export function openRoomBrowserPeer({
   onTrack,
   onAudioTrack,
   onDisconnected,
+  onDirectPtzReady,
   iceServers = [],
   createPeer = () => new RTCPeerConnection({ iceServers }),
 }: {
   onTrack: (track: MediaStreamTrack) => void;
   onAudioTrack?: (track: MediaStreamTrack) => void;
   onDisconnected: () => void;
+  onDirectPtzReady?: (ready: boolean) => void;
   iceServers?: RTCIceServer[];
   createPeer?: () => RTCPeerConnection;
 }) {
@@ -21,10 +24,15 @@ export function openRoomBrowserPeer({
     if (closed) return;
     closed = true;
     abort.abort();
+    direct?.send("ptz_stop");
+    direct?.close();
     pc.close();
   };
   pc.addTransceiver("video", { direction: "recvonly" });
   if (onAudioTrack) pc.addTransceiver("audio", { direction: "recvonly" });
+  const direct = onDirectPtzReady
+    ? openDirectPtz(pc.createDataChannel("flobama-room-ptz-v1",{ordered:false,maxRetransmits:0}),onDirectPtzReady)
+    : undefined;
   pc.ontrack = ({ track }) => {
     if (!closed && track.kind === "video") {
       track.addEventListener("ended", () => {
@@ -119,5 +127,5 @@ export function openRoomBrowserPeer({
       throw error;
     }
   }
-  return { offer, accept, close };
+  return { offer, accept, close, sendDirectPtz: direct?.send };
 }

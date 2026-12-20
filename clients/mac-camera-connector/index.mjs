@@ -1,3 +1,4 @@
+import { bindDirectRoomPtz } from "./lib/room-direct-ptz.mjs";
 import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -273,11 +274,12 @@ async function run() {
     startMenubarHelper(log);
   }
 
-  let roomPtz = null, roomPtzSource = null, roomMedia = null, takeover = null;
+  let roomPtz = null, roomPtzSource = null, roomPtzSession = null, roomMedia = null, takeover = null, directGrant = null;
   function stopRoomPtz() {
     roomPtz?.close();
     roomPtz = null;
     roomPtzSource = null;
+    roomPtzSession = null;
   }
   const watchdog = createMoveWatchdog({
     timeoutMs: config.moveWatchdogMs,
@@ -341,6 +343,20 @@ async function run() {
           if (!endpoint) return undefined;
           return hooks => openRoomAudio({ endpoint, ...hooks });
         },
+        openPtz(sessionId, exactSource, channel) {
+          const matches = () => roomMedia.activeSession() === sessionId && roomMedia.activeSource() === exactSource;
+          return bindDirectRoomPtz(channel, {
+            authorized: () => matches() && roomPtzSession === sessionId && roomPtz?.ready() && allowRoomPtz() && directGrant?.id === sessionId &&
+              directGrant.until > performance.now(),
+            issue(command) {
+              if (command.kind === "ptz_stop") {
+                if (roomPtzSource === exactSource && roomPtzSession === sessionId) void roomPtz?.issue(command);
+              } else if (matches() && roomPtzSession === sessionId && roomPtzSource === exactSource) {
+                void roomPtz?.issue(command);
+              }
+            },
+          });
+        },
         async resolveIce(sessionId) {
           try {
             const response = await fetch(`${config.apiBase}/api/agent/v1/cameras/room-ice`, {
@@ -375,12 +391,14 @@ async function run() {
   }
   function prepareRoomPtz() {
     const exactSource = roomMedia?.activeSource();
-    if (!exactSource || exactSource !== roomPtzSource || !allowRoomPtz()) stopRoomPtz();
-    if (!exactSource || roomPtz || !allowRoomPtz()) return;
+    const id = roomMedia?.activeSession();
+    if (!id || !exactSource || exactSource !== roomPtzSource || roomPtzSession !== id || !allowRoomPtz()) stopRoomPtz();
+    if (!id || !exactSource || roomPtz || !allowRoomPtz()) return;
     roomPtzSource = exactSource;
+    roomPtzSession = id;
     roomPtz = createRoomPtzWorker({
       nativePath, exactSource,
-      canMove: () => allowRoomPtz() && roomMedia?.activeSource() === exactSource,
+      canMove: () => allowRoomPtz() && roomMedia?.activeSession() === id && roomMedia?.activeSource() === exactSource,
     });
   }
   let motionSession = null;
@@ -398,7 +416,9 @@ async function run() {
     if (sessionId !== motionSession) {
       motionSession = sessionId;
       motionResults = [];
+      directGrant = null;
     }
+    const sentAt = performance.now();
     try {
       const response = await fetch(`${config.apiBase}/api/agent/v1/cameras/room-motion`,{
         method:"POST", headers:{"content-type":"application/json",authorization:`Bearer ${config.token}`},
@@ -406,15 +426,18 @@ async function run() {
       });
       if (!response.ok) {
         takeover = null;
+        directGrant = null;
         void roomPtz?.issue({kind:"ptz_stop"});
         return;
       }
-      const {commands = [], takeoverUntil} = await response.json();
+      const {commands = [], takeoverUntil, directControlMs} = await response.json();
       if (roomMedia.activeSession() !== sessionId) return;
       // Refresh continuously; a disconnection can't leave the soft lock bypassed.
       const deadline = typeof takeoverUntil === "string" ? Date.parse(takeoverUntil) : NaN;
       takeover = Number.isFinite(deadline) && deadline > Date.now()
         ? {id:sessionId,until:Math.min(deadline, Date.now()+1650)} : null;
+      directGrant = roomMedia.directPtz() && Number.isFinite(directControlMs) && directControlMs > 0
+        ? {id:sessionId,until:sentAt+Math.min(1500,directControlMs)} : null;
       prepareRoomPtz();
       const worker = roomPtz;
       motionResults = [];
@@ -433,6 +456,7 @@ async function run() {
       }
     } catch {
       takeover = null;
+      directGrant = null;
       void roomPtz?.issue({kind:"ptz_stop"});
     } finally {
       motionInFlight = false;
@@ -500,6 +524,7 @@ async function run() {
       const roomReady = Boolean(roomMedia && cameras.some(c=>selectRoomSource(c.sourceKey)));
       const statusDetailForServer = [
         roomReady ? "Room View ready · PTZ takeover v1" : "",
+        roomReady ? "Room direct PTZ v1" : "",
         roomReady && readRoomAudioEndpoint(audioEndpointPath) ? "Room audio v1" : "",
         `Mac ${VERSION}`,
         ndiNote,
