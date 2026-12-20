@@ -235,14 +235,14 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
   }, [autoStart,start]);
 
   return (
-    <div ref={root} className="space-y-3">
-      <div className="flex flex-wrap justify-between gap-2">
+    <div ref={root} className={compact ? "flo-room-cam-player flex min-h-0 flex-1 flex-col gap-1.5" : "space-y-3"}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         {compact ? <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><span aria-hidden="true" className={state === "live" ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-muted-foreground/50"} />{state === "live" ? "Live · muted" : state === "connecting" ? "Connecting" : "Preview"}</span> : <h3 className="font-semibold">Room View · {title}</h3>}
         {(state === "live" || state === "connecting" || state === "tap-to-play") &&
           <Button type="button" variant={compact ? "ghost" : "outline"} size={compact ? "sm" : "default"} onClick={() => end()}>{compact ? "Stop video" : "Stop Live View"}</Button>}
       </div>
-      <div className="relative overflow-hidden rounded-lg bg-black" data-room-video-player>
-        <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className="block aspect-video w-full bg-black object-contain" />
+      <div className={compact ? "relative min-h-0 flex-1 overflow-hidden rounded-lg bg-black" : "relative overflow-hidden rounded-lg bg-black"} data-room-video-player>
+        <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className={compact ? "absolute inset-0 block size-full object-contain" : "block aspect-video w-full bg-black object-contain"} />
         {(state === "idle" || state === "stopped" || state === "tap-to-play") && (
           <div className="absolute inset-0 grid place-items-center bg-zinc-950/80 p-3">
             {state === "tap-to-play" ? (
@@ -268,12 +268,12 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
           </div>
         )}
       </div>
-      <p role="status" className="text-sm text-muted-foreground">
+      <p role="status" className={compact ? "max-h-10 shrink-0 overflow-y-auto text-xs text-muted-foreground" : "text-sm text-muted-foreground"}>
         {notice || (state === "live" ? "Live · no audio or recording" :
           state === "connecting" ? `${loading.label}…` : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`)}
       </p>
       {timing && (
-        <details className="rounded-md border px-3 py-2 text-xs text-muted-foreground">
+        <details className={compact ? "flo-room-cam-timing max-h-20 shrink-0 overflow-y-auto rounded-md border px-2.5 py-1.5 text-xs text-muted-foreground" : "rounded-md border px-3 py-2 text-xs text-muted-foreground"}>
           <summary className="cursor-pointer font-medium">
             Connection timing · {timing.complete ? "first picture" : "no picture"} · {(timing.totalMs / 1000).toFixed(1)} s
           </summary>

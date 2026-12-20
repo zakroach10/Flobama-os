@@ -268,7 +268,7 @@ export function CameraPtzPad({
           <div
             role="group" aria-label="Pan and tilt joystick. Drag or use arrow keys." aria-disabled={disabled || undefined}
             tabIndex={disabled ? -1 : 0}
-            className="relative size-36 shrink-0 touch-none select-none rounded-full border border-border bg-muted/40 shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-45 sm:size-40"
+            className="relative size-28 shrink-0 touch-none select-none rounded-full border border-border bg-muted/40 shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-45 min-[390px]:size-32 sm:size-40"
             style={{touchAction:"none",WebkitUserSelect:"none",WebkitTouchCallout:"none"}}
             onContextMenu={(event)=>event.preventDefault()}
             onPointerDown={startDrag}
@@ -336,7 +336,7 @@ export function CameraPtzPad({
               type="button"
               aria-label="Zoom in"
               disabled={disabled}
-              className="min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"
+              className={joystick ? "min-h-11 min-w-11 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted" : "min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"}
               style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
               {...bindHold(() => beginZoom("in"))}
             >
@@ -346,7 +346,7 @@ export function CameraPtzPad({
               type="button"
               aria-label="Zoom out"
               disabled={disabled}
-              className="min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"
+              className={joystick ? "min-h-11 min-w-11 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted" : "min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"}
               style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
               {...bindHold(() => beginZoom("out"))}
             >

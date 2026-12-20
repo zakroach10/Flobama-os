@@ -190,7 +190,7 @@ export function CamerasWorkspace({
   const preview = selected ? (roomEligible ? (
                 <LiveRoomPreview key={selected.id} cameraId={selected.id} title={singleRoom ? "Room Cam" : selected.title} onLiveChange={roomBecameLive} compact={singleRoom} autoStart={singleRoom || selectedId === selected.id} />
               ) : (
-              <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
+              <div className={cn("relative overflow-hidden rounded-lg bg-black",singleRoom?"flo-room-cam-frame min-h-0 flex-1":"aspect-video")}>
                 {previewSessionId && canOperate ? (
                   <CameraPreviewFrame
                     key={previewSessionId}
@@ -270,18 +270,18 @@ export function CamerasWorkspace({
   ) : null;
 
   if (singleRoom) return (
-    <main className="mx-auto w-full max-w-screen-2xl space-y-3">
-      <header className="flex min-h-10 items-center justify-between gap-3">
+    <main className="flo-room-cam-console mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col gap-2.5">
+      <header className="flex min-h-9 shrink-0 items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">Room Cam</h1>
         {settingsHref && <Link href={settingsHref} className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Settings</Link>}
       </header>
       {!selected ? <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">Room Cam isn’t available right now.</p> : (
-        <div id="camera-live" data-room-view-activity className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
-          <section aria-label="Room Cam live video" className="flo-mobile-room-player min-w-0">
+        <div id="camera-live" data-room-view-activity className="flo-room-cam-stage grid min-h-0 flex-1 gap-2.5">
+          <section aria-label="Room Cam live video" className="flo-room-cam-video flex min-h-0 min-w-0 flex-col">
             {preview}
             {!roomEligible && canOperate && link.online ? <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => void startPreview(selected.id)}>Retry preview</Button> : null}
           </section>
-          <aside aria-label="Camera controls" className="min-w-0 space-y-2 rounded-xl border bg-card p-3 sm:p-4">
+          <aside aria-label="Camera controls" className="flo-room-cam-controls min-h-0 min-w-0 space-y-2 rounded-xl border bg-card p-2.5 sm:p-3">
             {canOperate && selected.supportsPtz ? <>
               {roomEligible && liveCameraId !== selected.id ? <p className="text-xs text-muted-foreground">Controls unlock when live video starts.</p> : null}
               {roomEligible && liveCameraId === selected.id && !roomDevice?.remoteControlEnabled && takeoverSession !== liveRoomSession ? <p className="text-xs text-muted-foreground">External controls are off on the booth Mac.</p> : null}

@@ -253,18 +253,6 @@
     input[type=url], input[type=date], input[type=time], input[type=datetime-local], select, textarea) { font-size: 16px; }
 }
 
-/* Keep the image visible while aiming on a taller portrait phone. Avoid
-   pinning in landscape or on short/zoomed viewports where it crowds controls. */
-@media (max-width: 47.999rem) and (min-height: 44rem) and (orientation: portrait) {
-  .flo-mobile-room-player {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    padding-bottom: 0.375rem;
-    background: var(--background);
-  }
-}
-
 @media (max-width: 63.999rem) {
   body:has(.flo-staff-phone-dock) { --flo-phone-dock-space: calc(3.25rem + max(0.25rem, env(safe-area-inset-bottom, 0px)) + 1px); }
   body:has(.flo-staff-phone-dock) .flo-above-mobile-dock { bottom: var(--flo-phone-dock-space); padding-bottom: 0.75rem; }
@@ -347,4 +335,29 @@
     }
     .flo-staff-shell > div > a[href="#staff-workspace-content"] { top: calc(var(--flo-ios-status-band) + 0.5rem); }
   }
+}
+
+
+/* Room Cam is a console, not a scrolling page. Keep the video and controls
+   together; only the control tray scrolls if text zoom or presets need room. */
+.flo-staff-workspace:has(.flo-room-cam-console) { overflow: hidden; overscroll-behavior: none; }
+body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
+
+.flo-room-cam-stage {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: size;
+}
+.flo-room-cam-controls {
+  max-block-size: min(54cqh, 23rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.flo-room-cam-timing { scrollbar-width: thin; }
+@media (min-width: 64rem), (min-width: 39rem) and (orientation: landscape) {
+  .flo-room-cam-stage {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(14rem, 27%, 19rem);
+  }
+  .flo-room-cam-controls { max-block-size: 100%; }
 }
