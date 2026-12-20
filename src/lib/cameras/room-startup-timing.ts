@@ -5,6 +5,20 @@ export const ROOM_STARTUP_PHASES = [
   { key: "booth-answer", label: "Waiting for the booth answer" },
   { key: "answer-to-picture", label: "Booth answer to first picture" },
 ] as const;
+export const ROOM_LOADING_STEPS = [
+  "Preparing a private connection",
+  "Finding the best connection",
+  "Requesting the camera",
+  "Connecting to the booth",
+  "Waiting for the first picture",
+] as const;
+
+/** Progress means completed steps, never an estimated percentage of time. */
+export function roomLoadingStep(completed: number) {
+  const index = Math.min(ROOM_LOADING_STEPS.length - 1, Math.max(0, completed));
+  return { index, label: ROOM_LOADING_STEPS[index] };
+}
+
 export type StartupPhase = (typeof ROOM_STARTUP_PHASES)[number]["key"];
 
 export function createRoomStartupTiming(now = () => performance.now()) {

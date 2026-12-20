@@ -5,7 +5,7 @@ import { openLiveRoomAction, pollLiveRoomAction, closeLiveRoomAction, getRoomVie
 import { openRoomBrowserPeer } from "@/lib/cameras/room-view-browser-peer";
 import { ROOM_VIEW_IDLE_MS, ROOM_VIEW_KEEPALIVE_MS, roomViewCanContinue } from "@/lib/cameras/room-view-session";
 import { Button } from "@/components/ui/button";
-import { createRoomStartupTiming, type RoomStartupSnapshot, type StartupPhase } from "@/lib/cameras/room-startup-timing";
+import { createRoomStartupTiming, ROOM_LOADING_STEPS, roomLoadingStep, type RoomStartupSnapshot, type StartupPhase } from "@/lib/cameras/room-startup-timing";
 
 type Active = { peer?: ReturnType<typeof openRoomBrowserPeer>; id?: string; startedAt: number; timing: ReturnType<typeof createRoomStartupTiming>; sawFrame?: boolean; manualPlay?: boolean };
 
@@ -28,6 +28,8 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
   const [state, setState] = useState<"idle" | "connecting" | "tap-to-play" | "live" | "stopped">("idle");
   const [notice, setNotice] = useState("");
   const [timing, setTiming] = useState<RoomStartupSnapshot | null>(null);
+  const [completedSteps, setCompletedSteps] = useState(0);
+  const loading = roomLoadingStep(completedSteps);
   const stateRef = useRef(state);
   useEffect(() => { stateRef.current = state; }, [state]);
 
@@ -76,6 +78,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
     setState("connecting");
     setNotice("");
     setTiming(null);
+    setCompletedSteps(0);
     const current: Active = { startedAt: Date.now(), timing: createRoomStartupTiming() };
     active.current = current;
     void (async () => {
@@ -83,6 +86,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
         const ice = await getRoomViewerIceAction(cameraId);
         if (active.current !== current) return;
         measureStartup(current, "relay-credentials");
+        setCompletedSteps(1);
         if (!ice.ok) { end(ice.message); return; }
         const peer = current.peer = openRoomBrowserPeer({
           iceServers: ice.iceServers,
@@ -101,6 +105,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
         const offerSdp = await peer.offer();
         if (active.current !== current) return;
         measureStartup(current, "browser-candidates");
+        setCompletedSteps(2);
         const opened = await openLiveRoomAction({cameraId,offerSdp});
         if (!opened.ok) {
           if (active.current === current) end(opened.message);
@@ -112,6 +117,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
         }
         current.id = opened.sessionId;
         measureStartup(current, "request-session");
+        setCompletedSteps(3);
         const deadline = Date.now() + 25_000;
         while (active.current === current && Date.now() < deadline) {
           const answer = await pollLiveRoomAction(current.id);
@@ -119,6 +125,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
           if (!answer.ok) { end(answer.message); return; }
           if (answer.answerSdp) {
             measureStartup(current, "booth-answer");
+            setCompletedSteps(4);
             await peer.accept(answer.answerSdp);
             return;
           }
@@ -236,14 +243,22 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
       <div className="relative">
         <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className="aspect-video w-full bg-black object-contain" />
         {state === "connecting" && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-white">
-            Connecting to the booth…
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center p-3 text-white">
+            <div className="w-full max-w-xs rounded-md bg-black/70 px-3 py-2 text-center">
+              <p className="text-sm font-medium">{loading.label}…</p>
+              <div className="mt-2 grid grid-cols-5 gap-1 rounded-sm">
+                {ROOM_LOADING_STEPS.map((step, index) => (
+                  <span key={step} className={`h-1.5 rounded-full ${index < loading.index ? "bg-white" :
+                    index === loading.index ? "bg-white/80 motion-safe:animate-pulse" : "bg-white/20"}`} />
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </div>
       <p role="status" className="text-sm text-muted-foreground">
         {notice || (state === "live" ? "Live · no audio or recording" :
-          state === "connecting" ? "Connecting to the venue Mac…" : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`)}
+          state === "connecting" ? `${loading.label}…` : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`)}
       </p>
       {timing && (
         <details className="rounded-md border px-3 py-2 text-xs text-muted-foreground">

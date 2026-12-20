@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createRoomStartupTiming } from "@/lib/cameras/room-startup-timing";
+import { createRoomStartupTiming, roomLoadingStep } from "@/lib/cameras/room-startup-timing";
 
 it("reports elapsed intervals separately and stops total at the first picture",()=>{
   let now=150;
@@ -21,4 +21,12 @@ it("labels unfinished work and distinguishes autoplay waits",()=>{
   now=5000;
   expect(tracker.snapshot(false,true)).toMatchObject({totalMs:5000,complete:false,manualPlay:true});
   expect(tracker.snapshot(false,true).phases.at(-1)?.ms).toBeNull();
+});
+
+
+it("advances only on reported steps and never fills the bar before a picture",()=>{
+  expect(roomLoadingStep(0)).toMatchObject({index:0,label:"Preparing a private connection"});
+  expect(roomLoadingStep(3)).toMatchObject({index:3,label:"Connecting to the booth"});
+  expect(roomLoadingStep(4)).toMatchObject({index:4,label:"Waiting for the first picture"});
+  expect(roomLoadingStep(12).index).toBe(4);
 });
