@@ -29,7 +29,8 @@ returns table (id uuid, name text, menus text[], permissions text[], revision bi
 language plpgsql security definer stable set search_path = '' as $$
 begin
   if not exists (select 1 from public.venue_memberships m
-    where m.venue_id = p_venue_id and m.user_id = p_actor_id and m.role = 'admin') then
+    where m.venue_id = p_venue_id and m.user_id = p_actor_id and m.role = 'admin'
+      and not exists (select 1 from public.venues v where v.id = p_venue_id and v.wall_ops_user_id = p_actor_id)) then
     raise exception using errcode = '42501', message = 'Only venue admins can view job positions.';
   end if;
   return query select p.id, p.name, p.menus, p.permissions, p.revision, p.role_bundle
@@ -48,7 +49,8 @@ declare
   grant_item text;
 begin
   perform 1 from public.venue_memberships m
-    where m.venue_id = p_venue_id and m.user_id = p_actor_id and m.role = 'admin' for share;
+    where m.venue_id = p_venue_id and m.user_id = p_actor_id and m.role = 'admin'
+      and not exists (select 1 from public.venues v where v.id = p_venue_id and v.wall_ops_user_id = p_actor_id) for share;
   if not found then
     raise exception using errcode = '42501', message = 'Only venue admins can manage job positions.';
   end if;
@@ -60,6 +62,12 @@ begin
   if cardinality(p_menus) <> (select count(distinct val) from unnest(p_menus) as g(val)) or
      cardinality(p_permissions) <> (select count(distinct val) from unnest(p_permissions) as g(val)) then
     raise exception using errcode = '22023', message = 'Duplicate menus or actions are not allowed.';
+  end if;
+  if p_role_bundle is not null and cardinality(array_remove(p_menus, 'spoton')) = 0 then
+    raise exception using errcode = '22023', message = 'Choose an internal menu for the staff member to land on.';
+  end if;
+  if p_role_bundle = 'viewer' and p_menus && array['booking','social','audience','server']::text[] then
+    raise exception using errcode = '22023', message = 'A Viewer position cannot include Manager-only menus.';
   end if;
   foreach grant_item in array p_permissions loop
     if not coalesce((case grant_item

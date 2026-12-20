@@ -4,7 +4,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { assignJobPositionAction, saveJobPositionTemplateAction } from "@/actions/job-positions";
 import { ROLE_PERMISSIONS } from "@/lib/auth/permissions";
-import { STAFF_MENUS } from "@/lib/auth/menus";
+import { STAFF_MENUS, defaultMenusForRole } from "@/lib/auth/menus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -93,7 +93,7 @@ export function JobPositionEditor({ positions, ready, assignments, staff }: {
         <div>
           <h2 id="job-position-heading" className="text-lg font-semibold">Job Positions</h2>
           <p className="text-sm text-muted-foreground">
-            Give each eligible staff member one position. Manager and Viewer keep their existing permissions. Menu choices control navigation, not permission to use direct links or APIs.
+            Give each eligible staff member one position. Manager and Viewer keep their existing permissions. Menu choices can limit which app screens open. They do not grant database or API permissions.
           </p>
         </div>
         {ready && !mode ? <Button type="button" onClick={() => open("new")}>New position</Button> : null}
@@ -112,7 +112,7 @@ export function JobPositionEditor({ positions, ready, assignments, staff }: {
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {STAFF_MENUS.map((menu) => (
                   <label key={menu.id} className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="menus" value={menu.id} checked={menus.includes(menu.id)}
+                    <input type="checkbox" name="menus" value={menu.id} checked={menus.includes(menu.id)} disabled={!defaultMenusForRole(roleBundle).includes(menu.id)}
                       onChange={(event) => {
                         const checked = event.currentTarget.checked;
                         setMenus((current) => checked ? [...current, menu.id] : current.filter((id) => id !== menu.id));
@@ -125,7 +125,11 @@ export function JobPositionEditor({ positions, ready, assignments, staff }: {
             <label className="block max-w-sm text-sm font-medium">
               Permissions
               <select className="mt-1 block w-full rounded-lg border bg-background px-3 py-2" value={roleBundle}
-                onChange={(event) => setRoleBundle(event.currentTarget.value === "manager" ? "manager" : "viewer")}>
+                onChange={(event) => {
+                  const role = event.currentTarget.value === "manager" ? "manager" : "viewer";
+                  setRoleBundle(role);
+                  setMenus((current) => current.filter((menu) => defaultMenusForRole(role).some((allowed) => allowed === menu)));
+                }}>
                 <option value="viewer">Viewer permissions</option>
                 <option value="manager">Manager permissions</option>
               </select>

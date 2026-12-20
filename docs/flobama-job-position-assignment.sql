@@ -64,7 +64,8 @@ create function public.job_position_admin_assignments(p_venue_id uuid, p_actor_i
 returns table (user_id uuid, position_id uuid)
 language plpgsql security definer stable set search_path = '' as $$
 begin
-  if not exists(select 1 from public.venue_memberships m where m.venue_id = p_venue_id and m.user_id = p_actor_id and m.role = 'admin') then
+  if not exists(select 1 from public.venue_memberships m where m.venue_id = p_venue_id and m.user_id = p_actor_id and m.role = 'admin'
+      and not exists (select 1 from public.venues v where v.id = p_venue_id and v.wall_ops_user_id = p_actor_id)) then
     raise exception using errcode = '42501', message = 'Only venue admins can view job positions.';
   end if;
   return query select a.user_id, a.position_id from public.job_position_assignments a where a.venue_id = p_venue_id;
@@ -89,10 +90,16 @@ declare
 begin
   perform 1 from public.venue_memberships
     where venue_id = p_venue_id and user_id = p_actor_id and role = 'admin' for share;
+  if found and exists (select 1 from auth.users u where u.id = p_actor_id and lower(btrim(u.email)) = p_wall_ops_email) then
+    raise exception using errcode = '42501', message = 'The wall login cannot manage job positions.';
+  end if;
   if not found or p_actor_id = p_target_id then
     raise exception using errcode = '42501', message = 'Only venue admins can assign job positions to other staff.';
   end if;
   select wall_ops_user_id into configured_wall from public.venues where id = p_venue_id for share;
+  if configured_wall = p_actor_id then
+    raise exception using errcode = '42501', message = 'The wall login cannot manage job positions.';
+  end if;
   select * into staff from public.venue_memberships where venue_id = p_venue_id and user_id = p_target_id for update;
   select lower(btrim(email)) into target_email from auth.users where id = p_target_id;
   if staff.role is null or staff.role not in ('manager','viewer') or configured_wall = p_target_id or
@@ -129,6 +136,15 @@ begin
     end if;
     if position.role_bundle is null or (fallback_role = 'viewer' and position.role_bundle = 'manager') then
       raise exception using errcode = '42501', message = 'Choose a template no broader than the original role.';
+    end if;
+    if not (position.menus <@ coalesce(fallback_menus, case when fallback_role = 'viewer' then
+      array['dashboard','programming','screens','cameras','production','ticketing','spoton','artists','settings','customer']::text[]
+      else array['dashboard','programming','booking','social','audience','screens','cameras','production','ticketing','spoton','artists','settings','server','customer']::text[] end)) then
+      raise exception using errcode = '42501', message = 'A template cannot open menus the original staff access did not allow.';
+    end if;
+    if cardinality(array_remove(position.menus, 'spoton')) = 0 or
+       (position.role_bundle = 'viewer' and position.menus && array['booking','social','audience','server']::text[]) then
+      raise exception using errcode = '42501', message = 'This template does not have valid menus for the selected role.';
     end if;
     next_role := position.role_bundle;
     next_menus := position.menus;

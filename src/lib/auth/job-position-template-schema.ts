@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { defaultMenusForRole } from "./menus";
 import { jobPositionDraftSchema } from "./job-positions";
 
 export const saveJobPositionTemplateSchema = z.strictObject({
@@ -10,6 +11,10 @@ export const saveJobPositionTemplateSchema = z.strictObject({
   message: "Refresh the positions list before saving.",
 }).refine((value) => !value.roleBundle || value.draft.permissions.length === 0, {
   message: "Existing role bundles cannot be combined with custom actions.",
+}).refine((value) => !value.roleBundle || value.draft.menus.some((id) => id !== "spoton"), {
+  message: "Choose at least one FloBama OS menu, not just SpotOn.",
+}).refine((value) => !value.roleBundle || value.draft.menus.every((id) => defaultMenusForRole(value.roleBundle!).includes(id)), {
+  message: "Some menus are not available for the selected permission role.",
 });
 
 export const assignJobPositionSchema = z.strictObject({

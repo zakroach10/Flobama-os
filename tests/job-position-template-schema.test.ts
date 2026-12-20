@@ -16,6 +16,13 @@ describe("position editor input", () => {
     expect(saveJobPositionTemplateSchema.safeParse({ draft: { ...draft, permissions: [] }, id, revision: 1, roleBundle: "viewer" }).success).toBe(true);
     expect(saveJobPositionTemplateSchema.safeParse({ draft: { ...draft, permissions: [] }, id, revision: 1, roleBundle: "admin" }).success).toBe(false);
   });
+  it("rejects lockout menu selections and Manager-only menus for a Viewer bundle", () => {
+    for (const menus of [[], ["spoton"], ["dashboard", "booking"]]) {
+      expect(saveJobPositionTemplateSchema.safeParse({
+        draft: { name: "Viewer", menus, permissions: [] }, id, revision: 1, roleBundle: "viewer",
+      }).success).toBe(false);
+    }
+  });
   it("validates assignment and restoration revisions", () => {
     expect(assignJobPositionSchema.safeParse({ userId: id, positionId: id, revision: 1, expectedPositionId: null }).success).toBe(true);
     expect(assignJobPositionSchema.safeParse({ userId: id, positionId: null, revision: null, expectedPositionId: id }).success).toBe(true);

@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { getStaffContext } from "@/lib/auth/staff";
 import { assignJobPositionSchema, saveJobPositionTemplateSchema } from "@/lib/auth/job-position-template-schema";
-import { getWallOpsEmail } from "@/lib/auth/wall-ops";
+import { getWallOpsEmail, isWallOpsAccount } from "@/lib/auth/wall-ops";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 
 export async function saveJobPositionTemplateAction(input: unknown) {
   const context = await getStaffContext();
-  if (context.status !== "ok" || context.role !== "admin") {
+  if (context.status !== "ok" || context.role !== "admin" || isWallOpsAccount({
+    userId: context.userId, email: context.email, wallOpsUserId: context.venue.wall_ops_user_id,
+  })) {
     return { ok: false, message: "Only venue admins can manage job positions." };
   }
   const parsed = saveJobPositionTemplateSchema.safeParse(input);
@@ -41,7 +43,9 @@ export async function saveJobPositionTemplateAction(input: unknown) {
 
 export async function assignJobPositionAction(input: unknown) {
   const context = await getStaffContext();
-  if (context.status !== "ok" || context.role !== "admin") {
+  if (context.status !== "ok" || context.role !== "admin" || isWallOpsAccount({
+    userId: context.userId, email: context.email, wallOpsUserId: context.venue.wall_ops_user_id,
+  })) {
     return { ok: false, message: "Only venue admins can assign job positions." };
   }
   const parsed = assignJobPositionSchema.safeParse(input);
@@ -61,7 +65,7 @@ export async function assignJobPositionAction(input: unknown) {
   if (error) {
     const message = ({
       "40001": "The position or assignment changed. Refresh and try again.",
-      "42501": "This position is not allowed for that account or would expand its original role.",
+      "42501": "This position is not allowed for that account or would expand their original role or menus.",
       "55000": "This staff member’s access needs review before making changes.",
     } as Record<string, string>)[error.code] ?? "Could not update the assignment.";
     return { ok: false, message };
