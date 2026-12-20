@@ -56,7 +56,7 @@ it("never autoplays a dashboard opened in a hidden tab",async()=>{
 
 it("shows a Play button if iPhone blocks muted autoplay without closing the live peer", async () => {
   const original = globalThis.MediaStream;
-  Reflect.set(globalThis,"MediaStream",class FakeMediaStream {});
+  Reflect.set(globalThis,"MediaStream",class FakeMediaStream { addTrack() {} });
   const play = vi.spyOn(HTMLMediaElement.prototype,"play")
     .mockRejectedValueOnce(new DOMException("Playback requires a gesture","NotAllowedError"))
     .mockResolvedValueOnce(undefined);

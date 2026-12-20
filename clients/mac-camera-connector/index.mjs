@@ -20,7 +20,7 @@ import { createMoveWatchdog } from "./lib/watchdog.mjs";
 import { encodeRgbaPng, renderCameraPreviewPng } from "./lib/preview-render.mjs";
 import { startMenubarHelper, writeMenubarStatus } from "./lib/menubar.mjs";
 
-const VERSION = "1.4.6";
+const VERSION = "1.4.5";
 const NDI_PREVIEW_TIMEOUT_MS = 1800;
 const MAX_NDI_CAPTURES_PER_TICK = 1;
 const __dirname = dirname(fileURLToPath(import.meta.url));
