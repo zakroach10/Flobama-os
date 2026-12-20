@@ -1,5 +1,5 @@
 export function artistCostKey(name: string) {
-  return name.normalize("NFKD").toLowerCase().replace(/['’]/g,"")
+  return name.normalize("NFKD").replace(/\p{M}+/gu,"").toLowerCase().replace(/['’]/g,"")
     .replace(/&/g," and ").replace(/[^\p{L}\p{N}]+/gu," ").trim();
 }
 

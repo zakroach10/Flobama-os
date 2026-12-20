@@ -22,7 +22,7 @@ export default async function CalendarHistory({searchParams}:{searchParams:Promi
   const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const range=p.range==="all"||p.range==="custom"?p.range:"ytd";
   const from=range==="ytd"?today.slice(0,4)+"-01-01":range==="custom"&&typeof p.from==="string"&&dateOnly.test(p.from)?p.from:null;
-  const to=range==="custom"&&typeof p.to==="string"&&dateOnly.test(p.to)?p.to:null;
+  const to=range==="ytd"?today:range==="custom"&&typeof p.to==="string"&&dateOnly.test(p.to)?p.to:null;
   const q=typeof p.q==="string"?p.q.slice(0,100):"";
   const filter=artistCostKey(q);
   // Read a bounded page at a time; calendar growth must not silently truncate totals.
@@ -74,7 +74,7 @@ export default async function CalendarHistory({searchParams}:{searchParams:Promi
     <form method="get" className="flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
       <label className="grid gap-1 text-sm">Range<select name="range" defaultValue={range} className="min-h-10 rounded-md border bg-background px-2"><option value="ytd">Year to date</option><option value="all">All time in calendar</option><option value="custom">Custom dates</option></select></label>
       <label className="grid gap-1 text-sm">Custom from<input type="date" name="from" defaultValue={range==="custom"?from??"":""} className="min-h-10 rounded-md border bg-background px-2"/></label>
-      <label className="grid gap-1 text-sm">Custom to<input type="date" name="to" defaultValue={to??""} className="min-h-10 rounded-md border bg-background px-2"/></label>
+      <label className="grid gap-1 text-sm">Custom to<input type="date" name="to" defaultValue={range==="custom"?to??"":""} className="min-h-10 rounded-md border bg-background px-2"/></label>
       <label className="grid gap-1 text-sm">Artist<input name="q" defaultValue={q} placeholder="Search artist" className="min-h-10 rounded-md border bg-background px-2"/></label>
       <button className="min-h-10 rounded-md border px-3 text-sm font-medium hover:bg-muted">Apply</button>
     </form>
