@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, type PointerEventHandler } from "react";
+import { useEffect, useId, useRef, useState, type PointerEventHandler, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { createLatestPtzInput } from "@/lib/cameras/latest-ptz-input";
+import { projectJoystick } from "@/lib/cameras/joystick";
 import { Label } from "@/components/ui/label";
 import type { CameraCommandKind, PtzDirection, ZoomDirection } from "@/lib/cameras/types";
 
@@ -16,6 +17,7 @@ type CommandPayload =
 
 const ROOM_HOLD_SAMPLE_MS = 200;
 const ROOM_HOLD_LIMIT_MS = 10_000;
+const KEY_DIR: Record<string, PtzDirection | undefined> = { ArrowLeft:"left", ArrowRight:"right", ArrowUp:"up", ArrowDown:"down" };
 
 const DIRS: Array<
   | { key: "center"; label: string; aria: string }
@@ -41,6 +43,8 @@ export function CameraPtzPad({
   supportsPresetSave,
   disabled,
   roomView,
+  joystick,
+  onActiveChange,
   onSpeedChange,
   onCommand,
   onStop,
@@ -54,12 +58,19 @@ export function CameraPtzPad({
   supportsPresetSave: boolean;
   disabled?: boolean;
   roomView?: boolean;
+  joystick?: boolean;
+  onActiveChange?: (active: boolean) => void;
   onSpeedChange: (speed: number) => void;
   onCommand: (kind: CameraCommandKind, payload?: CommandPayload, sampledAt?: number) => void | Promise<void>;
   onStop: () => void | Promise<void>;
   onRelease: () => void | Promise<void>;
 }) {
   const holding = useRef(false);
+  const [thumb, setThumb] = useState({ x:0, y:0 });
+  const dragDirection = useRef<PtzDirection | null>(null);
+  const lastDragDirection = useRef<PtzDirection | null>(null);
+  const keyHeld = useRef<string | null>(null);
+  const speedLabel = useId();
   const activePointer = useRef<number | null>(null);
   const roomInput = useRef<ReturnType<typeof createLatestPtzInput> | null>(null);
   const input = roomInput.current ?? (roomInput.current = createLatestPtzInput());
@@ -72,13 +83,18 @@ export function CameraPtzPad({
     if (repeat.current !== null) clearInterval(repeat.current);
     repeat.current = null;
     activePointer.current = null;
+    keyHeld.current = null;
+    dragDirection.current = null;
+    lastDragDirection.current = null;
+    if (joystick) setThumb({ x:0, y:0 });
     const wasHolding = holding.current;
     holding.current = false;
+    if (wasHolding) onActiveChange?.(false);
     return wasHolding;
   }
 
   useEffect(() => {
-    if (!roomView) return;
+    if (!roomView && !joystick) return;
     const stopHold = () => {
       if (clearHold()) input.release(() => callbacks.current.onStop());
     };
@@ -99,18 +115,19 @@ export function CameraPtzPad({
       window.removeEventListener("pointerup", endPointer, true);
       window.removeEventListener("pointercancel", endPointer, true);
     };
-  }, [input, roomView]);
+  }, [input, roomView, joystick, onActiveChange]);
   useEffect(() => {
-    if (disabled && clearHold() && roomView) input.release(() => callbacks.current.onStop());
-  }, [disabled, input, roomView]);
+    if (disabled && clearHold() && (roomView || joystick)) input.release(() => callbacks.current.onStop());
+  }, [disabled, input, roomView, joystick]);
 
   function releaseMotion() {
-    if (roomView) input.release(() => callbacks.current.onStop());
+    if (roomView || joystick) input.release(() => callbacks.current.onStop());
     else void onStop();
   }
 
   function beginMotion(kind: "ptz_move" | "ptz_zoom", payload: CommandPayload) {
     holding.current = true;
+    onActiveChange?.(true);
     if (!roomView) { void onCommand(kind, payload); return; }
     const startedAt = performance.now();
     const sample = () => {
@@ -177,13 +194,49 @@ export function CameraPtzPad({
     };
   }
 
+  function sampleDrag() {
+    const direction=dragDirection.current;
+    const previous=lastDragDirection.current;
+    lastDragDirection.current=direction;
+    if (!direction) {
+      if (previous) releaseMotion();
+      return;
+    }
+    if (!roomView && previous===direction) return;
+    const sampledAt=Date.now();
+    input.move(sampledAt,()=>callbacks.current.onCommand("ptz_move",{ direction,speed },roomView?sampledAt:undefined));
+  }
+
+  function positionDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    const box=event.currentTarget.getBoundingClientRect();
+    const p=projectJoystick(event.clientX-box.left-box.width/2,event.clientY-box.top-box.height/2,Math.min(box.width,box.height)*0.34);
+    dragDirection.current=p.direction;
+    setThumb({x:p.x,y:p.y});
+    if (lastDragDirection.current!==p.direction) sampleDrag();
+  }
+
+  function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (disabled || holding.current || activePointer.current!==null || (event.pointerType==="mouse" && event.button!==0)) return;
+    event.preventDefault();
+    activePointer.current=event.pointerId;
+    holding.current=true;
+    onActiveChange?.(true);
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* window still catches release */ }
+    const startedAt=performance.now();
+    positionDrag(event);
+    repeat.current=setInterval(()=>{
+      if (document.hidden || performance.now()-startedAt>=ROOM_HOLD_LIMIT_MS) { endMove(); return; }
+      sampleDrag();
+    },ROOM_HOLD_SAMPLE_MS);
+  }
+
   return (
-    <div className="space-y-4" onContextMenu={roomView ? (event) => event.preventDefault() : undefined}>
+    <div className={joystick ? "space-y-3" : "space-y-4"} onContextMenu={roomView ? (event) => event.preventDefault() : undefined}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <Label htmlFor="ptz-speed">Movement speed</Label>
+          <Label htmlFor={speedLabel}>{joystick ? "Speed" : "Movement speed"}</Label>
           <select
-            id="ptz-speed"
+            id={speedLabel}
             className="flex h-11 min-w-[7rem] rounded-md border bg-background px-3 text-base sm:h-10 sm:text-sm"
             value={speed}
             disabled={disabled}
@@ -199,7 +252,7 @@ export function CameraPtzPad({
         <Button
           type="button"
           variant="destructive"
-          className="min-h-12 min-w-[8rem] text-base font-semibold"
+          className={joystick ? "min-h-10 px-4 font-semibold" : "min-h-12 min-w-[8rem] text-base font-semibold"}
           disabled={disabled}
           onClick={() => {
             clearHold();
@@ -210,8 +263,41 @@ export function CameraPtzPad({
         </Button>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 sm:gap-4">
-        <div
+      <div className={joystick ? "flex items-center justify-center gap-3 sm:gap-4" : "grid grid-cols-[minmax(0,1fr)_auto] gap-3 sm:gap-4"}>
+        {joystick ? (
+          <div
+            role="group" aria-label="Pan and tilt joystick. Drag or use arrow keys." aria-disabled={disabled || undefined}
+            tabIndex={disabled ? -1 : 0}
+            className="relative size-36 shrink-0 touch-none select-none rounded-full border border-border bg-muted/40 shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-45 sm:size-40"
+            style={{touchAction:"none",WebkitUserSelect:"none",WebkitTouchCallout:"none"}}
+            onContextMenu={(event)=>event.preventDefault()}
+            onPointerDown={startDrag}
+            onPointerMove={(event)=>{if(event.pointerId===activePointer.current && holding.current)positionDrag(event);}}
+            onPointerUp={(event)=>{if(event.pointerId===activePointer.current)endMove();}}
+            onPointerCancel={(event)=>{if(event.pointerId===activePointer.current)endMove();}}
+            onKeyDown={(event)=>{
+              const direction=KEY_DIR[event.key];
+              if(event.key==="Escape"){endMove();return;}
+              if(!direction || disabled)return;
+              event.preventDefault();
+              if(holding.current || event.repeat)return;
+              keyHeld.current=event.key;
+              beginMove(direction);
+            }}
+            onKeyUp={(event)=>{if(event.key===keyHeld.current){event.preventDefault();endMove();}}}
+            onBlur={()=>{if(keyHeld.current)endMove();}}
+          >
+            <span aria-hidden="true" className="pointer-events-none absolute inset-6 rounded-full border border-border/60" />
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1 text-center text-sm text-muted-foreground">↑</span>
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-sm text-muted-foreground">↓</span>
+            <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-sm text-muted-foreground">←</span>
+            <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-sm text-muted-foreground">→</span>
+            <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 size-12 rounded-full border border-primary/40 bg-primary/15 shadow-sm"
+              style={{transform:`translate(calc(-50% + ${thumb.x}px), calc(-50% + ${thumb.y}px))`}}>
+              <span className="absolute inset-[35%] rounded-full bg-primary" />
+            </span>
+          </div>
+        ) : <div
           className="grid grid-cols-3 gap-2 select-none"
           onContextMenu={(event) => event.preventDefault()}
           style={{ touchAction: "none" }}
@@ -242,7 +328,7 @@ export function CameraPtzPad({
               </button>
             );
           })}
-        </div>
+        </div>}
 
         {supportsZoom ? (
           <div className="flex flex-col gap-2" style={{ touchAction: "none" }}>
@@ -269,6 +355,8 @@ export function CameraPtzPad({
           </div>
         ) : null}
       </div>
+
+      {joystick && <p className="text-center text-xs text-muted-foreground">Drag to aim. Release to stop.</p>}
 
       {presets.length > 0 ? (
         <div className="space-y-2">

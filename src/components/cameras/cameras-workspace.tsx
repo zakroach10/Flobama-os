@@ -1,8 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
-
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -45,7 +42,8 @@ export function CamerasWorkspace({
   allowLiveRoom = false,
   showSetup = true,
   singleRoom = false,
-  allSourcesHref,
+  setupOnly = false,
+  settingsHref,
   apiBase,
 }: {
   devices: StaffCameraDevice[];
@@ -59,13 +57,15 @@ export function CamerasWorkspace({
   allowLiveRoom?: boolean;
   showSetup?: boolean;
   singleRoom?: boolean;
-  allSourcesHref?: string;
+  setupOnly?: boolean;
+  settingsHref?: string;
   apiBase: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [speed, setSpeed] = useState(8);
+  const [isSteering,setIsSteering] = useState(false);
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [previewSessionId, setPreviewSessionId] = useState<string | null>(null);
   function acceptsRoomView(camera: StaffCameraSource | null) {
@@ -121,30 +121,31 @@ export function CamerasWorkspace({
       }
       setPreviewSessionId(result.previewSessionId ?? null);
       toast.success("Preview requested — waiting for Mac frames…");
-      if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
+      if (!singleRoom && typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
         window.requestAnimationFrame(() => {
           document.getElementById("camera-live")?.scrollIntoView({ behavior: "smooth", block: "start" });
         });
       }
     },
-    [canOperate],
+    [canOperate, singleRoom],
   );
 
   useEffect(() => {
     // iPhone: refresh less often while a preview is open so Safari isn't fighting
     // the frame poll / server actions every couple seconds.
-    const ms = previewSessionId ? 5_000 : 3_000;
+    if (setupOnly) return;
+    const ms = singleRoom ? (liveCameraId ? 12_000 : 5_000) : previewSessionId ? 5_000 : 3_000;
     const id = window.setInterval(() => {
-      if (document.visibilityState === "hidden") return;
+      if (document.visibilityState === "hidden" || isSteering) return;
       router.refresh();
     }, ms);
     return () => window.clearInterval(id);
-  }, [router, previewSessionId]);
+  }, [router, previewSessionId, setupOnly, singleRoom, liveCameraId, isSteering]);
 
   // Auto-start preview for the selected camera once the Mac is online (phones often
   // land on the page without realizing they need an extra tap).
   useEffect(() => {
-    if (roomEligible || !canOperate || !resolvedSelectedId || !link.online) return;
+    if (setupOnly || roomEligible || !canOperate || !resolvedSelectedId || !link.online) return;
     const key = `${resolvedSelectedId}:${link.online}`;
     if (autoPreviewKey.current === key) return;
     if (previewSessionId) {
@@ -153,15 +154,15 @@ export function CamerasWorkspace({
     }
     autoPreviewKey.current = key;
     void startPreview(resolvedSelectedId);
-  }, [roomEligible, canOperate, resolvedSelectedId, link.online, previewSessionId, startPreview]);
+  }, [setupOnly, roomEligible, canOperate, resolvedSelectedId, link.online, previewSessionId, startPreview]);
 
   useEffect(() => {
-    if (!canOperate || !selected || !iHoldLease) return;
+    if (setupOnly || !canOperate || !resolvedSelectedId || !iHoldLease) return;
     const id = window.setInterval(() => {
-      void renewCameraLeaseAction({ cameraId: selected.id });
+      if (!document.hidden) void renewCameraLeaseAction({ cameraId: resolvedSelectedId });
     }, 8_000);
     return () => window.clearInterval(id);
-  }, [canOperate, selected, iHoldLease]);
+  }, [canOperate, resolvedSelectedId, iHoldLease, setupOnly]);
 
   const stopAll = useCallback(async () => {
     if (!selected || !canOperate) return;
@@ -170,6 +171,7 @@ export function CamerasWorkspace({
   }, [selected, canOperate]);
 
   useEffect(() => {
+    if (singleRoom || setupOnly) return; // The joystick only stops motion it started.
     // Do NOT use window.blur — iOS Safari fires it while interacting with the page
     // (and when the chrome shows), which was killing PTZ mid-hold.
     const onHidden = () => {
@@ -181,11 +183,117 @@ export function CamerasWorkspace({
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", onHidden);
     };
-  }, [stopAll]);
+  }, [stopAll, singleRoom, setupOnly]);
+
+  const preview = selected ? (roomEligible ? (
+                <LiveRoomPreview key={selected.id} cameraId={selected.id} title={singleRoom ? "Room Cam" : selected.title} onLiveChange={roomBecameLive} compact={singleRoom} autoStart={singleRoom || selectedId === selected.id} />
+              ) : (
+              <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
+                {previewSessionId && canOperate ? (
+                  <CameraPreviewFrame
+                    key={previewSessionId}
+                    sessionId={previewSessionId}
+                    alt={`Preview of ${selected.title}`}
+                    online={link.online}
+                    pollMs={1200}
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center p-6 text-center text-sm text-white/70">
+                    {!link.online
+                      ? singleRoom ? "Waiting for the booth Mac." : "Mac Camera app is not heartbeating. Open FloBama Mac Camera on the venue Mac until Cam ● appears, then tap Refresh preview."
+                      : canOperate
+                        ? singleRoom ? "Waiting for a preview." : "Select a camera or tap Refresh preview."
+                        : "Operators can start an authorized preview session."}
+                  </div>
+                )}
+              </div>
+              )) : null;
+  const controls = selected ? (
+    <>{canTakeOver && roomEligible && liveCameraId===selected.id && liveRoomSession && (
+                <RoomTakeoverControl key={liveRoomSession} sessionId={liveRoomSession}
+                  supported={Boolean(roomDevice?.statusDetail?.startsWith("Room View ready · PTZ takeover v1 ·"))}
+                  localControlsOn={roomDevice?.remoteControlEnabled === true}
+                  onApproval={setTakeoverSession} />
+              )}
+              {canOperate && selected.supportsPtz && !selected.isProgramOutput ? (
+                <CameraPtzPad
+                  key={selected.id}
+                  roomView={roomEligible}
+                  joystick={singleRoom}
+                  speed={speed}
+                  speeds={selected.capabilities.speeds}
+                  presets={selected.capabilities.roomView
+                    ? (roomEligible && selected.capabilities.roomPresetRecall ? selected.roomPresets ?? [] : [])
+                    : (selected.supportsPresets ? selected.capabilities.presetsList : [])}
+                  supportsZoom={selected.supportsZoom}
+                  supportsFocus={!roomEligible && selected.supportsFocus}
+                  supportsPresetSave={!selected.capabilities.roomView && selected.supportsPresetSave}
+                  onActiveChange={setIsSteering}
+                  disabled={
+                    (roomEligible && liveCameraId!==selected.id) ||
+                    !(roomEligible ? roomDevice?.online : link.online) ||
+                    (!(roomEligible ? roomDevice : activeDevice)?.remoteControlEnabled &&
+                      !(roomEligible && liveRoomSession && takeoverSession === liveRoomSession)) ||
+                    selected.linkStatus === "ndi_pending" ||
+                    selected.linkStatus === "visca_pending"
+                  }
+                  onSpeedChange={setSpeed}
+                  onCommand={async (kind, payload, sampledAt) => {
+                    const result = await issueCameraCommandAction({
+                      cameraId: selected.id,
+                      kind,
+                      payload,
+                    } as Parameters<typeof issueCameraCommandAction>[0], sampledAt,
+                      kind === "ptz_preset_recall" && roomEligible && liveCameraId === selected.id ? liveRoomSession : null);
+                    if (!result.ok) toast.error(result.message);
+                  }}
+                  onStop={stopAll}
+                  onRelease={async () => {
+                    const result = await releaseCameraLeaseAction({ cameraId: selected.id });
+                    if (!result.ok) toast.error(result.message);
+                    else router.refresh();
+                  }}
+                />
+              ) : (
+                <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                  {selected.isProgramOutput
+                    ? "Program output cannot be controlled remotely."
+                    : selected.linkStatus === "ndi_pending"
+                      ? "NDI camera is configured but not live yet. Confirm the NDI source name and Mac NDI runtime; live control stays disabled until the link is verified."
+                      : selected.supportsPtz
+                        ? "Connect the Mac connector to enable PTZ."
+                        : "This source does not advertise PTZ."}
+                </div>
+              )}</>
+  ) : null;
+
+  if (singleRoom) return (
+    <main className="mx-auto w-full max-w-screen-2xl space-y-3">
+      <header className="flex min-h-10 items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">Room Cam</h1>
+        {settingsHref && <a href={settingsHref} className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Settings</a>}
+      </header>
+      {!selected ? <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">Room Cam isn’t available right now.</p> : (
+        <div id="camera-live" data-room-view-activity className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
+          <section aria-label="Room Cam live video" className="min-w-0">
+            {preview}
+            {!roomEligible && canOperate && link.online ? <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => void startPreview(selected.id)}>Retry preview</Button> : null}
+          </section>
+          <aside aria-label="Camera controls" className="min-w-0 space-y-2 rounded-xl border bg-card p-3 sm:p-4">
+            {canOperate && selected.supportsPtz ? <>
+              {roomEligible && liveCameraId !== selected.id ? <p className="text-xs text-muted-foreground">Controls unlock when live video starts.</p> : null}
+              {roomEligible && liveCameraId === selected.id && !roomDevice?.remoteControlEnabled && takeoverSession !== liveRoomSession ? <p className="text-xs text-muted-foreground">External controls are off on the booth Mac.</p> : null}
+              {controls}
+            </> : <p className="text-sm text-muted-foreground">View only</p>}
+          </aside>
+        </div>
+      )}
+    </main>
+  );
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <header className="space-y-2">
+      {!setupOnly && <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Cameras</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
           Choose a camera to view or control. Pairing, names and preset setup are below.
@@ -206,9 +314,9 @@ export function CamerasWorkspace({
               : "Mac not reporting yet"}
           </p>
         </div>
-      </header>
+      </header>}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,235px)_minmax(0,1fr)]">
+      {!setupOnly && <div className="grid gap-4 lg:grid-cols-[minmax(0,235px)_minmax(0,1fr)]">
         <section className="rounded-xl border bg-card p-4">
           <h2 className="mb-3 text-sm font-semibold tracking-wide uppercase">Available cameras</h2>
           {cameras.length === 0 ? (
@@ -347,93 +455,22 @@ export function CamerasWorkspace({
                 </div>
               </div>
 
-              {roomEligible ? (
-                <LiveRoomPreview key={selected.id} cameraId={selected.id} title={selected.title} onLiveChange={roomBecameLive} autoStart={selectedId === selected.id} />
-              ) : (
-              <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
-                {previewSessionId && canOperate ? (
-                  <CameraPreviewFrame
-                    key={previewSessionId}
-                    sessionId={previewSessionId}
-                    alt={`Preview of ${selected.title}`}
-                    online={link.online}
-                    pollMs={1200}
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center p-6 text-center text-sm text-white/70">
-                    {!link.online
-                      ? "Mac Camera app is not heartbeating. Open FloBama Mac Camera on the venue Mac until Cam ● appears, then tap Refresh preview."
-                      : canOperate
-                        ? "Select a camera or tap Refresh preview."
-                        : "Operators can start an authorized preview session."}
-                  </div>
-                )}
-              </div>
-              )}
-
-              {canTakeOver && roomEligible && liveCameraId===selected.id && liveRoomSession && (
-                <RoomTakeoverControl key={liveRoomSession} sessionId={liveRoomSession}
-                  supported={Boolean(roomDevice?.statusDetail?.startsWith("Room View ready · PTZ takeover v1 ·"))}
-                  localControlsOn={roomDevice?.remoteControlEnabled === true}
-                  onApproval={setTakeoverSession} />
-              )}
-              {canOperate && selected.supportsPtz && !selected.isProgramOutput ? (
-                <CameraPtzPad
-                  key={selected.id}
-                  roomView={roomEligible}
-                  speed={speed}
-                  speeds={selected.capabilities.speeds}
-                  presets={selected.capabilities.roomView
-                    ? (roomEligible && selected.capabilities.roomPresetRecall ? selected.roomPresets ?? [] : [])
-                    : (selected.supportsPresets ? selected.capabilities.presetsList : [])}
-                  supportsZoom={selected.supportsZoom}
-                  supportsFocus={!roomEligible && selected.supportsFocus}
-                  supportsPresetSave={!selected.capabilities.roomView && selected.supportsPresetSave}
-                  disabled={
-                    (roomEligible && liveCameraId!==selected.id) ||
-                    !link.online ||
-                    (!(roomEligible ? roomDevice : activeDevice)?.remoteControlEnabled &&
-                      !(roomEligible && liveRoomSession && takeoverSession === liveRoomSession)) ||
-                    selected.linkStatus === "ndi_pending" ||
-                    selected.linkStatus === "visca_pending"
-                  }
-                  onSpeedChange={setSpeed}
-                  onCommand={async (kind, payload, sampledAt) => {
-                    const result = await issueCameraCommandAction({
-                      cameraId: selected.id,
-                      kind,
-                      payload,
-                    } as Parameters<typeof issueCameraCommandAction>[0], sampledAt,
-                      kind === "ptz_preset_recall" && roomEligible && liveCameraId === selected.id ? liveRoomSession : null);
-                    if (!result.ok) toast.error(result.message);
-                  }}
-                  onStop={stopAll}
-                  onRelease={async () => {
-                    const result = await releaseCameraLeaseAction({ cameraId: selected.id });
-                    if (!result.ok) toast.error(result.message);
-                    else router.refresh();
-                  }}
-                />
-              ) : (
-                <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                  {selected.isProgramOutput
-                    ? "Program output cannot be controlled remotely."
-                    : selected.linkStatus === "ndi_pending"
-                      ? "NDI camera is configured but not live yet. Confirm the NDI source name and Mac NDI runtime; live control stays disabled until the link is verified."
-                      : selected.supportsPtz
-                        ? "Connect the Mac connector to enable PTZ."
-                        : "This source does not advertise PTZ."}
-                </div>
-              )}
+              {preview}
+              {controls}
             </>
           )}
         </section>
-      </div>
+      </div>}
 
-      {showSetup ? <details className="rounded-xl border bg-card">
+      {showSetup ? <details open={setupOnly || undefined} className="rounded-xl border bg-card">
         <summary className="cursor-pointer px-4 py-3 font-semibold">Camera setup</summary>
         <div className="grid gap-5 border-t p-4">
-          {allSourcesHref ? <Link href={allSourcesHref} className="w-fit text-sm text-primary underline underline-offset-4">Show all sources for setup</Link> : null}
+          {setupOnly && cameras.length > 0 ? <label className="w-fit space-y-1 text-sm font-medium">
+            Camera source
+            <select className="mt-1 block min-h-10 max-w-full rounded-md border bg-background px-3 text-sm" value={resolvedSelectedId ?? ""} onChange={(event) => setSelectedId(event.target.value)}>
+              {cameras.map((camera) => <option key={camera.id} value={camera.id}>{camera.title}</option>)}
+            </select>
+          </label> : null}
           {canConfigure && selected ? <CameraViewLabels key={selected.id} camera={selected} /> : null}
           {canOperate && selected ? (
             <Button

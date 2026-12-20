@@ -18,8 +18,8 @@ function measureStartup(current: Active, step: StartupPhase) {
   performance.measure(name, bounds);
 }
 
-export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = false }: {
-  cameraId: string; title: string; onLiveChange?: (live: boolean, sessionId?: string) => void; autoStart?: boolean;
+export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = false, compact = false }: {
+  cameraId: string; title: string; onLiveChange?: (live: boolean, sessionId?: string) => void; autoStart?: boolean; compact?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -237,9 +237,9 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, autoStart = fal
   return (
     <div ref={root} className="space-y-3">
       <div className="flex flex-wrap justify-between gap-2">
-        <h3 className="font-semibold">Room View · {title}</h3>
+        {compact ? <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><span aria-hidden="true" className={state === "live" ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-muted-foreground/50"} />{state === "live" ? "Live · muted" : state === "connecting" ? "Connecting" : "Preview"}</span> : <h3 className="font-semibold">Room View · {title}</h3>}
         {(state === "live" || state === "connecting" || state === "tap-to-play") &&
-          <Button type="button" variant="outline" onClick={() => end()}>Stop Live View</Button>}
+          <Button type="button" variant={compact ? "ghost" : "outline"} size={compact ? "sm" : "default"} onClick={() => end()}>{compact ? "Stop video" : "Stop Live View"}</Button>}
       </div>
       <div className="relative overflow-hidden rounded-lg bg-black" data-room-video-player>
         <video ref={video} aria-label={`Room View of ${title}`} muted playsInline autoPlay className="block aspect-video w-full bg-black object-contain" />

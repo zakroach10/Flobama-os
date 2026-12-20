@@ -12,7 +12,7 @@ vi.mock("@/lib/auth/staff", () => ({ getStaffContext: async () => ({
   status: "ok", role: stub.role, menus: stub.menus, venue: { id: "11111111-1111-4111-8111-111111111111", name: "FloBama", timezone: "America/Chicago" },
 }) }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({}) }));
-vi.mock("@/lib/cameras/room-view-session", () => ({ roomViewHostEnabled: () => true, roomViewDeviceReady: () => false }));
+vi.mock(import("@/lib/cameras/room-view-session"), async (original) => ({ ...await original(), roomViewHostEnabled: () => true, roomViewDeviceReady: () => false }));
 vi.mock("@/lib/queries/cameras", () => ({ listCameraDevices: async () => ({ devices: [] }), listCameraSources: async () => ({ cameras: [] }) }));
 vi.mock("@/lib/queries/display-devices", () => ({ listStaffDisplayDevices: async () => ({ devices: [] }) }));
 vi.mock("@/lib/queries/led-wall", () => ({

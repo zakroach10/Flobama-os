@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
+import { canOpenCameraSettings } from "@/components/settings/camera-settings-section";
 import { isWallOpsAccount } from "@/lib/auth/wall-ops";
 import { isFloBamaSingleRoomView, visibleRoomCameras } from "@/lib/cameras/flobama-room-camera";
 import { canConfigureCameraConnector, canOperateCameras } from "@/lib/auth/permissions";
@@ -30,8 +30,9 @@ export default async function CamerasPage({searchParams}: {searchParams: Promise
   const singleRoom=isFloBamaSingleRoomView(context.venue.id);
   const canConfigure=canConfigureCameraConnector(context.role) &&
     !isWallOpsAccount({userId:context.userId,email:context.email,wallOpsUserId:context.venue.wall_ops_user_id});
-  const showAll=singleRoom && canConfigure && (await searchParams).setup==="1";
-  const setupAvailable=!singleRoom || canConfigure;
+  const settingsHref=canOpenCameraSettings(context) ? "/settings?section=cameras" : undefined;
+  if (singleRoom && (await searchParams).setup==="1") redirect(settingsHref ?? "/cameras");
+  const setupAvailable=!singleRoom;
 
   const [devicesRes, camerasRes, inventoryRes, leasesRes] = await Promise.all([
     listCameraDevices(supabase, context.venue.id),
@@ -61,11 +62,9 @@ export default async function CamerasPage({searchParams}: {searchParams: Promise
   if (inventoryRes.error) return <ErrorState title="Could not load camera setup" description={inventoryRes.error} />;
   if (leasesRes.error) return <ErrorState title="Could not load control leases" description={leasesRes.error} />;
 
-  const shownCameras=showAll ? camerasRes.cameras : visibleRoomCameras(camerasRes.cameras, context.venue.id);
+  const shownCameras=visibleRoomCameras(camerasRes.cameras, context.venue.id);
   const shownIds=new Set(shownCameras.map(camera=>camera.id));
   return (
-    <>
-    {showAll && <p className="mb-3 rounded-lg border p-3 text-sm">Camera setup: all discovered sources. <Link className="ml-2 text-primary underline" href="/cameras">Back to Room Cam 1</Link></p>}
     <CamerasWorkspace
       devices={setupAvailable ? devicesRes.devices : devicesRes.devices.map(device=>({...device,discoveredNdi:[]}))}
       cameras={shownCameras}
@@ -76,11 +75,10 @@ export default async function CamerasPage({searchParams}: {searchParams: Promise
       canTakeOver={canConfigureCameraConnector(context.role) && isRoomTakeoverOwner(context.userId)}
       canConfigure={canConfigure}
       showSetup={setupAvailable}
-      singleRoom={singleRoom && !showAll}
-      allSourcesHref={singleRoom && canConfigure && !showAll ? "/cameras?setup=1" : undefined}
-      allowLiveRoom={roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, context.venue.id) && canConfigureCameraConnector(context.role)}
+      singleRoom={singleRoom}
+      settingsHref={settingsHref}
+      allowLiveRoom={roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, context.venue.id) && canConfigure}
       apiBase={getPublicAppUrl() ?? ""}
     />
-    </>
   );
 }

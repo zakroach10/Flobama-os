@@ -35,7 +35,7 @@ export const STAFF_MENUS: {
   { id: "social", label: "Social", href: "/social" },
   { id: "audience", label: "Audience", href: "/audience" },
   { id: "screens", label: "Screens", href: "/screens" },
-  { id: "cameras", label: "Cameras", href: "/cameras" },
+  { id: "cameras", label: "Room Cam", href: "/cameras" },
   { id: "production", label: "Production", href: "/production" },
   { id: "ticketing", label: "Ticketing", href: "/ticketing" },
   { id: "spoton", label: "Spot on BOH", href: "https://client.restaurantpos.spoton.com/b/", external: true },

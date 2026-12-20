@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import React, { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import { CameraPtzPad } from "@/components/cameras/camera-ptz-pad";
+import { projectJoystick } from "@/lib/cameras/joystick";
+
+it("uses a deadzone, resolves diagonals, and clamps the visual thumb",()=>{
+  expect(projectJoystick(3,-5,50)).toEqual({x:0,y:0,direction:null});
+  expect(projectJoystick(100,0,40)).toEqual({x:40,y:0,direction:"right"});
+  expect(projectJoystick(-20,-20,50).direction).toBe("up_left");
+  expect(projectJoystick(4,30,50).direction).toBe("down");
+});
+
+it("drops stale drag samples and stops when a touch ends outside the joystick", async()=>{
+  vi.useFakeTimers();vi.setSystemTime(10_000);
+  Reflect.set(globalThis,"IS_REACT_ACT_ENVIRONMENT",true);Reflect.set(globalThis,"React",React);
+  const host=document.createElement("div");document.body.append(host);
+  const root=createRoot(host);
+  const stop=vi.fn(), active=vi.fn();
+  let finish!:()=>void;
+  const cmd=vi.fn((..._args:unknown[])=>new Promise<void>(resolve=>{finish=resolve}));
+  const pointer=(type:string,x:number,y:number)=>Object.assign(new Event(type,{bubbles:true,cancelable:true}),{
+    pointerId:1,pointerType:"touch",buttons:1,clientX:x,clientY:y,
+  });
+  try{
+    await act(async()=>root.render(createElement(CameraPtzPad,{
+      joystick:true,roomView:true,speed:8,speeds:[8],presets:[],supportsZoom:true,supportsFocus:false,supportsPresetSave:false,
+      onSpeedChange:vi.fn(),onCommand:cmd,onStop:stop,onRelease:vi.fn(),onActiveChange:active,
+    })));
+    const stick=host.querySelector('[aria-label^="Pan and tilt joystick"]')!;
+    vi.spyOn(stick,"getBoundingClientRect").mockReturnValue({left:0,top:0,width:160,height:160} as DOMRect);
+    await act(async()=>stick.dispatchEvent(pointer("pointerdown",80,80)));
+    expect(cmd).not.toHaveBeenCalled();
+    await act(async()=>stick.dispatchEvent(pointer("pointermove",130,80)));
+    expect(cmd).toHaveBeenCalledExactlyOnceWith("ptz_move",{direction:"right",speed:8},10000);
+    await act(async()=>stick.dispatchEvent(pointer("pointermove",80,135)));
+    await act(async()=>document.body.dispatchEvent(pointer("pointerup",80,135)));
+    await act(async()=>finish());
+    expect(cmd).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledOnce();
+    expect(active.mock.calls).toEqual([[true],[false]]);
+  }finally{
+    act(()=>root.unmount());host.remove();vi.useRealTimers();
+    Reflect.deleteProperty(globalThis,"React");Reflect.deleteProperty(globalThis,"IS_REACT_ACT_ENVIRONMENT");
+  }
+});

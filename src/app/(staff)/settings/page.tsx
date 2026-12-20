@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
 import { JobPositionEditor } from "@/components/settings/job-position-editor";
 import { listJobPositions } from "@/lib/queries/job-positions";
+import { CameraSettingsSection, canOpenCameraSettings } from "@/components/settings/camera-settings-section";
 import { SettingsForms } from "@/components/settings/settings-forms";
 import { WebsiteEmbedCard } from "@/components/settings/website-embed-card";
 import { GhlIntegrationsCard } from "@/components/settings/ghl-integrations-card";
@@ -35,6 +36,7 @@ const sections = [
   { id: "account", label: "My account", description: "Profile, appearance, and venue defaults." },
   { id: "staff", label: "Staff & access", description: "Manage staff accounts and see what each role can do." },
   { id: "station", label: "Server Station", description: "Set up station devices, staff PINs, and approved controls." },
+  { id: "cameras", label: "Room Cam", description: "Pair the booth Mac, manage sources, and name camera presets." },
   { id: "wall", label: "LED Wall & desktop", description: "Get the Mac app, configure OBS, and manage runner alerts." },
   { id: "integrations", label: "Integrations", description: "Connect the website and other tools to FloBama OS." },
 ] as const;
@@ -45,9 +47,10 @@ export default async function SettingsPage({
   searchParams: Promise<{ section?: string | string[] }>;
 }) {
   const requested = (await searchParams).section;
-  const selected = sections.find((section) => section.id === requested) ?? sections[0];
   const context = await getStaffContext();
   if (context.status !== "ok") redirect("/login");
+  const availableSections = sections.filter(section => section.id !== "cameras" || canOpenCameraSettings(context));
+  const selected = availableSections.find((section) => section.id === requested) ?? sections[0];
   const supabase = await createServerSupabaseClient();
   if (!supabase) redirect("/login");
 
@@ -152,7 +155,7 @@ export default async function SettingsPage({
       </header>
       <div className="grid gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="flex flex-wrap gap-1 self-start md:flex-col">
-          {sections.map((section) => (
+          {availableSections.map((section) => (
             <Link key={section.id} href={section.id === "account" ? "/settings" : `/settings?section=${section.id}`}
               aria-current={section.id === selected.id ? "page" : undefined}
               className="rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground">
@@ -165,6 +168,7 @@ export default async function SettingsPage({
             <h2 id="settings-section-title" className="text-xl font-semibold">{selected.label}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{selected.description}</p>
           </header>
+          {selected.id === "cameras" ? <CameraSettingsSection context={context} /> : null}
           {selected.id === "account" ? <>
             <SettingsForms
               displayName={context.profile?.display_name ?? ""}
