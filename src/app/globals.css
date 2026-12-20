@@ -627,3 +627,23 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   }
   .flo-home-dashboard details.flo-home-pane::details-content { transition: none; }
 }
+
+/* Home Screen apps have no browser toolbar to resize around. Anchor the
+   shell to the same viewport as other fixed controls, and scroll only inside
+   the workspace. This also stops a fast swipe at either end dragging the root. */
+@media (max-width: 63.999rem) {
+  html:has(.flo-staff-shell[data-ios-home-screen]),
+  body:has(.flo-staff-shell[data-ios-home-screen]) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  .flo-staff-shell[data-ios-home-screen] {
+    position: fixed;
+    inset: 0;
+    block-size: auto;
+    max-block-size: none;
+  }
+  .flo-staff-shell[data-ios-home-screen] .flo-staff-workspace {
+    overscroll-behavior: none;
+  }
+}
