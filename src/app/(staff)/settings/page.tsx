@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
+import { JobPositionEditor } from "@/components/settings/job-position-editor";
+import { listJobPositions } from "@/lib/queries/job-positions";
 import { SettingsForms } from "@/components/settings/settings-forms";
 import { WebsiteEmbedCard } from "@/components/settings/website-embed-card";
 import { GhlIntegrationsCard } from "@/components/settings/ghl-integrations-card";
@@ -9,8 +11,8 @@ import { ServerStationAdminPanel } from "@/components/settings/server-station-ad
 import { getPublicAppUrl, isServiceRoleConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { listVenueStaff, withWallOpsMenus } from "@/lib/queries/staff";
-import { canManageStaff, canConfigureServerStation, canManageVenueSettings } from "@/lib/auth/permissions";
-import { isMissingWallOpsColumn } from "@/lib/auth/wall-ops";
+import { canManageStaff, canConfigureServerStation, canManageVenueSettings, isMasterAdminEmail } from "@/lib/auth/permissions";
+import { isMissingWallOpsColumn, isWallOpsAccount } from "@/lib/auth/wall-ops";
 import { isMissingServerStationRelation } from "@/lib/auth/server-station";
 import { getServerStationSettings } from "@/lib/server-station/settings";
 import { ErrorState } from "@/components/states";
@@ -50,6 +52,7 @@ export default async function SettingsPage({
   if (!supabase) redirect("/login");
 
   const showStaff = selected.id === "staff";
+  const jobPositions = showStaff ? await listJobPositions(context) : null;
   const showStation = selected.id === "station";
   const showIntegrations = selected.id === "integrations";
   const { members, error, menusReady } = showStaff || showStation || showIntegrations
@@ -188,6 +191,15 @@ export default async function SettingsPage({
                 wallOpsReady={wallOpsReady}
               />
             )}
+            {jobPositions ? <JobPositionEditor
+              positions={jobPositions.positions}
+              ready={jobPositions.ready}
+              assignments={jobPositions.assignments}
+              staff={members.filter((m) => (m.role === "manager" || m.role === "viewer") &&
+                m.userId !== context.userId && !isMasterAdminEmail(m.email) &&
+                !isWallOpsAccount({ userId: m.userId, email: m.email, wallOpsUserId })
+              ).map((m) => ({ id: m.userId, name: m.displayName, role: m.role === "manager" ? "manager" as const : "viewer" as const }))}
+            /> : null}
             <details className="rounded-lg border p-4">
               <summary className="cursor-pointer font-medium">Role and permission guide</summary>
               <div className="mt-4"><RolePermissionGuide /></div>

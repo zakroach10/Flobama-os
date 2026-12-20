@@ -1,6 +1,6 @@
 # FloBama Job Positions
 
-Implementation candidate only. No live positions, assignment, permission changes, or Settings controls yet.
+This candidate adds reusable Job Positions under Settings → Staff & access. The editor remains unavailable until the three SQL scripts are installed on a reviewed project. No live staff accounts have been changed.
 
 ## Product and authorization contract
 - Give each person's **venue membership** at most one named job position; there is never a union of positions. Reuse templates across staff of the same venue. Positions configure menus and a finite set of real permissions, not role escalation. Treat an empty array as intentionally empty, not a fallback/default.
@@ -16,3 +16,13 @@ Ran the SQL end-to-end in isolated in-memory PGlite against a minimal schema mat
 TypeScript compiled against the actual checkout using an in-memory compiler host, and all four Vitest-style policy cases ran against the actual menu/permission modules with in-memory assertion helpers. No claim that the draft passed full repo Vitest or is already deployed.
 
 Official references reviewed: [Supabase API grants and protection](https://supabase.com/docs/guides/api/securing-your-api), [RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security), [Supabase changelog](https://supabase.com/changelog.md).
+
+## Template editor rollout
+
+Rehearse `flobama-job-positions-foundation.sql` followed by `flobama-job-position-admin.sql` in an isolated database. The editor uses a service-only RPC; actor and venue come from the verified current staff session, the database revalidates admin membership at the write transaction, revision checks reject stale edits, and saves write an audit record. It never assigns users or changes existing membership. Neither script belongs in hosted migrations until reviewed and generated against the actual schema. Keep the server action inaccessible to non-admin staff and confirm browser-role RPC/table access is denied before release.
+
+## Usable first release: real roles, separate navigation
+
+The role-bundle mode assigns exactly one position to a manager/viewer and updates the actual `venue_memberships.role` so current server and database authorization enforce the selected role. Menus configure navigation and gate some app routes; they do not grant underlying database or API permissions. The SQL rejects adding menus outside the staff member’s original effective menu list, using the current role defaults only when the original stored list was null. The granular action foundation is deliberately kept out of assignments until each action is enforced end-to-end. The database rejects broader roles than the pre-assignment ceiling and protects the master admin, admin, server, interactor and dedicated wall identities. Legacy account access remains unchanged unless an owner assigns a position. Use Remove position and restore original access to restore the exact original role and stored menus. Edits to in-use templates are deliberately blocked; create a new template and reassign or clear current users first.
+
+Rehearse in this order: `flobama-job-positions-foundation.sql`, `flobama-job-position-admin.sql`, `flobama-job-position-assignment.sql`. The DB's audit log records actor, target, position, role, navigation and time. The public schema functions are executable only by service_role and use a locked venue-admin membership check. Admin UI changes are never an authorization source. Before hosted rollout, generate the production migrations after checking their full schema dependency and access-control behavior; do not run these scripts against a production tenant to try them out.
