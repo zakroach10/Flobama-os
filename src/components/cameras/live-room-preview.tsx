@@ -278,7 +278,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
     if (element.videoWidth && element.videoHeight) {
       const frame = element.parentElement;
       frame?.style.setProperty("--room-source-ratio", `${element.videoWidth} / ${element.videoHeight}`);
-      frame?.style.setProperty("--room-source-aspect", String(element.videoWidth / element.videoHeight));
+      frame?.parentElement?.style.setProperty("--room-source-aspect", String(element.videoWidth / element.videoHeight));
     }
   };
 

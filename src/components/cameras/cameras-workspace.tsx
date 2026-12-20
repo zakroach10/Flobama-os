@@ -28,6 +28,7 @@ import type { DirectPtzSend } from "@/lib/cameras/room-direct-ptz";
 import { SharedRoomPreview } from "@/components/cameras/shared-room-preview";
 import { CameraViewLabels } from "@/components/cameras/camera-view-labels";
 import { RoomPresetStrip } from "@/components/cameras/room-preset-strip";
+import { useRoomTouchPreferences } from "@/components/cameras/room-touch-preferences";
 import { CameraPtzPad } from "@/components/cameras/camera-ptz-pad";
 import { CameraPreviewFrame } from "@/components/cameras/camera-preview-frame";
 import { CameraInventoryForm } from "@/components/cameras/camera-inventory-form";
@@ -71,6 +72,7 @@ export function CamerasWorkspace({
   const [pending, startTransition] = useTransition();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [speed, setSpeed] = useState(8);
+  const { leftHanded, speed: preferredSpeed, setPreferredSpeed } = useRoomTouchPreferences();
   const [isSteering,setIsSteering] = useState(false);
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [previewSessionId, setPreviewSessionId] = useState<string | null>(null);
@@ -265,7 +267,10 @@ export function CamerasWorkspace({
       undefined, roomEligible && liveCameraId === selected.id ? liveRoomSession : null);
     if (!result.ok) toast.error(result.message);
   }
-  const selectedSpeed = selected?.capabilities.speeds.includes(speed) ? speed : selected?.capabilities.speeds[0] ?? speed;
+  const wantedSpeed = singleRoom ? preferredSpeed : speed;
+  const selectedSpeed = selected?.capabilities.speeds.reduce((closest, available) =>
+    Math.abs(available - wantedSpeed) < Math.abs(closest - wantedSpeed) ? available : closest,
+    selected.capabilities.speeds[0] ?? wantedSpeed) ?? wantedSpeed;
   const controls = selected ? (
     <>{!singleRoom && takeover}
               {useDirect && !directReady && (roomDevice?.remoteControlEnabled || (liveRoomSession && takeoverSession === liveRoomSession)) &&
@@ -285,7 +290,7 @@ export function CamerasWorkspace({
                   supportsPresetSave={!selected.capabilities.roomView && selected.supportsPresetSave}
                   onActiveChange={setIsSteering}
                   disabled={controlsDisabled}
-                  onSpeedChange={setSpeed}
+                  onSpeedChange={singleRoom ? setPreferredSpeed : setSpeed}
                   onCommand={async (kind, payload, sampledAt) => {
                     const direct = directPtz.current;
                     if ((kind === "ptz_move" || kind === "ptz_zoom") &&
@@ -322,7 +327,8 @@ export function CamerasWorkspace({
   ) : null;
 
   if (singleRoom) return (
-    <main className="flo-room-cam-console mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col gap-2.5">
+    <main data-room-steering={isSteering ? "true" : undefined} data-room-handedness={leftHanded ? "left" : "right"}
+      className="flo-room-cam-console mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col gap-2">
       <header className="flex min-h-9 shrink-0 items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">Room Cam</h1>
         <div className="flex min-w-0 items-center gap-1">

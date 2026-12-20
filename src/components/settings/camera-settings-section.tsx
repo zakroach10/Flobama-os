@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RoomTouchPreferences } from "@/components/cameras/room-touch-preferences";
 import { CamerasWorkspace } from "@/components/cameras/cameras-workspace";
 import type { StaffContext } from "@/lib/auth/staff";
 import { canConfigureCameraConnector } from "@/lib/auth/permissions";
@@ -29,6 +30,7 @@ export async function CameraSettingsSection({context}:{context:Staff}) {
   const ordered = first ? [first,...cameras.cameras.filter(camera=>camera.id!==first.id)] : cameras.cameras;
   return <>
     {context.menus.includes("cameras") ? <Link href="/cameras" className="inline-flex text-sm font-medium text-primary hover:underline">Open Room Cam</Link> : null}
+    {context.menus.includes("cameras") && <RoomTouchPreferences />}
     <CamerasWorkspace setupOnly cameras={ordered} devices={devices.devices} inventory={inventory.inventory}
       leases={[]} currentUserId={context.userId} canConfigure canOperate apiBase={getPublicAppUrl()} />
   </>;

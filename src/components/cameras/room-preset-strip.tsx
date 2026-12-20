@@ -5,6 +5,7 @@ import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { playPtzHaptic } from "@/lib/cameras/ptz-haptics";
 import { ROOM_PRESET_SLOT_PATTERN } from "@/lib/cameras/view-labels";
 
 type Preset = { id: string; label: string };
@@ -70,6 +71,7 @@ export function RoomPresetStrip({ presets, disabled, canSave, saveUnavailable, o
     try {
       if (commandId) { await waitForSave(commandId); return; }
       if (saveUnavailable || disabled || !ROOM_PRESET_SLOT_PATTERN.test(slot) || !label.trim() || !confirmed) return;
+      playPtzHaptic("save");
       const result = await startSave(Number(slot), label.trim());
       if (!alive.current) return;
       if (!result.ok || !result.commandId) { setMessage(result.message); return; }
@@ -86,12 +88,11 @@ export function RoomPresetStrip({ presets, disabled, canSave, saveUnavailable, o
 
   return (
     <section aria-label="Room Cam presets" className="flo-room-presets shrink-0">
-      <span className="text-xs font-semibold text-muted-foreground">Presets</span>
       <div className="flo-room-preset-list flex items-center gap-1.5 overflow-x-auto">
         {presets.length ? presets.map((preset) => (
           <Button key={preset.id} type="button" variant="outline" size="sm"
             className="min-h-10 max-w-44 shrink-0 px-2.5"
-            disabled={disabled || working} onClick={() => onRecall(preset.id)} title={preset.label}>
+            disabled={disabled || working} onClick={() => { playPtzHaptic("recall"); onRecall(preset.id); }} title={preset.label}>
             <span className="truncate">{preset.label}</span>
           </Button>
         )) : <span className="truncate text-xs text-muted-foreground">No saved shots</span>}
@@ -101,8 +102,8 @@ export function RoomPresetStrip({ presets, disabled, canSave, saveUnavailable, o
         if (next) { setConfirmed(false); setMessage(""); }
         setOpen(next);
       }}>
-        <DialogTrigger render={<Button type="button" size="sm" variant="outline" className="min-h-10 shrink-0" />}>
-          <PlusIcon aria-hidden="true" className="size-4" /> Save preset
+        <DialogTrigger render={<Button type="button" size="sm" variant="outline" aria-label="Save preset" className="min-h-10 shrink-0" />}>
+          <PlusIcon aria-hidden="true" className="size-4" /> Save
         </DialogTrigger>
         <DialogContent className="max-h-[80dvh] overflow-y-auto">
           <DialogTitle>Save the current shot</DialogTitle>
