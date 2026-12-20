@@ -1,10 +1,10 @@
-import { requireStaffMenu } from "@/lib/auth/require-menu";
+import { requireBookingPage } from "@/lib/auth/booking-access";
 import { BookingSubnav } from "@/components/booking/booking-subnav";
 
 export const dynamic = "force-dynamic";
 
 export default async function BookingLayout({ children }: { children: React.ReactNode }) {
-  await requireStaffMenu("booking");
+  await requireBookingPage();
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">

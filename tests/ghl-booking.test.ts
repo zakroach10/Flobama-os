@@ -360,9 +360,11 @@ describe("booking inbox and detail with linked contacts", () => {
     expect(status.configured).toBe(false);
   });
 
-  it("hydrates a known linked contact on inbox and detail", async () => {
+  it("lists records without contact fan-out and hydrates a known contact only on detail", async () => {
+    const requests: string[] = [];
     const fetchImpl: typeof fetch = async (input, init) => {
       const url = String(input);
+      requests.push(url);
       if (url.includes("/objects/") && url.includes("locationId=loc_1") && !url.includes("/records")) {
         return jsonResponse({ objects: SAMPLE_SCHEMAS });
       }
@@ -424,10 +426,9 @@ describe("booking inbox and detail with linked contacts", () => {
     expect(inbox.configured).toBe(true);
     if (!inbox.configured) throw new Error("expected configured");
     expect(inbox.records[0]?.displayName).toBe("The River Band");
-    expect(inbox.records[0]?.contactName).toBe("Alex Rivera");
-    expect(inbox.records[0]?.email).toBe("alex@example.com");
-    expect(inbox.records[0]?.phone).toBe("2515550100");
-    expect(inbox.records[0]?.contactLinkStatus).toBe("linked");
+    expect(inbox.records[0]?.contactName).toBeNull();
+    expect(inbox.records[0]?.email).toBeNull();
+    expect(requests.some((url) => /associations\/relations|\/contacts\//.test(url))).toBe(false);
 
     const detail = await loadBookingDetail("band_submission", "rec_band_1", deps);
     expect(detail.configured).toBe(true);
@@ -437,8 +438,53 @@ describe("booking inbox and detail with linked contacts", () => {
     expect(detail.record.email).toBe("alex@example.com");
     expect(detail.record.phone).toBe("2515550100");
 
+    requests.length = 0;
+    const analysisRecord = await loadBookingDetail("band_submission", "rec_band_1", deps, { resolveContact: false });
+    expect(analysisRecord.configured && analysisRecord.record?.displayName).toBe("The River Band");
+    expect(requests.some((url) => /associations\/relations|\/contacts\//.test(url))).toBe(false);
+
     const updated = await updateBookingFields("band_submission", "rec_band_1", { status: "Booked" }, deps);
     expect(updated).toEqual({ ok: true });
+  });
+
+  it("searches while resolving the schema and does not discover with an explicit key", async () => {
+    let resolveSchema!: (response: Response) => void;
+    let resolveSearchStarted!: () => void;
+    const schemaResult = new Promise<Response>((resolve) => { resolveSchema = resolve; });
+    const searchStarted = new Promise<void>((resolve) => { resolveSearchStarted = resolve; });
+    const requests: string[] = [];
+    const deps = configuredDeps(async (input) => {
+      const path = new URL(String(input)).pathname;
+      requests.push(path);
+      if (path === "/objects/custom_objects.band_inquiries") return schemaResult;
+      if (path.endsWith("/records/search")) {
+        resolveSearchStarted();
+        return jsonResponse({ records: [{ id: "r1", properties: { artist_band_name: "River Band" } }] });
+      }
+      throw new Error("Unexpected discovery or enrichment request");
+    });
+    if (!deps.config) throw new Error("expected configured");
+    deps.config.objectKeys.bandSubmission = "custom_objects.band_inquiries";
+    const result = loadBookingInbox("band_submission", {}, deps);
+    await searchStarted;
+    // A failed schema lookup must not hide the returned records.
+    resolveSchema(jsonResponse({ message: "schema unavailable" }, 503));
+    const loaded = await result;
+    if (!loaded.configured) throw new Error("expected configured");
+    expect(loaded.schemaWarning).toContain("field definitions");
+    expect(loaded.records[0]?.displayName).toBe("River Band");
+    expect(requests).toHaveLength(2);
+  }, 2_000);
+
+  it("reports search failure without pretending the inbox is empty", async () => {
+    const deps = configuredDeps(async (input) => {
+      if (String(input).includes("/records/search")) return jsonResponse({ message: "Search not available" }, 503);
+      return jsonResponse({ objects: SAMPLE_SCHEMAS });
+    });
+    const result = await loadBookingInbox("private_events", {}, deps);
+    if (!result.configured) throw new Error("expected configured");
+    expect(result.error).toBe("Search not available");
+    expect(result.records).toEqual([]);
   });
 
   it("applies No linked contact distinctly from a failed lookup", () => {

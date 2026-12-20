@@ -31,7 +31,7 @@ export const STAFF_MENUS: {
 }[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard" },
   { id: "programming", label: "Programming", href: "/programming" },
-  { id: "booking", label: "Booking", href: "/booking" },
+  { id: "booking", label: "Booking", href: "/booking/submissions" },
   { id: "social", label: "Social", href: "/social" },
   { id: "audience", label: "Audience", href: "/audience" },
   { id: "screens", label: "Screens", href: "/screens" },

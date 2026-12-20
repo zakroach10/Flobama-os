@@ -3,11 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { BookingContactActions } from "@/components/booking/booking-contact-actions";
-import { BandFitListBadges } from "@/components/booking/band-fit-badges";
 import { BandPacketExportBar, BandPacketRowCheckbox } from "@/components/booking/band-packet-export";
-import { contactSummary } from "@/components/booking/contact-summary";
-import type { BandFitAnalysisResult } from "@/lib/booking/analyze-band";
 import type { BookingRecord } from "@/lib/ghl/objects";
 import { BOOKING_KIND_META } from "@/lib/ghl/objects";
 
@@ -20,10 +16,8 @@ function formatWhen(value: string | null): string {
 
 export function BandSubmissionsList({
   records,
-  fitById,
 }: {
   records: BookingRecord[];
-  fitById?: Record<string, BandFitAnalysisResult>;
 }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const href = BOOKING_KIND_META.band_submission.href;
@@ -61,17 +55,12 @@ export function BandSubmissionsList({
               <Link href={`${href}/${record.id}`} className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-medium">{record.displayName}</p>
-                  <BandFitListBadges result={fitById?.[record.id]} />
                 </div>
                 <div className="mt-1 space-y-1 text-sm text-muted-foreground">
                   <p>
                     {[record.inquiry?.genre, record.inquiry?.homeCity].filter(Boolean).join(" · ") ||
                       "Genre and home city not listed"}
                   </p>
-                  {(() => {
-                    const summary = contactSummary(record);
-                    return <p className={summary.tone === "error" ? "text-destructive" : undefined}>{summary.text}</p>;
-                  })()}
                   {record.requestedDates ? <p>Available: {record.requestedDates}</p> : null}
                   <p>
                     Expected compensation:{" "}
@@ -85,7 +74,6 @@ export function BandSubmissionsList({
                 {record.status ? <Badge variant="secondary">{record.status}</Badge> : null}
                 <span className="text-xs text-muted-foreground">{formatWhen(record.updatedAt)}</span>
               </div>
-              <BookingContactActions email={record.email} phone={record.phone} bandName={record.displayName} />
             </div>
           </li>
         ))}

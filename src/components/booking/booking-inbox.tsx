@@ -3,8 +3,6 @@ import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { BandSubmissionsList } from "@/components/booking/band-submissions-list";
-import { contactSummary } from "@/components/booking/contact-summary";
-import type { BandFitAnalysisResult } from "@/lib/booking/analyze-band";
 import type { BookingKind, BookingRecord } from "@/lib/ghl/objects";
 import { BOOKING_KIND_META } from "@/lib/ghl/objects";
 
@@ -23,7 +21,7 @@ export function BookingInbox({
   query,
   status,
   error,
-  fitById,
+  warning,
 }: {
   kind: BookingKind;
   configured: boolean;
@@ -32,7 +30,7 @@ export function BookingInbox({
   query: string;
   status: string;
   error?: string;
-  fitById?: Record<string, BandFitAnalysisResult>;
+  warning?: string;
 }) {
   const meta = BOOKING_KIND_META[kind];
   const bandList = kind === "band_submission";
@@ -51,11 +49,12 @@ export function BookingInbox({
   return (
     <div className="space-y-4">
       {error ? <ErrorState title="Could not load records" description={error} /> : null}
+      {warning ? <p role="status" className="text-sm text-muted-foreground">{warning}</p> : null}
       <form className="grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-4" method="get">
         <Input
           name="q"
           defaultValue={query}
-          placeholder={bandList ? "Search band, contact, or city" : "Search records"}
+          placeholder={bandList ? "Search band submissions" : "Search records"}
           className="md:col-span-2"
           aria-label="Search"
         />
@@ -76,13 +75,16 @@ export function BookingInbox({
           Filter
         </button>
       </form>
+      {records.length > 0 ? (
+        <p className="text-sm text-muted-foreground">Open a record for verified contact details{bandList ? " and booking fit analysis" : ""}.</p>
+      ) : null}
       {records.length === 0 && !error ? (
         <EmptyState
           title={`No ${meta.plural.toLowerCase()}`}
           description="GoHighLevel is the source of truth. New submissions appear here after you refresh this page."
         />
       ) : bandList ? (
-        <BandSubmissionsList records={records} fitById={fitById} />
+        <BandSubmissionsList records={records} />
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {records.map((record) => (
@@ -91,10 +93,7 @@ export function BookingInbox({
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-medium">{record.displayName}</p>
                 </div>
-                <p className="text-sm text-muted-foreground">
-                  {contactSummary(record).text}
-                  {record.requestedDates ? ` · ${record.requestedDates}` : ""}
-                </p>
+                {record.requestedDates ? <p className="text-sm text-muted-foreground">{record.requestedDates}</p> : null}
               </Link>
               <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
                 <div className="flex items-center gap-3">

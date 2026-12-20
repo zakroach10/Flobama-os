@@ -1,3 +1,4 @@
+import { requireBookingPage } from "@/lib/auth/booking-access";
 import { BookingInbox } from "@/components/booking/booking-inbox";
 import { loadBookingInbox } from "@/lib/ghl/booking";
 
@@ -8,6 +9,7 @@ export default async function PrivateEventsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requireBookingPage();
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q : "";
   const status = typeof params.status === "string" ? params.status : "all";
@@ -27,6 +29,7 @@ export default async function PrivateEventsPage({
       query={query}
       status={status}
       error={result.error}
+      warning={result.schemaWarning}
     />
   );
 }

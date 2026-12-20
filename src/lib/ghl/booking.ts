@@ -37,6 +37,7 @@ export type BookingInboxResult =
       records: BookingRecord[];
       statusOptions: string[];
       error?: string;
+      schemaWarning?: string;
     };
 
 export type BookingDetailResult =
@@ -80,8 +81,12 @@ export async function loadBookingInbox(
   if (!ghlConfigured(config)) return { configured: false };
 
   try {
-    const schemas = await loadSchemas({ ...deps, config });
-    const resolved = await loadSchema(schemas, kind, config, { ...deps, config });
+    const requestDeps = { ...deps, config };
+    const override = config.objectKeys[BOOKING_KIND_META[kind].envKey]?.trim();
+    // An explicit object key is already authoritative. Discovery is otherwise
+    // needed once, but its field detail and the record search can overlap.
+    const schemas = override ? [] : await loadSchemas(requestDeps);
+    const resolved = resolveSchemaKey(schemas, kind, override);
     if (!resolved) {
       return {
         configured: true,
@@ -98,8 +103,27 @@ export async function loadBookingInbox(
       query: filters.query,
       page: filters.page,
     });
-    const payload = await searchRecords(resolved.key, body, { ...deps, config });
-    const fieldMap = resolveFieldMap(resolved.schema, kind);
+    const schemaResult = resolved.schema && (resolved.schema.fields || resolved.schema.properties)
+      ? Promise.resolve({ schema: resolved.schema, warning: undefined })
+      : getObjectSchema(resolved.key, requestDeps)
+          .then((payload) => {
+            const schema = unwrapSchema(payload);
+            return {
+              schema: schema ?? resolved.schema,
+              warning: schema ? undefined : "Some GoHighLevel fields may not be available.",
+            };
+          })
+          .catch(() => ({
+            schema: resolved.schema,
+            warning: "Could not load the full GoHighLevel field definitions. Some fields may be missing.",
+          }));
+    const [payload, fields] = await Promise.all([
+      searchRecords(resolved.key, body, requestDeps),
+      schemaResult,
+    ]);
+    // Keep this inbox summary-only. The record page resolves its verified
+    // contact; exports retain full contact data through loadAllBookingRecords.
+    const fieldMap = resolveFieldMap(fields.schema, kind);
     let records = extractRecords(payload)
       .map((record) => mapRecordToBooking(record, resolved.key, fieldMap, kind))
       .filter((record) => record.id);
@@ -110,20 +134,6 @@ export async function loadBookingInbox(
       records = records.filter((record) => (record.status ?? "") === statusFilter);
     }
 
-    const linked = await loadLinkedContacts(
-      records.map((record) => record.id),
-      { ...deps, config },
-    );
-    records = records.map((record) => applyLinkedContact(record, linked.get(record.id) ?? {
-      status: "none",
-      contactId: null,
-      name: null,
-      email: null,
-      phone: null,
-      relationshipLabel: null,
-      message: "No linked contact",
-    }));
-
     const statusOptions = [...new Set(records.flatMap((record) => record.statusOptions.concat(record.status ? [record.status] : [])))];
     return {
       configured: true,
@@ -131,6 +141,7 @@ export async function loadBookingInbox(
       matchedBy: resolved.matchedBy,
       records,
       statusOptions,
+      schemaWarning: fields.warning,
     };
   } catch (error) {
     return {
@@ -223,7 +234,12 @@ export async function loadAllBookingRecords(kind: BookingKind, deps?: GhlDeps): 
   }
 }
 
-export async function loadBookingDetail(kind: BookingKind, recordId: string, deps?: GhlDeps): Promise<BookingDetailResult> {
+export async function loadBookingDetail(
+  kind: BookingKind,
+  recordId: string,
+  deps?: GhlDeps,
+  options: { resolveContact?: boolean } = {},
+): Promise<BookingDetailResult> {
   const config = resolveGhlConfig(deps);
   if (!ghlConfigured(config)) return { configured: false };
 
@@ -237,8 +253,9 @@ export async function loadBookingDetail(kind: BookingKind, recordId: string, dep
     const raw = extractRecords(payload)[0];
     if (!raw) return { configured: true, record: null, error: "That record was not found in GoHighLevel." };
     const mapped = mapRecordToBooking(raw, resolved.key, resolveFieldMap(resolved.schema, kind), kind);
-    const linked = await loadLinkedContact(mapped.id, { ...deps, config });
-    const record = applyLinkedContact(mapped, linked);
+    const record = options.resolveContact === false
+      ? mapped
+      : applyLinkedContact(mapped, await loadLinkedContact(mapped.id, { ...deps, config }));
     return {
       configured: true,
       record,
