@@ -6,6 +6,7 @@ import { artistNames } from "@/lib/queries/events";
 import { getLedWallAgentStatus, getLedWallRuntime, listLedWallScenes } from "@/lib/queries/led-wall";
 import { listStaffDisplayDevices } from "@/lib/queries/display-devices";
 import { listCameraDevices, listCameraSources } from "@/lib/queries/cameras";
+import { visibleRoomCameras } from "@/lib/cameras/flobama-room-camera";
 import { dashboardRoomSources } from "@/lib/cameras/dashboard-room-view";
 import { roomViewHostEnabled } from "@/lib/cameras/room-view-session";
 import { formatVenueDate, formatVenueTime, formatVenueTodayHeading } from "@/lib/timezone";
@@ -50,7 +51,7 @@ export default async function DashboardPage() {
     listStaffDisplayDevices(supabase, context.venue.id),
     cameraResults,
   ]);
-  const roomCameras = room ? dashboardRoomSources(room[0].cameras, room[1].devices) : [];
+  const roomCameras = room ? dashboardRoomSources(visibleRoomCameras(room[0].cameras, context.venue.id), room[1].devices) : [];
   const ledMissing = scenesRes.missingTable || runtimeRes.missingTable || agentRes.missingTable;
   const ledError = scenesRes.error || runtimeRes.error || agentRes.error;
   const ledScenes: DashboardLedScene[] = scenesRes.scenes

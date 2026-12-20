@@ -1,5 +1,8 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
+import { isWallOpsAccount } from "@/lib/auth/wall-ops";
+import { isFloBamaSingleRoomView, visibleRoomCameras } from "@/lib/cameras/flobama-room-camera";
 import { canConfigureCameraConnector, canOperateCameras } from "@/lib/auth/permissions";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { CAMERA_CONNECTOR_SQL, CAMERA_INVENTORY_SQL } from "@/lib/constants";
@@ -17,17 +20,23 @@ import { ErrorState } from "@/components/states";
 
 export const dynamic = "force-dynamic";
 
-export default async function CamerasPage() {
+export default async function CamerasPage({searchParams}: {searchParams: Promise<{setup?:string|string[]}>}) {
   const context = await getStaffContext();
   if (context.status !== "ok") redirect("/login?next=/cameras");
 
   const supabase = await createServerSupabaseClient();
   if (!supabase) redirect("/login?next=/cameras");
 
+  const singleRoom=isFloBamaSingleRoomView(context.venue.id);
+  const canConfigure=canConfigureCameraConnector(context.role) &&
+    !isWallOpsAccount({userId:context.userId,email:context.email,wallOpsUserId:context.venue.wall_ops_user_id});
+  const showAll=singleRoom && canConfigure && (await searchParams).setup==="1";
+  const setupAvailable=!singleRoom || canConfigure;
+
   const [devicesRes, camerasRes, inventoryRes, leasesRes] = await Promise.all([
     listCameraDevices(supabase, context.venue.id),
     listCameraSources(supabase, context.venue.id),
-    listCameraInventory(supabase, context.venue.id),
+    setupAvailable ? listCameraInventory(supabase, context.venue.id) : Promise.resolve({inventory:[],missingTable:false,error:null}),
     listActiveCameraLeases(supabase, context.venue.id),
   ]);
 
@@ -52,18 +61,26 @@ export default async function CamerasPage() {
   if (inventoryRes.error) return <ErrorState title="Could not load camera setup" description={inventoryRes.error} />;
   if (leasesRes.error) return <ErrorState title="Could not load control leases" description={leasesRes.error} />;
 
+  const shownCameras=showAll ? camerasRes.cameras : visibleRoomCameras(camerasRes.cameras, context.venue.id);
+  const shownIds=new Set(shownCameras.map(camera=>camera.id));
   return (
+    <>
+    {showAll && <p className="mb-3 rounded-lg border p-3 text-sm">Camera setup: all discovered sources. <Link className="ml-2 text-primary underline" href="/cameras">Back to Room Cam 1</Link></p>}
     <CamerasWorkspace
-      devices={devicesRes.devices}
-      cameras={camerasRes.cameras}
+      devices={setupAvailable ? devicesRes.devices : devicesRes.devices.map(device=>({...device,discoveredNdi:[]}))}
+      cameras={shownCameras}
       inventory={inventoryRes.inventory}
-      leases={leasesRes.leases}
+      leases={leasesRes.leases.filter(lease=>shownIds.has(lease.cameraId))}
       currentUserId={context.userId}
       canOperate={canOperateCameras(context.role)}
       canTakeOver={canConfigureCameraConnector(context.role) && isRoomTakeoverOwner(context.userId)}
-      canConfigure={canConfigureCameraConnector(context.role)}
+      canConfigure={canConfigure}
+      showSetup={setupAvailable}
+      singleRoom={singleRoom && !showAll}
+      allSourcesHref={singleRoom && canConfigure && !showAll ? "/cameras?setup=1" : undefined}
       allowLiveRoom={roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, context.venue.id) && canConfigureCameraConnector(context.role)}
       apiBase={getPublicAppUrl() ?? ""}
     />
+    </>
   );
 }

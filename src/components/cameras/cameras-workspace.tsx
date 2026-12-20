@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -41,6 +43,9 @@ export function CamerasWorkspace({
   canConfigure,
   canTakeOver = false,
   allowLiveRoom = false,
+  showSetup = true,
+  singleRoom = false,
+  allSourcesHref,
   apiBase,
 }: {
   devices: StaffCameraDevice[];
@@ -52,6 +57,9 @@ export function CamerasWorkspace({
   canConfigure: boolean;
   canTakeOver?: boolean;
   allowLiveRoom?: boolean;
+  showSetup?: boolean;
+  singleRoom?: boolean;
+  allSourcesHref?: string;
   apiBase: string;
 }) {
   const router = useRouter();
@@ -205,7 +213,7 @@ export function CamerasWorkspace({
           <h2 className="mb-3 text-sm font-semibold tracking-wide uppercase">Available cameras</h2>
           {cameras.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {link.online
+              {singleRoom ? "Room Cam 1 isn’t available. No other feed will be shown." : link.online
                 ? "Mac is online but has not reported cameras yet."
                 : "Waiting for the Mac connector. Simulated cameras appear after the connector starts in sim mode."}
             </p>
@@ -422,9 +430,10 @@ export function CamerasWorkspace({
         </section>
       </div>
 
-      <details className="rounded-xl border bg-card">
+      {showSetup ? <details className="rounded-xl border bg-card">
         <summary className="cursor-pointer px-4 py-3 font-semibold">Camera setup</summary>
         <div className="grid gap-5 border-t p-4">
+          {allSourcesHref ? <Link href={allSourcesHref} className="w-fit text-sm text-primary underline underline-offset-4">Show all sources for setup</Link> : null}
           {canConfigure && selected ? <CameraViewLabels key={selected.id} camera={selected} /> : null}
           {canOperate && selected ? (
             <Button
@@ -600,7 +609,7 @@ export function CamerasWorkspace({
           </section>
           <CameraInventoryForm inventory={inventory} canEdit={canOperate} />
         </div>
-      </details>
+      </details> : null}
     </div>
   );
 }
