@@ -269,3 +269,29 @@
 @media (max-height: 38rem) {
   .studio { grid-template-rows: minmax(4.5rem, 3.8fr) minmax(0, 6.2fr); }
 }
+
+@media (orientation: landscape) and (max-height: 30rem) {
+  .page, .studio { gap: .25rem; }
+  .studio { grid-template-rows: minmax(4rem, 3.4fr) minmax(0, 6.6fr); }
+  .production {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(8.5rem, 26%);
+    gap: .125rem .375rem;
+    padding: .25rem;
+  }
+  .production .player { grid-area: 1 / 1 / 3 / 2; }
+  .programHeader { grid-area: 1 / 2; }
+  .programFooter { grid-area: 2 / 2; flex-wrap: wrap; row-gap: 0; }
+  .programHeader .utility, .navigation .utility { min-block-size: 1.75rem; }
+  .library {
+    grid-template: minmax(0, 1fr) auto / minmax(7.5rem, 19%) minmax(0, 1fr);
+    padding: .25rem;
+  }
+  .bins { grid-column: 1; grid-row: 1 / 3; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+  .bin.bin { min-block-size: 2.25rem; font-size: .6875rem; }
+  .cueDesk { grid-column: 2; grid-row: 1; }
+  .notice { grid-column: 2; grid-row: 2; max-block-size: 1.5rem; }
+  .cueGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cue { flex-direction: row; align-items: center; min-block-size: 2rem; }
+  .thumb { inline-size: 1.5rem; font-size: .5rem; }
+  .cueNote { display: none; }
+}
