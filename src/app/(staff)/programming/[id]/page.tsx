@@ -4,6 +4,8 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getEventById, artistNames } from "@/lib/queries/events";
 import { formatVenueDateTime } from "@/lib/timezone";
 import { canManageProgramming } from "@/lib/auth/permissions";
+import { getBandCost } from "@/lib/queries/band-costs";
+import { EventBandCosts } from "@/components/events/event-band-costs";
 import { EventActions } from "@/components/events/event-actions";
 import { EventPageHeader } from "@/components/events/event-page-header";
 import { FacebookCopyPanel } from "@/components/events/facebook-copy-panel";
@@ -23,6 +25,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
   if (!event || event.venue_id !== context.venue.id) notFound();
 
   const names = artistNames(event);
+  const bandCost = await getBandCost(context, event.id);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -65,6 +68,8 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
           {event.public_description || "No public description."}
         </p>
       </section>
+
+      {bandCost?.available && <EventBandCosts key={event.id} eventId={event.id} initial={bandCost.cost} />}
 
       <FacebookCopyPanel
         artistIds={[...event.event_artists]

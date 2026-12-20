@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { redirect } from "next/navigation";
+import { canViewBandCosts } from "@/lib/auth/band-costs";
 import { getStaffContext } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { listEvents, artistNames } from "@/lib/queries/events";
@@ -48,9 +49,10 @@ export default async function EventsPage({
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Show Schedule</h1>
           <p className="hidden text-muted-foreground sm:block">Operational calendar for {context.venue.name}.</p>
         </div>
-        {canManageProgramming(context.role) && (
-          <Button render={<Link href="/programming/new" />}>Add event</Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {canViewBandCosts(context) && <Button variant="outline" render={<Link href="/programming/history" />}>Artist costs</Button>}
+          {canManageProgramming(context.role) && <Button render={<Link href="/programming/new" />}>Add event</Button>}
+        </div>
       </header>
       <details className="group rounded-lg border bg-card px-3 py-1">
         <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium">Print, export & import<ChevronDown aria-hidden="true" className="ml-auto size-4 transition-transform group-open:rotate-180" /></summary>

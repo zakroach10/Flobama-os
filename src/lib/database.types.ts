@@ -1,8 +1,21 @@
+Warning: truncated output (original token count: 28526)
+Total output lines: 3571
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   public: {
     Tables: {
+      calendar_show_history: {
+        Row: { id: string; venue_id: string; source_ref: string; occurrence_key: string; title: string;
+          artist_name: string | null; local_day: string; starts_at: string | null; calendar_fee_cents: number | null;
+          paid_cents: number | null; paid_confirmed_at: string | null; paid_confirmed_by: string | null; linked_event_id: string | null; imported_at: string };
+        Insert: { id?: string; venue_id: string; source_ref: string; occurrence_key: string; title: string;
+          artist_name?: string | null; local_day: string; starts_at?: string | null; calendar_fee_cents?: number | null;
+          paid_cents?: number | null; paid_confirmed_at?: string | null; paid_confirmed_by?: string | null; linked_event_id?: string | null; imported_at?: string };
+        Update: { paid_cents?: number | null; paid_confirmed_at?: string | null; paid_confirmed_by?: string | null; linked_event_id?: string | null };
+        Relationships: [];
+      };
       occupancy_settings: {
         Row: {
           venue_id: string; enabled: boolean; automatic: boolean; interval_minutes: number;
@@ -210,6 +223,48 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "venues";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      event_band_costs: {
+        Row: {
+          event_id: string;
+          venue_id: string;
+          booked_cents: number | null;
+          paid_cents: number | null;
+          source_ref: string | null;
+          updated_by: string | null;
+          paid_confirmed_by: string | null;
+          paid_confirmed_at: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          event_id: string;
+          venue_id: string;
+          booked_cents?: number | null;
+          paid_cents?: number | null;
+          source_ref?: string | null;
+          updated_by?: string | null;
+          paid_confirmed_by?: string | null;
+          paid_confirmed_at?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          booked_cents?: number | null;
+          paid_cents?: number | null;
+          source_ref?: string | null;
+          updated_by?: string | null;
+          paid_confirmed_by?: string | null;
+          paid_confirmed_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_band_costs_same_venue_fkey";
+            columns: ["event_id", "venue_id"];
+            isOneToOne: true;
+            referencedRelation: "events";
+            referencedColumns: ["id", "venue_id"];
           },
         ];
       };
@@ -1722,75 +1777,7 @@ export type Database = {
         Insert: {
           id?: string;
           venue_id: string;
-          provider?: string;
-          provider_asset_id?: string | null;
-          playback_id?: string | null;
-          title: string;
-          description?: string | null;
-          event_id?: string | null;
-          artist_id?: string | null;
-          duration_seconds?: number | null;
-          thumbnail_url?: string | null;
-          recorded_at?: string | null;
-          published?: boolean;
-          archived_at?: string | null;
-        };
-        Update: {
-          provider_asset_id?: string | null;
-          playback_id?: string | null;
-          title?: string;
-          description?: string | null;
-          event_id?: string | null;
-          artist_id?: string | null;
-          duration_seconds?: number | null;
-          thumbnail_url?: string | null;
-          recorded_at?: string | null;
-          published?: boolean;
-          archived_at?: string | null;
-        };
-        Relationships: [];
-      };
-      runner_alert_settings: {
-        Row: {
-          venue_id: string;
-          enabled: boolean;
-          webhook_urls: string[];
-          updated_by: string | null;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          venue_id: string;
-          enabled?: boolean;
-          webhook_urls?: string[];
-          updated_by?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          enabled?: boolean;
-          webhook_urls?: string[];
-          updated_by?: string | null;
-        };
-        Relationships: [];
-      };
-      runner_alert_state: {
-        Row: {
-          device_id: string;
-          venue_id: string;
-          alert_state: "unknown" | "online" | "offline";
-          offline_since: string | null;
-          offline_alerted_at: string | null;
-          online_alerted_at: string | null;
-          updated_at: string;
-        };
-        Insert: {
-          device_id: string;
-          venue_id: string;
-          alert_state?: "unknown" | "online" | "offline";
-          offline_since?: string | null;
-          offline_alerted_at?: string | null;
-          online_alerted_at?: string | null;
+          provider?: …526 tokens truncated…   online_alerted_at?: string | null;
           updated_at?: string;
         };
         Update: {
