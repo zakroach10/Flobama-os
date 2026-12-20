@@ -424,11 +424,13 @@ export function CameraPtzPad({
       <p aria-hidden="true" className="flo-room-control-hint col-span-2 text-center text-xs text-muted-foreground">
         Drag to move · Release to center
       </p>
-      <Button type="button" variant="destructive" disabled={disabled} className="min-h-11 min-w-0 px-2 text-sm font-semibold" onClick={stopNow}>
-        <SquareIcon aria-hidden="true" className="size-3 fill-current" /> Stop
-      </Button>
-      <Button type="button" variant="outline" aria-label="Release camera control" className="min-h-11 min-w-0 px-2 text-sm font-semibold"
-        onClick={()=>{endMove();void onRelease();}}>Release control</Button>
+      <div className="flo-room-ptz-actions">
+        <Button type="button" variant="destructive" disabled={disabled} className="min-h-11 min-w-0 px-2 text-sm font-semibold" onClick={stopNow}>
+          <SquareIcon aria-hidden="true" className="size-3 fill-current" /> Stop
+        </Button>
+        <Button type="button" variant="outline" aria-label="Release camera control" className="min-h-11 min-w-0 px-2 text-sm font-semibold"
+          onClick={()=>{endMove();void onRelease();}}>Release control</Button>
+      </div>
       {supportsFocus ? (
           <Dialog open={presetDialog} onOpenChange={setPresetDialog}>
             <DialogTrigger render={<Button type="button" variant="outline" disabled={disabled} className="col-span-2 min-h-11 min-w-0 px-2" />}>Focus</DialogTrigger>

@@ -28,6 +28,7 @@ import type { DirectPtzSend } from "@/lib/cameras/room-direct-ptz";
 import { SharedRoomPreview } from "@/components/cameras/shared-room-preview";
 import { CameraViewLabels } from "@/components/cameras/camera-view-labels";
 import { RoomPresetStrip } from "@/components/cameras/room-preset-strip";
+import { useRoomCamFit } from "@/components/cameras/use-room-cam-fit";
 import { useRoomTouchPreferences } from "@/components/cameras/room-touch-preferences";
 import { CameraPtzPad } from "@/components/cameras/camera-ptz-pad";
 import { CameraPreviewFrame } from "@/components/cameras/camera-preview-frame";
@@ -84,6 +85,7 @@ export function CamerasWorkspace({
   const preferredCamera = cameras.find((camera) => canOperate && acceptsRoomView(camera)) ?? cameras[0];
   const resolvedSelectedId =
     selectedId && cameras.some((camera) => camera.id === selectedId) ? selectedId : (preferredCamera?.id ?? null);
+  const roomStage = useRoomCamFit(singleRoom, resolvedSelectedId);
   const selected = cameras.find((camera) => camera.id === resolvedSelectedId) ?? null;
   const roomEligible = acceptsRoomView(selected);
   const roomDevice = devices.find(device=>device.id===selected?.deviceId);
@@ -349,15 +351,15 @@ export function CamerasWorkspace({
         onSaved={() => { toast.success("Preset saved on the camera."); router.refresh(); }}
       />}
       {!selected ? <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">Room Cam isn’t available right now.</p> : (
-        <div id="camera-live" data-room-view-activity className="flo-room-cam-stage grid min-h-0 flex-1 gap-2.5">
+        <div ref={roomStage} id="camera-live" data-room-view-activity className="flo-room-cam-stage grid min-h-0 flex-1 gap-2.5">
           <section aria-label="Room Cam live video" className="flo-room-cam-video flex min-h-0 min-w-0 flex-col">
             {preview}
             {!roomEligible && canOperate && link.online ? <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => void startPreview(selected.id)}>Retry preview</Button> : null}
           </section>
           <aside aria-label="Camera controls" className="flo-glass-console flo-room-cam-controls min-h-0 min-w-0 space-y-2 rounded-xl border bg-card p-2.5 sm:p-3">
             {canOperate && selected.supportsPtz ? <>
-              {roomEligible && liveCameraId !== selected.id ? <p className="text-xs text-muted-foreground">Controls unlock with live video.</p> : null}
-              {roomEligible && liveCameraId === selected.id && !roomDevice?.remoteControlEnabled && takeoverSession !== liveRoomSession ? <p className="text-xs text-muted-foreground">External controls are off on the booth Mac.</p> : null}
+              {roomEligible && liveCameraId !== selected.id ? <p className="flo-room-control-notice text-xs text-muted-foreground">Controls unlock with live video.</p> : null}
+              {roomEligible && liveCameraId === selected.id && !roomDevice?.remoteControlEnabled && takeoverSession !== liveRoomSession ? <p className="flo-room-control-notice text-xs text-muted-foreground">External controls are off on the booth Mac.</p> : null}
               {controls}
             </> : <p className="text-sm text-muted-foreground">View only</p>}
           </aside>

@@ -340,7 +340,10 @@
 
 /* Room Cam is a console, not a scrolling page. Keep the video and controls
    together; only the control tray scrolls if text zoom or presets need room. */
-.flo-staff-workspace:has(.flo-room-cam-console) { overflow: hidden; overscroll-behavior: none; }
+.flo-staff-shell .flo-staff-workspace:has(.flo-room-cam-console) {
+  overflow: clip;
+  overscroll-behavior: none;
+}
 body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
 
 .flo-room-cam-timing { scrollbar-width: thin; }
@@ -362,9 +365,7 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
 }
 .flo-room-cam-console .flo-room-cam-controls {
   align-self: start;
-  max-block-size: 100%;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overflow: visible;
 }
 .flo-room-cam-console [data-room-video-player] > video,
 .flo-room-cam-console .flo-room-cam-frame img {
@@ -391,6 +392,7 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   gap: .45rem .5rem;
   --flo-stick-size: clamp(7.5rem, min(57vw, calc(100dvh - 35rem)), 15rem);
 }
+.flo-room-ptz-actions { display: contents; }
 .flo-fitted-speed {
   display: flex;
   grid-column: 1 / -1;
@@ -736,23 +738,18 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   }
 }
 
-/* Keep the phone tools at their natural height. A nested scroll box inside
-   a size-contained grid can collapse in iOS; only the workspace may scroll
-   if the display or large text leaves too little room. */
+/* Use an ordinary flex stack: the player gives up height before the
+   controls. Neither the workspace nor the controls is a scroll container. */
 @media (orientation: portrait) and (max-width: 63.999rem) {
-  .flo-staff-workspace:has(.flo-room-cam-console) {
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
-  .flo-room-cam-console { flex: none; }
   .flo-room-cam-console .flo-room-cam-stage {
     display: flex;
-    flex: none;
+    flex: 1 1 0;
     flex-direction: column;
   }
   .flo-room-cam-console .flo-room-cam-video,
   .flo-room-cam-console .flo-room-cam-player {
-    flex: none;
+    flex: 0 1 auto;
+    min-block-size: 0;
     inline-size: 100%;
   }
   .flo-room-cam-console .flo-room-cam-controls {
@@ -772,7 +769,35 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
     max-block-size: clamp(6rem, calc(100dvh - 29rem), 35rem);
   }
   .flo-room-cam-console .flo-fitted-ptz {
-    --flo-stick-size: clamp(6.4rem, min(51vw, calc(100dvh - 37rem)), 14rem);
+    --flo-stick-size: clamp(5.5rem, min(51vw, calc(var(--room-stage-height, 36rem) - 56.25vw - 11.75rem)), 14rem);
+  }
+  .flo-room-cam-stage:is([data-room-fit="compact"], [data-room-fit="tight"]) {
+    gap: .375rem;
+  }
+  .flo-room-cam-stage:is([data-room-fit="compact"], [data-room-fit="tight"]) .flo-room-cam-controls {
+    padding-block: .35rem;
+  }
+  .flo-room-cam-stage:is([data-room-fit="compact"], [data-room-fit="tight"]) .flo-room-control-hint {
+    display: none;
+  }
+  .flo-room-cam-stage:is([data-room-fit="compact"], [data-room-fit="tight"]) .flo-fitted-ptz {
+    --flo-stick-size: clamp(4.25rem, calc(var(--room-stage-height, 18rem) - 12.25rem), 7rem);
+    gap: .25rem .5rem;
+  }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-fitted-speed {
+    display: grid;
+    grid-template-columns: minmax(5rem, .8fr) minmax(0, 1.2fr);
+    align-items: center;
+    gap: .375rem;
+  }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-fitted-speed input { block-size: 1.5rem; }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-room-zoom { gap: .125rem; }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-room-zoom-rocker { block-size: 3.5rem; }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-room-control-notice {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
 }
 @media (orientation: landscape) and (max-height: 31rem) {
@@ -782,4 +807,27 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   .flo-room-cam-console .flo-room-cam-controls { padding-block: .3rem; }
   .flo-room-zoom { gap: .125rem; }
   .flo-room-zoom-rocker { block-size: clamp(4rem, calc(var(--flo-stick-size) * .72), 4.6rem); }
+}
+
+@media (orientation: landscape) and (max-height: 31rem) {
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-fitted-ptz {
+    grid-template-columns: minmax(0, 1fr) minmax(5.75rem, .65fr);
+    --flo-stick-size: 4.5rem;
+  }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-fitted-speed,
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-fitted-ptz-aim { grid-column: 1; }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-fitted-ptz-aim {
+    display: flex;
+    justify-content: center;
+    gap: .4rem;
+  }
+  .flo-room-cam-console[data-room-handedness="left"] .flo-room-cam-stage[data-room-fit="tight"] .flo-room-zoom { order: -1; }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-room-ptz-actions {
+    grid-area: 1 / 2 / span 2;
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+  }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-room-zoom { grid-template-rows: min-content 1fr; }
+  .flo-room-cam-stage[data-room-fit="tight"] .flo-room-zoom-rocker { block-size: 3.45rem; }
 }
