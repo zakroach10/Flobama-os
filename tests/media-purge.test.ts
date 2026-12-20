@@ -5,7 +5,7 @@ const input = { venueId:"v", actorId:"admin", assetId:"a", confirmation:"DELETE"
 const key = "media-library/v/a/original.png";
 function fixture(versioning: "disabled" | "enabled" | "unknown" = "disabled") {
   const repo = {
-    claim: vi.fn<MediaPurgeRepository["claim"]>().mockResolvedValue({status:"claimed",claimId:"claim",bucket:"screen-ads",key,versioning}),
+    claim: vi.fn<MediaPurgeRepository["claim"]>().mockResolvedValue({status:"claimed",claimId:"claim",bucket:"managed-wall-media",key,versioning}),
     settle: vi.fn(async()=>{}),
   };
   const storage = { remove:vi.fn(async()=>{}),exists:vi.fn(async()=>false) };
@@ -24,8 +24,8 @@ it("requires typed confirmation and an exclusive, authorized deletion claim", as
 it("deletes one exact key and requires absence before finalizing",async()=>{
   const {repo,storage}=fixture();
   expect(await purgeManagedMedia(input,repo,storage)).toEqual({status:"deleted"});
-  expect(storage.remove).toHaveBeenCalledExactlyOnceWith("screen-ads",key);
-  expect(storage.exists).toHaveBeenCalledExactlyOnceWith("screen-ads",key);
+  expect(storage.remove).toHaveBeenCalledExactlyOnceWith("managed-wall-media",key);
+  expect(storage.exists).toHaveBeenCalledExactlyOnceWith("managed-wall-media",key);
   expect(repo.settle).toHaveBeenCalledExactlyOnceWith("claim","gone");
 });
 it("refuses unknown bucket versioning and releases no writable key",async()=>{
@@ -37,7 +37,7 @@ it("refuses unknown bucket versioning and releases no writable key",async()=>{
 it("fails closed for alternate and traversal paths",async()=>{
   const {repo,storage}=fixture();
   for(const bad of ["media-library/other/a/original.png","media-library/v/a/../bad.png","media-library/v/a/%2E%2E/bad"]){
-    repo.claim.mockResolvedValueOnce({status:"claimed",claimId:"claim",bucket:"screen-ads",key:bad,versioning:"disabled"});
+    repo.claim.mockResolvedValueOnce({status:"claimed",claimId:"claim",bucket:"managed-wall-media",key:bad,versioning:"disabled"});
     expect(await purgeManagedMedia(input,repo,storage)).toEqual({status:"unsupported"});
   }
   expect(storage.remove).not.toHaveBeenCalled();
