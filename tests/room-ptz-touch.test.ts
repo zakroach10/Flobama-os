@@ -50,3 +50,54 @@ it("dispatches a touch down move before stop, even if Safari cannot capture the 
     Reflect.deleteProperty(globalThis,"IS_REACT_ACT_ENVIRONMENT");
   }
 });
+
+it.each(["pointerup", "pointercancel", "pagehide", "disabled", "unmount", "lost release timeout"] as const)(
+  "refreshes Right without queuing catch-up and stops on %s",
+  async (end) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10000);
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    Reflect.set(globalThis, "React", React);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const view = createRoot(host);
+    let unmounted = false;
+    let done!: () => void;
+    const onCommand = vi.fn((..._args: unknown[]) => new Promise<void>(resolve => { done = resolve; }));
+    const onStop = vi.fn();
+    const render = (disabled = false) => view.render(createElement(CameraPtzPad,{
+      roomView:true,speed:8,speeds:[8],presets:[],supportsZoom:true,supportsFocus:false,supportsPresetSave:false,
+      disabled,onSpeedChange:vi.fn(),onCommand,onStop,onRelease:vi.fn(),
+    }));
+    const touch = (name: string) => Object.assign(new Event(name,{bubbles:true,cancelable:true}),{
+      pointerId:1,pointerType:"touch",buttons:name==="pointerdown" ? 1 : 0,
+    });
+    try {
+      await act(async () => render());
+      const right = host.querySelector<HTMLButtonElement>('[aria-label="Pan right"]')!;
+      await act(async () => right.dispatchEvent(touch("pointerdown")));
+      await act(async () => vi.advanceTimersByTimeAsync(700));
+      expect(onCommand.mock.calls).toEqual([["ptz_move",{direction:"right",speed:8},10000]]);
+      await act(async () => done());
+      expect(onCommand.mock.calls[1]).toEqual(["ptz_move",{direction:"right",speed:8},10600]);
+      await act(async () => vi.advanceTimersByTimeAsync(200));
+      await act(async () => {
+        if (end === "disabled") render(true);
+        else if (end === "unmount") { view.unmount(); unmounted = true; }
+        else if (end === "pagehide") window.dispatchEvent(new Event(end));
+        else if (end === "lost release timeout") await vi.advanceTimersByTimeAsync(10000);
+        else document.body.dispatchEvent(touch(end));
+      });
+      await act(async () => done());
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(onStop).toHaveBeenCalledOnce();
+      expect(onCommand).toHaveBeenCalledTimes(2);
+    } finally {
+      if (!unmounted) act(() => view.unmount());
+      host.remove();
+      vi.useRealTimers();
+      Reflect.deleteProperty(globalThis,"React");
+      Reflect.deleteProperty(globalThis,"IS_REACT_ACT_ENVIRONMENT");
+    }
+  },
+);

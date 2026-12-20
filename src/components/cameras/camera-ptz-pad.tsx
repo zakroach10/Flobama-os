@@ -14,6 +14,9 @@ type CommandPayload =
   | Record<string, never>
   | undefined;
 
+const ROOM_HOLD_SAMPLE_MS = 200;
+const ROOM_HOLD_LIMIT_MS = 10_000;
+
 const DIRS: Array<
   | { key: "center"; label: string; aria: string }
   | { key: PtzDirection; label: string; aria: string }
@@ -61,41 +64,78 @@ export function CameraPtzPad({
   const roomInput = useRef<ReturnType<typeof createLatestPtzInput> | null>(null);
   const input = roomInput.current ?? (roomInput.current = createLatestPtzInput());
 
-  useEffect(() => {
-    const dropHidden = () => { if (document.hidden) input.clear(); };
-    document.addEventListener("visibilitychange",dropHidden);
-    return () => { input.clear(); document.removeEventListener("visibilitychange",dropHidden); };
-  }, [input]);
-  useEffect(() => { if (disabled) input.clear(); }, [disabled,input]);
+  const repeat = useRef<ReturnType<typeof setInterval> | null>(null);
+  const callbacks = useRef({ onStop, onCommand });
+  useEffect(() => { callbacks.current = { onStop, onCommand }; }, [onStop, onCommand]);
 
-  function motion(kind: "ptz_move" | "ptz_zoom", payload: CommandPayload) {
-    if (!roomView) { void onCommand(kind,payload); return; }
-    const sampledAt = Date.now();
-    input.move(sampledAt, () => onCommand(kind,payload,sampledAt));
+  function clearHold() {
+    if (repeat.current !== null) clearInterval(repeat.current);
+    repeat.current = null;
+    activePointer.current = null;
+    const wasHolding = holding.current;
+    holding.current = false;
+    return wasHolding;
   }
 
+  useEffect(() => {
+    if (!roomView) return;
+    const stopHold = () => {
+      if (clearHold()) input.release(() => callbacks.current.onStop());
+    };
+    const dropHidden = () => { if (document.hidden) stopHold(); };
+    const endPointer = (event: PointerEvent) => {
+      if (event.pointerId === activePointer.current) stopHold();
+    };
+    document.addEventListener("visibilitychange", dropHidden);
+    window.addEventListener("pagehide", stopHold);
+    // Capture terminal events even if Safari didn't capture the pointer or
+    // the finger was released over a different control.
+    window.addEventListener("pointerup", endPointer, true);
+    window.addEventListener("pointercancel", endPointer, true);
+    return () => {
+      stopHold();
+      document.removeEventListener("visibilitychange", dropHidden);
+      window.removeEventListener("pagehide", stopHold);
+      window.removeEventListener("pointerup", endPointer, true);
+      window.removeEventListener("pointercancel", endPointer, true);
+    };
+  }, [input, roomView]);
+  useEffect(() => {
+    if (disabled && clearHold() && roomView) input.release(() => callbacks.current.onStop());
+  }, [disabled, input, roomView]);
+
   function releaseMotion() {
-    if (roomView) input.release(onStop);
+    if (roomView) input.release(() => callbacks.current.onStop());
     else void onStop();
   }
 
-  function beginMove(direction: PtzDirection) {
-    if (disabled) return;
+  function beginMotion(kind: "ptz_move" | "ptz_zoom", payload: CommandPayload) {
     holding.current = true;
-    motion("ptz_move", { direction, speed });
+    if (!roomView) { void onCommand(kind, payload); return; }
+    const startedAt = performance.now();
+    const sample = () => {
+      if (!holding.current) return;
+      // Bound even a gesture whose release event the browser lost.
+      if (document.hidden || performance.now() - startedAt >= ROOM_HOLD_LIMIT_MS) { endMove(); return; }
+      const sampledAt = Date.now();
+      input.move(sampledAt, () => callbacks.current.onCommand(kind, payload, sampledAt));
+    };
+    sample();
+    // The camera watchdog only sustains motion while fresh samples arrive.
+    // The coalescer allows one in flight and only the latest waiting sample.
+    repeat.current = setInterval(sample, ROOM_HOLD_SAMPLE_MS);
+  }
+
+  function beginMove(direction: PtzDirection) {
+    if (!disabled) beginMotion("ptz_move", { direction, speed });
   }
 
   function endMove() {
-    if (!holding.current) return;
-    holding.current = false;
-    activePointer.current = null;
-    releaseMotion();
+    if (clearHold()) releaseMotion();
   }
 
   function beginZoom(direction: ZoomDirection) {
-    if (disabled || !supportsZoom) return;
-    holding.current = true;
-    motion("ptz_zoom", { direction, speed });
+    if (!disabled && supportsZoom) beginMotion("ptz_zoom", { direction, speed });
   }
 
   function bindHold(
@@ -108,7 +148,7 @@ export function CameraPtzPad({
   } {
     return {
       onPointerDown: (event) => {
-        if (disabled || activePointer.current !== null) return;
+        if (disabled || activePointer.current !== null || (event.pointerType === "mouse" && event.button !== 0)) return;
         // iOS Safari: prevent synthetic mouse events + scrolling while holding.
         event.preventDefault();
         activePointer.current = event.pointerId;
@@ -138,7 +178,7 @@ export function CameraPtzPad({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" onContextMenu={roomView ? (event) => event.preventDefault() : undefined}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <Label htmlFor="ptz-speed">Movement speed</Label>
@@ -162,8 +202,7 @@ export function CameraPtzPad({
           className="min-h-12 min-w-[8rem] text-base font-semibold"
           disabled={disabled}
           onClick={() => {
-            holding.current = false;
-            activePointer.current = null;
+            clearHold();
             releaseMotion();
           }}
         >
@@ -196,7 +235,7 @@ export function CameraPtzPad({
                 aria-label={dir.aria}
                 disabled={disabled}
                 className="min-h-14 touch-none rounded-md border bg-muted/40 text-xl font-semibold disabled:opacity-40 active:bg-muted"
-                style={{ touchAction: "none", WebkitUserSelect: "none" }}
+                style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
                 {...bindHold(() => beginMove(direction))}
               >
                 {dir.label}
@@ -212,7 +251,7 @@ export function CameraPtzPad({
               aria-label="Zoom in"
               disabled={disabled}
               className="min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"
-              style={{ touchAction: "none", WebkitUserSelect: "none" }}
+              style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
               {...bindHold(() => beginZoom("in"))}
             >
               +
@@ -222,7 +261,7 @@ export function CameraPtzPad({
               aria-label="Zoom out"
               disabled={disabled}
               className="min-h-14 min-w-16 touch-none rounded-md border bg-muted/40 text-lg font-semibold disabled:opacity-40 active:bg-muted"
-              style={{ touchAction: "none", WebkitUserSelect: "none" }}
+              style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
               {...bindHold(() => beginZoom("out"))}
             >
               −
@@ -304,7 +343,7 @@ export function CameraPtzPad({
         </div>
       ) : null}
 
-      <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => void onRelease()}>
+      <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => { endMove(); void onRelease(); }}>
         Release control
       </Button>
     </div>
