@@ -736,18 +736,27 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   }
 }
 
-/* Short phones prioritize the complete control pad, shrinking the fitted
-   picture as a unit rather than clipping Stop or making the page scroll. */
-@media (orientation: portrait) and (max-height: 56rem) {
+/* The phone player and control panel share the same edges. Budget space
+   for a full-width 16:9 picture before sizing the pad. On very short
+   screens, contain the whole image inside the width rather than crop it. */
+@media (orientation: portrait) and (max-width: 63.999rem) {
   .flo-room-cam-console .flo-room-cam-stage {
+    container-type: size;
     grid-template-rows: minmax(0, 1fr) auto;
   }
-  .flo-room-cam-console .flo-room-cam-video { container-type: size; }
   .flo-room-cam-console .flo-room-fit-source,
+  .flo-room-cam-console .flo-room-cam-frame,
   .flo-room-cam-console .flo-room-video-status {
-    inline-size: min(100%, calc(100cqb * var(--room-source-aspect, 1.7778)));
-    margin-inline: auto;
-    align-self: center;
+    inline-size: 100%;
+    max-inline-size: 100%;
+  }
+  .flo-room-cam-console .flo-fitted-ptz {
+    --flo-stick-size: clamp(6.4rem, min(57cqi, calc(100cqb - 56.25cqi - 11.5rem)), 15rem);
+  }
+}
+@media (orientation: portrait) and (max-width: 63.999rem) and (min-height: 56rem) {
+  .flo-room-cam-console .flo-room-cam-stage {
+    grid-template-rows: minmax(0, auto) minmax(0, auto);
   }
 }
 @media (orientation: landscape) and (max-height: 31rem) {
