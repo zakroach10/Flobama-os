@@ -318,7 +318,7 @@ export function StaffAssistant({
   if (dock) return panel;
 
   return (
-    <div className="pointer-events-none fixed right-3 bottom-3 z-50 flex flex-col items-end gap-2 sm:right-5 sm:bottom-5">
+    <div className="flo-assistant-floater pointer-events-none fixed right-3 bottom-3 z-50 flex flex-col items-end gap-2 sm:right-5 sm:bottom-5">
       {panel}
       <Button
         type="button"

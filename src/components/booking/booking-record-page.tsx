@@ -49,34 +49,39 @@ export async function BookingRecordPage({
   }
 
   const record = result.record;
-
+  const canEditDetails = Boolean(record.statusFieldKey || record.notesFieldKey);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <Button variant="outline" render={<Link href={meta.href} />}>
-            Back to {meta.plural.toLowerCase()}
-          </Button>
-          <h2 className="mt-4 text-xl font-semibold tracking-tight">{record.displayName}</h2>
-          <p className="text-sm text-muted-foreground">
-            {kind === "band_submission"
-              ? [record.inquiry?.genre, record.inquiry?.homeCity].filter(Boolean).join(" · ") || meta.title
-              : meta.title}
-          </p>
+      <header className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
+        <Link href={meta.href} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">
+          Back to {meta.plural.toLowerCase()}
+        </Link>
+        <div className="flex min-w-0 flex-wrap items-start gap-2">
+          <h2 className="min-w-0 text-xl font-semibold tracking-tight">{record.displayName}</h2>
+          {record.status ? <Badge variant="secondary" className="h-auto max-w-full whitespace-normal">{record.status}</Badge> : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {record.status ? <Badge variant="secondary">{record.status}</Badge> : null}
+        <p className="text-sm text-muted-foreground">
+          {kind === "band_submission"
+            ? [record.inquiry?.genre, record.inquiry?.homeCity].filter(Boolean).join(" · ") || meta.title
+            : meta.title}
+        </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <BookingContactActions email={record.email} phone={record.phone} bandName={record.displayName} />
-          <Button variant="outline" render={<a href={result.openInGhl} target="_blank" rel="noopener noreferrer" />}>
+          {canEditDetails ? (
+            <Button className="min-h-11" variant="outline" render={<a href="#booking-edit" />}>
+              Update details
+            </Button>
+          ) : null}
+          <Button className="min-h-11" variant="outline" render={<a href={result.openInGhl} target="_blank" rel="noopener noreferrer" />}>
             Open in GHL
           </Button>
         </div>
-      </div>
+      </header>
 
       {kind === "band_submission" ? <BandFitOnDemand key={record.id} recordId={record.id} /> : null}
       {kind === "band_submission" ? <BandInquiryDetail record={record} /> : <GenericBookingDetail record={record} />}
-      <BookingRecordActions kind={kind} record={record} />
+      <BookingRecordActions key={record.id} kind={kind} record={record} />
     </div>
   );
 }
@@ -108,21 +113,21 @@ function GenericBookingDetail({ record }: { record: BookingRecord }) {
           </dl>
         )}
       </section>
-      <section className="space-y-3">
-        <h3 className="text-lg font-semibold">All GHL fields</h3>
+      <details className="min-w-0 space-y-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]">
+        <summary className="min-h-11 cursor-pointer py-2 font-medium">All GoHighLevel fields</summary>
         {extras.length === 0 ? (
           <p className="text-sm text-muted-foreground">No extra properties on this record.</p>
         ) : (
-          <dl className="grid gap-2 rounded-xl border bg-card p-4 text-sm">
+          <dl className="grid gap-3 text-sm">
             {extras.map(([key, value]) => (
-              <div key={key} className="grid gap-1 sm:grid-cols-[12rem_1fr]">
+              <div key={key} className="grid min-w-0 gap-1 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
                 <dt className="font-mono text-xs text-muted-foreground">{key}</dt>
-                <dd className="break-words">{value}</dd>
+                <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
               </div>
             ))}
           </dl>
         )}
-      </section>
+      </details>
     </>
   );
 }
@@ -180,17 +185,17 @@ function BandInquiryDetail({ record }: { record: BookingRecord }) {
         );
       })}
       {extras.length > 0 ? (
-        <section className="space-y-3">
-          <h3 className="text-lg font-semibold">Other GHL fields</h3>
-          <dl className="grid gap-2 rounded-xl border bg-card p-4 text-sm">
+        <details className="min-w-0 space-y-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]">
+          <summary className="min-h-11 cursor-pointer py-2 font-medium">Other GoHighLevel fields</summary>
+          <dl className="grid gap-3 text-sm">
             {extras.map(([key, value]) => (
-              <div key={key} className="grid gap-1 sm:grid-cols-[12rem_1fr]">
+              <div key={key} className="grid min-w-0 gap-1 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
                 <dt className="font-mono text-xs text-muted-foreground">{key}</dt>
-                <dd className="break-words">{value}</dd>
+                <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
               </div>
             ))}
           </dl>
-        </section>
+        </details>
       ) : null}
     </>
   );
@@ -208,9 +213,9 @@ function Detail({
   wide?: boolean;
 }) {
   return (
-    <div className={wide ? "sm:col-span-2" : undefined}>
+    <div className={wide ? "min-w-0 sm:col-span-2" : "min-w-0"}>
       <dt className="text-xs tracking-wide text-muted-foreground uppercase">{term}</dt>
-      <dd className="mt-1 text-sm break-words">
+      <dd className="mt-1 text-sm [overflow-wrap:anywhere]">
         {value && href ? (
           <a href={href} className="underline-offset-4 hover:underline" target={href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer">
             {value}

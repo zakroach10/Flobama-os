@@ -8,7 +8,7 @@ import {
   ClipboardListIcon,
   ExternalLinkIcon,
   LayoutDashboardIcon,
-  MenuIcon,
+  EllipsisIcon,
   MonitorPlayIcon,
   RadioIcon,
   SettingsIcon,
@@ -21,13 +21,15 @@ import {
   VideoIcon,
 } from "lucide-react";
 import { signOutAction, signOutWallOpsAction } from "@/actions/records";
+import { StaffNotificationBell } from "@/components/layout/staff-notification-bell";
 import { FlobamaLogo } from "@/components/brand/flobama-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { isAudienceOnlyShell, isWallOpsShell, menuForPath, type StaffMenuId } from "@/lib/auth/menus";
 import { cn } from "@/lib/utils";
+import { staffMobileShortcuts } from "@/lib/navigation/staff-mobile-nav";
 import { staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const MENU_ICONS = {
   dashboard: LayoutDashboardIcon,
@@ -68,7 +70,7 @@ function NavLinks({
               const active = !item.external && current === item.id;
               const Icon = MENU_ICONS[item.id];
               const row = cn(
-                "flex min-h-11 items-center gap-2.5 rounded-md border-l-2 border-transparent px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] md:min-h-9",
+                "flex min-h-11 items-center gap-2.5 rounded-md border-l-2 border-transparent px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] lg:min-h-9",
                 active
                   ? "border-l-primary bg-sidebar-accent text-sidebar-accent-foreground"
                   : "text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
@@ -240,6 +242,7 @@ export function AppShell({
   userLabel,
   menus,
   homeHref,
+  notificationScope,
 }: {
   children: React.ReactNode;
   venueName: string;
@@ -247,9 +250,24 @@ export function AppShell({
   userLabel: string;
   menus: readonly StaffMenuId[];
   homeHref: string;
+  notificationScope?: string;
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const activeMenu = menuForPath(pathname);
+  const dock = staffMobileShortcuts(menus, activeMenu);
+  const workspace = useRef<HTMLDivElement>(null);
+  const previousPath = useRef(pathname);
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    if (!window.matchMedia("(max-width: 63.999rem) and (prefers-reduced-motion: no-preference)").matches) return;
+    // Opacity only: moving the workspace would also move its fixed toolbars
+    // and would feel like the live camera itself had shifted.
+    const animation = workspace.current?.animate?.([{opacity:0.88},{opacity:1}],
+      {duration:180,easing:"cubic-bezier(.2,.75,.25,1)"});
+    return () => animation?.cancel();
+  },[pathname]);
 
   if (isAudienceOnlyShell(menus)) {
     return (
@@ -282,8 +300,8 @@ export function AppShell({
   }
 
   return (
-    <div className="flex h-dvh max-h-dvh overflow-hidden bg-background">
-      <aside className="hidden w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
+    <div className="flo-staff-shell flex h-dvh max-h-dvh overflow-hidden bg-background">
+      <aside className="hidden w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
         <Brand homeHref={homeHref} />
         <div className="min-h-0 flex-1 overflow-y-auto px-2">
           <NavLinks menus={menus} />
@@ -292,36 +310,57 @@ export function AppShell({
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex min-h-14 items-center gap-3 border-b bg-card/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-sm md:hidden">
-          <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger
-              render={
-                <Button variant="outline" size="icon" aria-label="Open workspace menu" />
-              }
-            >
-              <MenuIcon />
-            </SheetTrigger>
-            <SheetContent side="left" className="bg-sidebar p-0 text-sidebar-foreground data-[side=left]:w-[min(20rem,88vw)]">
-              <SheetHeader>
-                <SheetTitle className="sr-only">FloBama OS</SheetTitle>
-                <FlobamaLogo className="mx-auto w-[180px] max-w-[70%]" />
-              </SheetHeader>
-              <div className="flex-1 overflow-y-auto px-2 pb-6">
-                <NavLinks menus={menus} onNavigate={() => setOpen(false)} />
-              </div>
-              <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
-            </SheetContent>
-          </Sheet>
-          <div className="min-w-0 flex-1">
-            <FlobamaLogo className="h-7 w-auto max-w-[132px]" />
-            <p className="truncate text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-              {mobileSection(pathname)}
-            </p>
+        <a href="#staff-workspace-content" className="sr-only z-50 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md focus:bg-background focus:px-3 focus:py-2">Skip to content</a>
+        <header className="flo-staff-phone-header shrink-0 border-b border-border/70 bg-card lg:hidden">
+          <div className="mx-auto flex min-h-11 max-w-4xl items-center justify-between gap-3">
+            <Link href={homeHref} className="flex min-h-11 shrink-0 items-center" aria-label="FloBama OS home">
+              <FlobamaLogo className="h-6 w-auto max-w-[106px]" />
+            </Link>
+            <div className="ml-auto flex min-w-0 items-center gap-1">
+              {activeMenu !== "cameras" && <p className="min-w-0 truncate text-sm font-semibold text-muted-foreground">{mobileSection(pathname)}</p>}
+              {notificationScope && <StaffNotificationBell key={notificationScope} scope={notificationScope} pauseBackground={activeMenu==="cameras"} />}
+            </div>
           </div>
         </header>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 lg:px-5">
+        <div ref={workspace} id="staff-workspace-content" tabIndex={-1}
+          className="flo-staff-workspace flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-3 py-3 sm:px-5 lg:px-5">
           {children}
         </div>
+
+        <nav className="flo-staff-phone-dock shrink-0 border-t border-border/80 bg-card lg:hidden" aria-label="Quick navigation">
+          <div className="mx-auto grid max-w-4xl auto-cols-fr grid-flow-col items-center gap-0.5">
+            {dock.entries.map((item) => {
+              const Icon = MENU_ICONS[item.id];
+              const selected = activeMenu === item.id;
+              return (
+                <Link href={item.href} key={item.id} aria-current={selected ? "page" : undefined}
+                  className={cn("flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 flo-staff-dock-item rounded-lg px-0.5 py-1 text-[10px] font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:text-xs",
+                    selected ? "bg-primary/10 text-primary" : "text-muted-foreground active:bg-muted")}>
+                  <Icon className="size-5 shrink-0" aria-hidden="true" />
+                  <span className="max-w-full truncate">{item.shortLabel}</span>
+                </Link>
+              );
+            })}
+            <Sheet open={open} onOpenChange={setOpen}>
+              <SheetTrigger aria-label="More workspace tools" render={<button type="button"
+                className={cn("flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 flo-staff-dock-item rounded-lg px-0.5 py-1 text-[10px] font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:text-xs",
+                  dock.moreSelected ? "bg-primary/10 text-primary" : "text-muted-foreground active:bg-muted")} />}>
+                <EllipsisIcon className="size-5 shrink-0" aria-hidden="true" />
+                <span>More</span>
+              </SheetTrigger>
+              <SheetContent side="bottom" className="flo-staff-menu-sheet mx-auto max-h-[min(86dvh,46rem)] max-w-3xl gap-0 overflow-hidden rounded-t-2xl bg-sidebar p-0 text-sidebar-foreground [&_[data-slot=sheet-close]]:size-11">
+                <SheetHeader className="shrink-0 border-b border-sidebar-border px-4 py-4">
+                  <SheetTitle>Workspace</SheetTitle>
+                  <p className="truncate pr-12 text-xs text-sidebar-foreground/70">{roleLabel} · {venueName}</p>
+                </SheetHeader>
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+                  <NavLinks menus={menus} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
+                </div>
+                <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
+              </SheetContent>
+            </Sheet>
+          </div>
+        </nav>
       </div>
     </div>
   );

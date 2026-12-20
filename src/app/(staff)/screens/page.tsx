@@ -246,43 +246,43 @@ export default async function ScreensPage({
   const refresh = <RefreshWallButton missingTable={displaySignalRes.missingTable} lastRequestedAt={displaySignalRes.signal?.reloadRequestedAt ?? null} />;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 pb-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-4 pb-6 sm:space-y-5">
+      <header className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{tab === "led" ? "LED Wall" : "Screens"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">Run the wall, plan what plays next, and manage your displays.</p>
         </div>
-        {canConfigure && <Link href="/screens/media" className="inline-flex min-h-10 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Media Library</Link>}
+        {canConfigure && <Link href="/screens/media" className="inline-flex min-h-11 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Media Library</Link>}
       </header>
       <ScreensWorkspace
         defaultTab={tab}
         showVertical={canProgram}
         showTrivia
         led={
-          <div className="space-y-4">
-            <nav aria-label="LED Wall sections" className="flex flex-wrap gap-1 rounded-lg border bg-card p-1">
+          <div className="min-w-0 space-y-3 sm:space-y-4">
+            <nav aria-label="LED Wall sections" className="grid min-w-0 grid-cols-2 gap-1 rounded-lg border bg-card p-1 sm:flex sm:flex-wrap">
               {webWallSections(canConfigure, canProgram).map(({ key, label }) => (
                 <Link key={key} href={webWallHref(key, params.ledPlaylist)}
                   aria-current={key === wallSection ? "page" : undefined}
-                  className="inline-flex min-h-10 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground">
+                  className="inline-flex min-h-11 min-w-0 items-center justify-center rounded-md px-2 py-1 text-center text-sm leading-tight font-medium wrap-anywhere text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground sm:px-3">
                   {label}
                 </Link>
               ))}
             </nav>
             {wallSection === "live" && (
-              <section className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-3" aria-label="Wall status">
+              <section className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border bg-card p-3 sm:grid-cols-3 sm:p-4" aria-label="Wall status">
                 <div className="min-w-0">
                   <h2 className="text-xs font-medium text-muted-foreground">Selected output</h2>
-                  <p className="mt-1 break-words font-semibold">{selectedScene?.title ?? selectedProgram?.name ?? "Nothing selected"}</p>
+                  <p className="mt-1 font-semibold wrap-anywhere">{selectedScene?.title ?? selectedProgram?.name ?? "Nothing selected"}</p>
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-xs font-medium text-muted-foreground">Booth connection</h2>
-                  <p className="mt-1 break-words text-sm">{runner.label}</p>
+                  <p className="mt-1 text-sm wrap-anywhere">{runner.label}</p>
                 </div>
-                <div className="min-w-0">
+                <div className="col-span-2 min-w-0 border-t pt-2 sm:col-span-1 sm:border-t-0 sm:pt-0">
                   <h2 className="text-xs font-medium text-muted-foreground">Next on the schedule</h2>
-                  <p className="mt-1 break-words text-sm">{nextShow ? `${formatVenueTime(nextShow.startsAt, context.venue.timezone)} · ${nextShow.title}` : "No later shows today"}</p>
-                  <Link href={webWallHref("schedule")} className="mt-1 inline-block text-sm text-primary hover:underline">Open schedule & playlists</Link>
+                  <p className="mt-1 text-sm wrap-anywhere">{nextShow ? `${formatVenueTime(nextShow.startsAt, context.venue.timezone)} · ${nextShow.title}` : "No later shows today"}</p>
+                  <Link href={webWallHref("schedule")} className="mt-1 inline-flex min-h-11 max-w-full items-center text-sm wrap-anywhere text-primary hover:underline">Open schedule & playlists</Link>
                 </div>
               </section>
             )}

@@ -111,21 +111,21 @@ export default async function DashboardPage() {
   }));
 
   return (
-    <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-4 pb-6">
-      <header className={showOpeningClock ? "sticky top-0 z-20 grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 border-b bg-background py-2 sm:gap-4" : undefined}>
+    <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-3 pb-4 sm:gap-4 sm:pb-6">
+      <header className={showOpeningClock ? "sticky top-0 z-20 grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 border-b bg-background py-1.5 sm:gap-4 sm:py-2" : undefined}>
         <div className="min-w-0">
-          <p className="text-sm text-muted-foreground">{context.venue.name}</p>
+          <p className="hidden text-sm text-muted-foreground sm:block">{context.venue.name}</p>
           <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Today</h1>
           <p className="text-sm text-muted-foreground">{formatVenueTodayHeading(now, timeZone)}</p>
         </div>
         {showOpeningClock && (
-          <div className="min-w-0 max-w-[12rem] justify-self-end sm:max-w-none">
+          <div className="min-w-0 max-w-[10rem] justify-self-end sm:max-w-none">
             <FloBamaOpenStat initialNowMs={now.getTime()} />
           </div>
         )}
       </header>
       <section aria-label="Today at a glance" className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border bg-card p-4">
+        <div className="rounded-xl border bg-card p-3 sm:p-4">
           <p className="text-sm font-semibold">{inProgress ? "Scheduled now" : "Next up"}</p>
           {error || !data ? (
             <p className="mt-1 text-sm text-muted-foreground">The schedule is unavailable. {canOpenSchedule ? "Try opening Show Schedule." : "Ask your venue team."}</p>
@@ -137,24 +137,24 @@ export default async function DashboardPage() {
           {inProgress && next ? (
             <p className="mt-2 text-sm text-muted-foreground">Next: {next.title} · {formatVenueTime(next.starts_at, timeZone)}</p>
           ) : null}
-          {canOpenSchedule && <Link className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-primary hover:underline" href="/programming">Open Show Schedule</Link>}
+          {canOpenSchedule && <Link className="mt-2 inline-flex min-h-11 items-center sm:min-h-9 text-sm font-medium text-primary hover:underline" href="/programming">Open Show Schedule</Link>}
         </div>
-        <div className="rounded-xl border bg-card p-4">
+        <div className="rounded-xl border bg-card p-3 sm:p-4">
           <p className="text-sm font-semibold">LED Wall</p>
           <p className="mt-1 text-base font-medium">{wallIssue ? wallIssue.title : "Connected"}</p>
           <p className="mt-1 break-words text-sm text-muted-foreground">
             {wallIssue ? wallIssue.detail : runner.programScene ? `OBS reported on page load: ${runner.programScene}` : "The booth responded on page load. Physical playback isn’t verified here."}
           </p>
           <div className="mt-1 flex flex-wrap gap-x-4">
-            {canOpenScreens && <Link className="inline-flex min-h-9 items-center text-sm font-medium text-primary hover:underline" href="/screens">{wallIssue ? "Open wall status" : "Open LED Wall"}</Link>}
-            {allowRoomView && <a className="inline-flex min-h-9 items-center text-sm font-medium text-primary hover:underline" href="#dashboard-room">Open Room View</a>}
+            {canOpenScreens && <Link className="inline-flex min-h-11 items-center sm:min-h-9 text-sm font-medium text-primary hover:underline" href="/screens">{wallIssue ? "Open wall status" : "Open LED Wall"}</Link>}
+            {allowRoomView && <a className="inline-flex min-h-11 items-center sm:min-h-9 text-sm font-medium text-primary hover:underline" href="#dashboard-room">Open Room View</a>}
           </div>
         </div>
       </section>
 
       {attention.length > 0 && (
         <details className="rounded-xl border border-amber-500/40 bg-card px-4 py-3">
-          <summary className="cursor-pointer text-sm font-semibold">Needs attention <span className="ml-1 font-normal text-muted-foreground">{attention.length} {attention.length === 1 ? "event" : "events"} · earliest first</span></summary>
+          <summary className="cursor-pointer py-1.5 text-sm font-semibold sm:py-0">Needs attention <span className="ml-1 font-normal text-muted-foreground">{attention.length} {attention.length === 1 ? "event" : "events"} · earliest first</span></summary>
           <ul className="mt-2 divide-y border-t">
             {attention.slice(0, ATTENTION_CAP).map((event) => (
               <li key={event.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
@@ -162,8 +162,8 @@ export default async function DashboardPage() {
                   <p className="text-sm font-medium">{event.title}</p>
                   <p className="text-xs text-muted-foreground">{formatVenueDate(event.startsAt, timeZone)} · {event.issues.join(" · ")}</p>
                 </div>
-                {canOpenSchedule && <Link href={canProgram ? `/programming/${event.id}/edit` : `/programming/${event.id}`} className="inline-flex min-h-9 items-center text-sm text-primary hover:underline">{canProgram ? "Review event" : "View event"}</Link>}
-                {canOpenArtists && event.logoArtistId && <Link href={`/artists/${event.logoArtistId}`} className="inline-flex min-h-9 items-center text-sm text-primary hover:underline">Artist profile</Link>}
+                {canOpenSchedule && <Link href={canProgram ? `/programming/${event.id}/edit` : `/programming/${event.id}`} className="inline-flex min-h-11 items-center sm:min-h-9 text-sm text-primary hover:underline">{canProgram ? "Review event" : "View event"}</Link>}
+                {canOpenArtists && event.logoArtistId && <Link href={`/artists/${event.logoArtistId}`} className="inline-flex min-h-11 items-center sm:min-h-9 text-sm text-primary hover:underline">Artist profile</Link>}
               </li>
             ))}
           </ul>
@@ -192,7 +192,7 @@ export default async function DashboardPage() {
       {canProgram && <div><Button size="sm" render={<Link href="/programming/new" />}>Add event</Button></div>}
       {data && (
         <details className="rounded-xl border bg-card px-4 py-3">
-          <summary className="cursor-pointer text-sm font-semibold">Reports and exports</summary>
+          <summary className="cursor-pointer py-1.5 text-sm font-semibold sm:py-0">Reports and exports</summary>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <Stat label="Next 7 days" value={data.nextSevenCount} />
             <Stat label="Upcoming drafts" value={data.upcomingDraftCount} />
@@ -244,7 +244,7 @@ function Panel({
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <h2 className="text-sm font-semibold">{title}</h2>
         {extra > 0 ? <span className="text-xs text-muted-foreground">+{extra} more</span> : null}
-        {href && <Link href={href} className="ml-auto text-xs font-medium text-primary underline-offset-4 hover:underline">{action}</Link>}
+        {href && <Link href={href} className="ml-auto inline-flex min-h-10 items-center text-xs font-medium text-primary underline-offset-4 hover:underline sm:min-h-7">{action}</Link>}
       </div>
       {rows.length === 0 ? (
         <p className="px-3 py-3 text-sm text-muted-foreground">{empty}</p>
@@ -254,9 +254,9 @@ function Panel({
             <li key={row.id}>
               <div className="flex items-center gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
-                  {row.href ? <Link href={row.href} className="block break-words text-sm font-medium hover:underline">{row.title}</Link>
+                  {row.href ? <Link href={row.href} className="block break-words py-1 text-sm font-medium hover:underline sm:py-0">{row.title}</Link>
                     : <p className="break-words text-sm font-medium">{row.title}</p>}
-                  <p className="text-xs text-muted-foreground">{row.detail}</p>
+                  <p className="break-words text-xs text-muted-foreground">{row.detail}</p>
                 </div>
                 <StatusBadge status={row.status} />
               </div>

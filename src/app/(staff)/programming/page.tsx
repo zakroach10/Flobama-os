@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -41,36 +42,40 @@ export default async function EventsPage({
   const q = typeof params.q === "string" ? params.q : "";
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Events</h1>
-          <p className="text-muted-foreground">Operational calendar for {context.venue.name}.</p>
+    <div className="mx-auto w-full max-w-6xl space-y-3 sm:space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Show Schedule</h1>
+          <p className="hidden text-muted-foreground sm:block">Operational calendar for {context.venue.name}.</p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        {canManageProgramming(context.role) && (
+          <Button render={<Link href="/programming/new" />}>Add event</Button>
+        )}
+      </header>
+      <details className="group rounded-lg border bg-card px-3 py-1">
+        <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium">Print, export & import<ChevronDown aria-hidden="true" className="ml-auto size-4 transition-transform group-open:rotate-180" /></summary>
+        <div className="flex flex-wrap gap-2 pb-3">
           <PrintWeekFlyerButton />
           <ExportWeekSocialButton />
-          {canManageProgramming(context.role) ? (
-            <>
-              <ImportEventsCsvButton />
-              <ImportLegacyButton />
-              <Button className="w-full sm:w-auto" render={<Link href="/programming/new" />}>
-                Add event
-              </Button>
-            </>
-          ) : null}
+          {canManageProgramming(context.role) ? <><ImportEventsCsvButton /><ImportLegacyButton /></> : null}
         </div>
-      </header>
+      </details>
 
-      <form className="grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-6" method="get">
-        <Input name="q" defaultValue={q} placeholder="Search title or artist" className="md:col-span-2" aria-label="Search events" />
-        <select name="window" defaultValue={window} className="h-11 rounded-lg border border-input bg-transparent px-3 text-sm" aria-label="Event window">
+      <form className="grid gap-2.5 rounded-xl border bg-card p-3 sm:p-4" method="get">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+          <Input name="q" defaultValue={q} placeholder="Search title or artist" className="min-w-0" aria-label="Search events" />
+          <Button type="submit" variant="outline">Search</Button>
+        </div>
+        <details className="group" open={window !== "upcoming" || filters.status !== "all" || filters.eventType !== "all" || Boolean(filters.fromDate || filters.toDate) || undefined}>
+          <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-muted-foreground">Date & status filters<ChevronDown aria-hidden="true" className="ml-auto size-4 transition-transform group-open:rotate-180" /></summary>
+          <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
+        <select name="window" defaultValue={window} className="h-11 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm" aria-label="Event window">
           <option value="upcoming">Upcoming</option>
           <option value="past">Past</option>
           <option value="cancelled">Cancelled</option>
           <option value="archived">Archived</option>
         </select>
-        <select name="status" defaultValue={filters.status} className="h-11 rounded-lg border border-input bg-transparent px-3 text-sm" aria-label="Status">
+        <select name="status" defaultValue={filters.status} className="h-11 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm" aria-label="Status">
           <option value="all">All statuses</option>
           {Object.entries(EVENT_STATUS_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
@@ -78,7 +83,7 @@ export default async function EventsPage({
             </option>
           ))}
         </select>
-        <select name="eventType" defaultValue={filters.eventType} className="h-11 rounded-lg border border-input bg-transparent px-3 text-sm" aria-label="Event type">
+        <select name="eventType" defaultValue={filters.eventType} className="h-11 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm" aria-label="Event type">
           <option value="all">All types</option>
           {Object.entries(EVENT_TYPE_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
@@ -86,19 +91,19 @@ export default async function EventsPage({
             </option>
           ))}
         </select>
-        <Button type="submit" variant="outline">
-          Apply
-        </Button>
-        <div className="grid gap-3 md:col-span-6 md:grid-cols-2">
+          </div>
+        <div className="mt-2 grid grid-cols-2 gap-2">
           <label className="text-sm">
             From
-            <Input type="date" name="from" defaultValue={filters.fromDate ?? ""} className="mt-1" />
+            <Input type="date" name="from" defaultValue={filters.fromDate ?? ""} className="mt-1 min-w-0" />
           </label>
           <label className="text-sm">
             To
-            <Input type="date" name="to" defaultValue={filters.toDate ?? ""} className="mt-1" />
+            <Input type="date" name="to" defaultValue={filters.toDate ?? ""} className="mt-1 min-w-0" />
           </label>
         </div>
+        <Button type="submit" variant="outline" className="mt-2 w-full sm:w-auto">Apply filters</Button>
+        </details>
       </form>
 
       {error ? (

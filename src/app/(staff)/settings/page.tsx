@@ -4,6 +4,7 @@ import { getStaffContext } from "@/lib/auth/staff";
 import { JobPositionEditor } from "@/components/settings/job-position-editor";
 import { listJobPositions } from "@/lib/queries/job-positions";
 import { CameraSettingsSection, canOpenCameraSettings } from "@/components/settings/camera-settings-section";
+import { WorkspaceSettingsPicker } from "@/components/settings/workspace-settings-picker";
 import { SettingsForms } from "@/components/settings/settings-forms";
 import { WebsiteEmbedCard } from "@/components/settings/website-embed-card";
 import { GhlIntegrationsCard } from "@/components/settings/ghl-integrations-card";
@@ -148,13 +149,14 @@ export default async function SettingsPage({
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-4 sm:space-y-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Settings</h1>
-        <p className="mt-1 text-muted-foreground">Manage your account and how FloBama OS is set up.</p>
+        <p className="mt-1 hidden text-muted-foreground sm:block">Manage your account and how FloBama OS is set up.</p>
       </header>
-      <div className="grid gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
-        <nav aria-label="Settings sections" className="flex flex-wrap gap-1 self-start md:flex-col">
+      <WorkspaceSettingsPicker value={selected.id} sections={availableSections} />
+      <div className="grid gap-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-6">
+        <nav aria-label="Settings sections" className="hidden gap-1 self-start md:flex md:flex-col">
           {availableSections.map((section) => (
             <Link key={section.id} href={section.id === "account" ? "/settings" : `/settings?section=${section.id}`}
               aria-current={section.id === selected.id ? "page" : undefined}

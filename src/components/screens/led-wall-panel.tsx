@@ -70,8 +70,8 @@ export function LedWallPanel({
   const [pending, startTransition] = useTransition();
 
   return (
-    <div className="space-y-4">
-      {view !== "setup" && <section className="space-y-4 rounded-xl border bg-card p-5">
+    <div className="min-w-0 space-y-4">
+      {view !== "setup" && <section className="min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:space-y-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">{managing ? "House scene settings" : "House scenes"}</h2>
@@ -102,7 +102,7 @@ export function LedWallPanel({
           </div>
         </div>
         {!managing && ready.length > 7 && (
-          <Input type="search" aria-label="Find a house scene" placeholder="Find a house scene" value={filter} onChange={(event) => setFilter(event.target.value)} />
+          <Input type="search" className="min-h-11 w-full min-w-0 text-base sm:text-sm" aria-label="Find a house scene" placeholder="Find a house scene" value={filter} onChange={(event) => setFilter(event.target.value)} />
         )}
         {visible.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -175,7 +175,7 @@ function SceneRow({
 
   return (
     <li
-      className={`space-y-3 ${canConfigure ? "rounded-lg border p-4" : "py-3"} ${
+      className={`min-w-0 space-y-3 ${canConfigure ? "rounded-lg border p-4" : "py-3"} ${
         isTrivia
           ? "border-[#d36b4a]/40 bg-[#d36b4a]/5"
           : isAudience
@@ -183,8 +183,8 @@ function SceneRow({
             : ""
       }`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-2 min-[375px]:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="min-w-0 space-y-1 wrap-anywhere">
           <p className="font-medium">
             {scene.title}
             {isTrivia ? <span className="ml-2 text-xs font-semibold text-[#d36b4a]">Trivia</span> : null}
@@ -196,6 +196,7 @@ function SceneRow({
         </div>
         {allowActivate && <Button
           type="button"
+          className="min-h-11 max-w-full justify-self-start whitespace-normal min-[375px]:justify-self-end"
           disabled={pending || !scene.enabled || active}
           onClick={() => run(() => activateLedWallSceneAction({ sceneId: scene.id }))}
         >

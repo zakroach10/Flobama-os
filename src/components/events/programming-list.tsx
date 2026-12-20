@@ -225,11 +225,11 @@ export function ProgrammingEventList({
             ) : null}
             <Link href={`/programming/${event.id}`} className="block min-w-0 flex-1 space-y-2 py-1">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-semibold">{event.title}</p>
+                <p className="min-w-0 break-words font-semibold">{event.title}</p>
                 <EventMarks event={event} />
               </div>
               <p className="text-sm text-muted-foreground">{event.whenLabel}</p>
-              <p className="text-sm">{event.artists.join(", ") || "No artists attached"}</p>
+              <p className="break-words text-sm">{event.artists.join(", ") || "No artists attached"}</p>
               <TypeBadge type={event.eventType} />
             </Link>
           </li>
@@ -237,7 +237,7 @@ export function ProgrammingEventList({
       </ul>
 
       {canEdit && selected.size > 0 ? (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur sm:px-5 md:left-56">
+        <div className="flo-above-mobile-dock fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur sm:px-5 lg:left-56">
           <div className="mx-auto flex max-w-6xl flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm font-medium">

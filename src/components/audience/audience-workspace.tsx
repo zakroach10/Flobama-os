@@ -767,7 +767,7 @@ export function AudienceWorkspace({
       </div>
 
       {session && showRevealControls ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
+        <div className="flo-above-mobile-dock fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
           <div className="mx-auto grid max-w-6xl grid-cols-2 gap-2">
             <Button
               type="button"

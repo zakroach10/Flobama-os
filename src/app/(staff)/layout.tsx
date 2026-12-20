@@ -1,4 +1,6 @@
 import { headers } from "next/headers";
+import type { Metadata } from "next";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
 import { isOpenAiConfigured, isSupabaseConfigured, missingPublicEnvNames } from "@/lib/env";
@@ -10,11 +12,22 @@ import { WallOpsPwaRegister } from "@/components/pwa/wall-ops-pwa-register";
 import { showStaffAssistant } from "@/lib/assistant/access";
 import { authorizeLedWallActivate, canManageProgramming } from "@/lib/auth/permissions";
 import { STAFF_ROLE_LABELS } from "@/lib/constants";
-import { firstMenuHref, isWallOpsShell } from "@/lib/auth/menus";
+import { firstMenuHref, isAudienceOnlyShell, isWallOpsShell } from "@/lib/auth/menus";
 import { WALL_OPS_HOME_PATH, WALL_OPS_LOGIN_PATH } from "@/lib/auth/wall-ops";
 import { safeInternalPath } from "@/lib/auth/redirects";
 
 export const dynamic = "force-dynamic";
+const getLayoutStaff = cache(getStaffContext);
+export async function generateMetadata(): Promise<Metadata> {
+  if (!isSupabaseConfigured()) return {};
+  const staff = await getLayoutStaff();
+  if (staff.status !== "ok" || isWallOpsShell(staff.menus) || isAudienceOnlyShell(staff.menus)) return {};
+  return {
+    title: "FloBama OS",
+    manifest: "/staff.webmanifest",
+    icons: { apple: [{url:"/icons/flobama-screens-192.png",sizes:"192x192"}] },
+  };
+}
 
 function unauthenticatedRedirect(pathname: string) {
   if (pathname === WALL_OPS_HOME_PATH || pathname.startsWith(`${WALL_OPS_HOME_PATH}/`)) {
@@ -32,7 +45,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   const headerStore = await headers();
   const pathname = headerStore.get("x-pathname") || headerStore.get("next-url") || "/dashboard";
 
-  const context = await getStaffContext();
+  const context = await getLayoutStaff();
   if (context.status === "unauthenticated") {
     redirect(unauthenticatedRedirect(pathname));
   }
@@ -58,6 +71,8 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       roleLabel={STAFF_ROLE_LABELS[context.role]}
       userLabel={context.profile?.display_name || context.email || "Staff"}
       menus={context.menus}
+      notificationScope={context.menus.includes("screens") || (context.menus.includes("programming") && canManageProgramming(context.role))
+        ? `${context.venue.id}:${context.userId}:${context.role}` : undefined}
       homeHref={firstMenuHref(context.menus) ?? "/no-menus"}
     >
       {wallOps ? <WallOpsPwaRegister /> : null}

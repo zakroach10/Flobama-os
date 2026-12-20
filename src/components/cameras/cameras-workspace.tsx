@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -271,11 +273,11 @@ export function CamerasWorkspace({
     <main className="mx-auto w-full max-w-screen-2xl space-y-3">
       <header className="flex min-h-10 items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">Room Cam</h1>
-        {settingsHref && <a href={settingsHref} className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Settings</a>}
+        {settingsHref && <Link href={settingsHref} className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Settings</Link>}
       </header>
       {!selected ? <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">Room Cam isn’t available right now.</p> : (
         <div id="camera-live" data-room-view-activity className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
-          <section aria-label="Room Cam live video" className="min-w-0">
+          <section aria-label="Room Cam live video" className="flo-mobile-room-player min-w-0">
             {preview}
             {!roomEligible && canOperate && link.online ? <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => void startPreview(selected.id)}>Retry preview</Button> : null}
           </section>

@@ -16,7 +16,7 @@ const failures:Record<string,string>={
   unsupported_type:"Choose a PNG, JPG, WebP, or compatible MP4.",
   upload_unverified:"The upload couldn’t be verified. It was not added to the visible library.",
 };
-const button="min-h-10 rounded-md border px-3 text-sm font-medium disabled:opacity-50";
+const button="min-h-11 max-w-full rounded-md border px-3 py-1 text-center text-sm font-medium wrap-anywhere disabled:opacity-50";
 export function MediaOriginals(){
   const [rows,setRows]=useState<Row[]|null>(null);
   const [status,setStatus]=useState("");
@@ -61,7 +61,7 @@ export function MediaOriginals(){
   }
   return <>
     <div className="text-sm" role="status" aria-live="polite">{status || (rows===null?"Checking private storage…":"")}</div>
-    <form ref={upload} className="grid gap-3 rounded-lg border p-4" onSubmit={e=>{
+    <form ref={upload} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border p-3 sm:p-4" onSubmit={e=>{
       e.preventDefault();
       if(busy || rows===null)return;
       const data=new FormData(e.currentTarget), file=data.get("file");
@@ -69,32 +69,32 @@ export function MediaOriginals(){
       void send(data);
     }}>
       <h2 className="font-semibold">Upload an original</h2>
-      <label className="text-sm">Title<input name="title" className="mt-1 block w-full rounded-md border bg-background px-2 py-2" required maxLength={120}/></label>
-      <label className="text-sm">File (up to 4 MB)<input type="file" name="file" className="mt-1 block max-w-full" accept="image/png,image/jpeg,image/webp,video/mp4" required/></label>
+      <label className="text-sm">Title<input name="title" className="mt-1 block min-h-11 w-full min-w-0 rounded-md border bg-background px-2 py-2 text-base sm:text-sm" required maxLength={120}/></label>
+      <label className="text-sm">File (up to 4 MB)<input type="file" name="file" className="mt-1 block min-h-11 w-full min-w-0 max-w-full text-base file:mr-2 file:min-h-10 sm:text-sm" accept="image/png,image/jpeg,image/webp,video/mp4" required/></label>
       <button type="submit" className={button+" justify-self-start"} disabled={busy || rows===null}>Upload original</button>
     </form>
     {rows?.length===0 && <p className="text-sm text-muted-foreground">No private originals yet.</p>}
     {(rows?.length??0)>500 && <p className="text-sm text-muted-foreground">Showing the 500 newest private originals.</p>}
     <ul className="divide-y">
-      {rows?.slice(0,500).map(row=><li key={row.id} className="flex flex-wrap items-center gap-3 py-3">
-        <div className="min-w-32 flex-1 break-words"><p className="font-medium">{row.title}</p><p className="text-xs text-muted-foreground">{row.ext.toUpperCase()}{row.state==="uploading"?" · Upload not verified":row.state!=="ready"?" · Deletion needs review":""}</p></div>
-        {row.state==="ready" && <>
-          <a target="_blank" rel="noopener noreferrer" className={button+" inline-flex items-center"} href={endpoint+"?preview="+row.id}>Preview</a>
+      {rows?.slice(0,500).map(row=><li key={row.id} className="flex min-w-0 flex-col items-start gap-2 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="w-full min-w-0 flex-1 wrap-anywhere"><p className="font-medium">{row.title}</p><p className="text-xs text-muted-foreground">{row.ext.toUpperCase()}{row.state==="uploading"?" · Upload not verified":row.state!=="ready"?" · Deletion needs review":""}</p></div>
+        {row.state==="ready" && <div className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto">
+          <a target="_blank" rel="noopener noreferrer" className={button+" inline-flex items-center justify-center"} href={endpoint+"?preview="+row.id}>Preview</a>
           <button type="button" className={button+" text-destructive"} disabled={busy} onClick={()=>{setConfirmation("");setTarget(row);}}>Delete permanently</button>
-        </>}
+        </div>}
       </li>)}
     </ul>
-    <dialog ref={dialog} className="max-w-md rounded-lg border bg-card p-5 text-card-foreground backdrop:bg-black/60" onCancel={e=>{
+    <dialog ref={dialog} className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 max-w-md overflow-y-auto rounded-lg border bg-card p-4 text-card-foreground backdrop:bg-black/60 sm:p-5" onCancel={e=>{
       if(busy)e.preventDefault();
       else{setTarget(null);setConfirmation("");}
     }} aria-labelledby="delete-original-title">
       <form className="space-y-3" onSubmit={e=>{e.preventDefault();if(target && confirmation==="DELETE" && !busy)void send(JSON.stringify({id:target.id,confirmation}));}}>
-        <h2 id="delete-original-title" className="font-semibold">Permanently delete {target?.title}?</h2>
+        <h2 id="delete-original-title" className="font-semibold wrap-anywhere">Permanently delete {target?.title}?</h2>
         <p className="text-sm">This removes the original from FloBama storage and cannot be undone. It doesn’t remove copies already downloaded elsewhere.</p>
         <label className="block text-sm">Type DELETE to confirm
-          <input value={confirmation} onChange={e=>setConfirmation(e.target.value)} autoComplete="off" className="mt-1 block w-full rounded-md border bg-background px-2 py-2" />
+          <input value={confirmation} onChange={e=>setConfirmation(e.target.value)} autoComplete="off" className="mt-1 block min-h-11 w-full min-w-0 rounded-md border bg-background px-2 py-2 text-base sm:text-sm" />
         </label>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={button} disabled={busy} onClick={()=>setTarget(null)}>Cancel</button>
           <button type="submit" className={button+" text-destructive"} disabled={busy || confirmation!=="DELETE"}>{busy?"Checking deletion…":"Delete permanently"}</button>
         </div>
