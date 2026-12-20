@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MicIcon, SparklesIcon, SquareIcon, XIcon } from "lucide-react";
@@ -8,6 +8,7 @@ import { askStaffAssistantAction } from "@/actions/assistant";
 import { speechTranscript, type SpeechChunk } from "@/lib/assistant/speech";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import styles from "./staff-assistant.module.css";
 
 type Turn = {
   role: "user" | "assistant";
@@ -67,18 +68,41 @@ export function StaffAssistant({
   const sendOnEndRef = useRef(true);
   const sendRef = useRef<(text: string) => void>(() => undefined);
   const dock = placement === "dock";
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const chatRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    headingRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !chatRef.current) return;
+    chatRef.current.scrollTop = chatRef.current.scrollHeight;
+  }, [open, turns, pending, listening]);
 
   function setOpen(next: boolean) {
     onOpenChange?.(next);
     if (openProp === undefined) setUncontrolledOpen(next);
   }
 
-  const suggestions = [
-    canProgram ? "Add a live-music draft for Friday at 8pm" : null,
-    canProgram ? "Publish tonight's show on the website" : null,
-    canChangeWall ? "What's on the LED wall?" : null,
-    canChangeWall ? "Put house ads on the wall" : null,
-  ].filter((item): item is string => Boolean(item));
+  function closeChat() {
+    if (listening) stopMic(false);
+    setOpen(false);
+    returnFocusRef.current?.focus({ preventScroll: true });
+  }
+
+  const suggestions = dock
+    ? ["What's on the LED wall?", "How do I put a message on the wall?"]
+    : [
+        "Where do I find the show schedule?",
+        canProgram ? "What do I need to add a show?" : null,
+        canProgram ? "Where can I see what we’ve paid a band this year?" : null,
+        canProgram ? "How do I make a social graphic for an artist?" : null,
+        canChangeWall ? "What's on the LED wall?" : null,
+      ].filter((item): item is string => item !== null);
 
   function send(text: string) {
     const message = text.trim();
@@ -105,7 +129,7 @@ export function StaffAssistant({
       } catch {
         setTurns((current) => [
           ...current,
-          { role: "assistant", text: "The assistant could not be reached. Try again." },
+          { role: "assistant", text: "Flo couldn’t connect. Try again." },
         ]);
       }
     });
@@ -145,7 +169,7 @@ export function StaffAssistant({
     };
     recognition.onerror = (event) => {
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        setMicNote("Allow the microphone to speak to the assistant.");
+        setMicNote("Allow microphone access to talk to Flo.");
       } else if (event.error !== "aborted" && event.error !== "no-speech") {
         setMicNote("The microphone stopped. Try again or type the request.");
       }
@@ -173,47 +197,53 @@ export function StaffAssistant({
   const panel = open ? (
     <section
       id="staff-assistant-panel"
-      aria-label="FloBama assistant"
+      aria-labelledby="staff-assistant-title"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          closeChat();
+        }
+      }}
       className={cn(
         "pointer-events-auto flex flex-col overflow-hidden shadow-xl",
         dock
           ? "absolute inset-x-2 bottom-[calc(100%+0.4rem)] z-50 h-[min(32rem,calc(100dvh-8.5rem))] rounded-[28px] border border-white/12 bg-[#1a1613] text-[#f7efe6]"
-          : "h-[min(36rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-1.5rem))] rounded-2xl border bg-card text-card-foreground",
+          : cn(styles.panel, "rounded-2xl border border-border/70 bg-card text-card-foreground"),
       )}
     >
-      <header className={cn("flex items-start gap-3 border-b px-4 py-3", dock && "border-white/10")}>
+      <header className={cn("flex shrink-0 items-center gap-3 border-b px-4 py-2.5", dock && "border-white/10")}>
+        <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", dock ? "bg-white/10" : "bg-primary/10 text-primary")}>
+          <SparklesIcon className="size-4" aria-hidden="true" />
+        </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">FloBama assistant</h2>
-          <p className={cn("text-xs", dock ? "text-[#e8d5c4]" : "text-muted-foreground")}>
-            {canProgram
-              ? "Add artists and events, publish the public site, or change the LED wall."
-              : "Ask what is on the LED wall, or switch the scene."}
-          </p>
+          <h2 id="staff-assistant-title" ref={headingRef} tabIndex={-1} className="w-fit rounded-sm text-base font-semibold">Flo</h2>
+          <p className={cn("text-xs", dock ? "text-[#e8d5c4]" : "text-muted-foreground")}>{dock ? "Your guide to Server Station" : "Your guide to FloBama OS"}</p>
         </div>
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
-          aria-label="Close assistant"
-          className={dock ? "text-[#f7efe6] hover:bg-white/10" : undefined}
-          onClick={() => setOpen(false)}
+          size="icon"
+          aria-label="Close Flo chat"
+          className={cn("size-11 shrink-0", dock && "text-[#f7efe6] hover:bg-white/10")}
+          onClick={closeChat}
         >
           <XIcon />
         </Button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+      <div ref={chatRef} role="log" aria-label="Conversation with Flo" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3">
         {turns.length === 0 ? (
           <div className="space-y-3">
             {configured ? (
               <p className={cn("text-sm", dock ? "text-[#e8d5c4]" : "text-muted-foreground")}>
-                Type a request or tap the microphone and speak. New shows stay drafts until you say to publish them.
+                {dock ? "Need a hand with the wall? Ask me where to start." : "Not sure where to find something or what to do next? Ask me."}
               </p>
             ) : (
               <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-                Add OPENAI_API_KEY on the server to turn the assistant on. Band-fit analysis uses the same key.
+                Flo isn’t available yet. Ask your FloBama OS admin to turn it on.
               </p>
             )}
-            <div className="flex flex-col gap-2">
+            {configured ? <div className="flex flex-col gap-2">
+              <p className={cn("text-xs font-medium", dock ? "text-[#e8d5c4]" : "text-muted-foreground")}>Try asking</p>
               {suggestions.map((suggestion) => (
                 <button
                   key={suggestion}
@@ -221,21 +251,21 @@ export function StaffAssistant({
                   disabled={!configured || pending}
                   onClick={() => send(suggestion)}
                   className={cn(
-                    "rounded-lg border px-3 py-2 text-left text-sm disabled:opacity-50",
+                    "min-h-11 rounded-lg border px-3 py-2 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50",
                     dock ? "border-white/15 text-[#f7efe6] hover:bg-white/5" : "hover:bg-muted",
                   )}
                 >
                   {suggestion}
                 </button>
               ))}
-            </div>
+            </div> : null}
           </div>
         ) : (
           turns.map((turn, index) => (
             <div
               key={`${turn.role}-${index}`}
               className={cn(
-                "max-w-[95%] rounded-2xl px-3 py-2 text-sm",
+                "max-w-[95%] break-words rounded-2xl px-3 py-2 text-sm",
                 turn.role === "user"
                   ? dock
                     ? "ml-auto bg-[#d36b4a] text-white"
@@ -260,7 +290,7 @@ export function StaffAssistant({
         ) : null}
       </div>
       <form
-        className={cn("flex items-end gap-2 border-t p-3", dock && "border-white/10")}
+        className={cn("flex shrink-0 items-end gap-2 border-t p-3", dock && "border-white/10")}
         onSubmit={(event) => {
           event.preventDefault();
           if (listening) stopMic(false);
@@ -269,19 +299,19 @@ export function StaffAssistant({
       >
         <button
           type="button"
-          aria-label={listening ? "Stop microphone" : "Speak to the assistant"}
+          aria-label={listening ? "Stop microphone" : "Speak to Flo"}
           aria-pressed={listening}
           disabled={!configured || pending}
           onClick={toggleMic}
           className={cn(
             "inline-flex size-12 shrink-0 items-center justify-center rounded-full border text-white shadow-md disabled:opacity-40",
-            listening ? "animate-pulse border-white bg-[#d36b4a]" : "border-[#d36b4a] bg-[#d36b4a]",
+            listening ? "motion-safe:animate-pulse border-white bg-[#d36b4a]" : "border-[#d36b4a] bg-[#d36b4a]",
           )}
         >
           {listening ? <SquareIcon className="size-4" aria-hidden /> : <MicIcon className="size-5" aria-hidden />}
         </button>
         <label className="sr-only" htmlFor="staff-assistant-input">
-          Message the assistant
+          Message Flo
         </label>
         <textarea
           id="staff-assistant-input"
@@ -289,23 +319,23 @@ export function StaffAssistant({
           disabled={!configured || pending}
           rows={2}
           maxLength={2000}
-          placeholder={listening ? "Listening…" : configured ? "Speak or type" : "Assistant is off"}
+          placeholder={listening ? "Listening…" : configured ? "Ask Flo a question" : "Flo is unavailable"}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               if (listening) stopMic(false);
               send(draft);
             }
           }}
           className={cn(
-            "max-h-28 min-h-12 flex-1 resize-none rounded-lg border px-3 py-2 text-sm outline-none disabled:opacity-50",
+            "max-h-28 min-h-12 min-w-0 flex-1 resize-none rounded-lg border px-3 py-2 text-base outline-none disabled:opacity-50 sm:text-sm",
             dock
               ? "border-white/15 bg-black/30 text-[#f7efe6] placeholder:text-[#e8d5c4]/70"
               : "border-input bg-transparent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
           )}
         />
-        <Button type="submit" size="sm" disabled={!configured || pending || !draft.trim()}>
+        <Button type="submit" size="sm" className="min-h-11 shrink-0" disabled={!configured || pending || !draft.trim()}>
           Send
         </Button>
       </form>
@@ -318,17 +348,18 @@ export function StaffAssistant({
   if (dock) return panel;
 
   return (
-    <div className="flo-assistant-floater pointer-events-none fixed right-3 bottom-3 z-50 flex flex-col items-end gap-2 sm:right-5 sm:bottom-5">
+    <div className={cn("flo-assistant-floater pointer-events-none fixed z-40 flex flex-col items-start gap-2", styles.floater)}>
       {panel}
       <Button
         type="button"
-        className="pointer-events-auto shadow-lg"
+        className="pointer-events-auto min-h-11 rounded-full px-4 shadow-lg"
+        aria-label={open ? "Close Flo" : "Open Flo"}
         aria-expanded={open}
         aria-controls={open ? "staff-assistant-panel" : undefined}
-        onClick={() => setOpen(!open)}
+        onClick={() => open ? closeChat() : setOpen(true)}
       >
-        <SparklesIcon />
-        {open ? "Hide" : "Ask"}
+        {open ? <XIcon aria-hidden="true" /> : <SparklesIcon aria-hidden="true" />}
+        Flo
       </Button>
     </div>
   );

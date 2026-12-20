@@ -6,10 +6,15 @@ import { activateDefaultAdRollAction } from "@/actions/artist-led";
 import { activateLedWallSceneAction } from "@/actions/led-wall";
 import { activateLedPlaylistAction } from "@/actions/led-playlists";
 import { activateServerStationSceneAction, playYoutubeOnWallAction } from "@/actions/server-station";
-import { getStaffContext } from "@/lib/auth/staff";
+import { getStaffContext, type StaffContext } from "@/lib/auth/staff";
+import { canViewBandCosts } from "@/lib/auth/band-costs";
+import { lookupFloEvents } from "@/lib/assistant/event-lookup";
+import { answerAssistantBandCosts } from "@/lib/assistant/band-costs";
+import { getFloNavigationReply, runFloAttachGraphic } from "@/lib/assistant/staff-tools";
 import { showStaffAssistant } from "@/lib/assistant/access";
 import { completeAssistantPlan } from "@/lib/assistant/openai";
 import {
+  EVENT_LOOKUP_REPLY_PREFIX,
   eventRecordToFormInput,
   fillEventWindow,
   latestUserText,
@@ -63,18 +68,18 @@ async function loadCatalog(
   supabase: NonNullable<Awaited<ReturnType<typeof createServerSupabaseClient>>>,
   venueId: string,
   timeZone: string,
-  permissions: { canProgram: boolean; canChangeWall: boolean; canPlayYoutube: boolean },
+  permissions: { canProgram: boolean; canCreateArtist: boolean; canReadSchedule: boolean; canReadWall: boolean; canChangeWall: boolean; canPlayYoutube: boolean },
 ): Promise<AssistantCatalog> {
   const now = new Date().toISOString();
   const [artistRes, eventRes, sceneRes, playlistRes, runtimeRes] = await Promise.all([
-    supabase
+    permissions.canReadSchedule || permissions.canCreateArtist ? supabase
       .from("artists")
       .select("id, name")
       .eq("venue_id", venueId)
       .is("archived_at", null)
       .order("name", { ascending: true })
-      .limit(300),
-    searchEvents(
+      .limit(300) : Promise.resolve({data:[],error:null}),
+    permissions.canReadSchedule ? searchEvents(
       supabase,
       venueId,
       {
@@ -89,10 +94,10 @@ async function loadCatalog(
         timeZone,
       },
       now,
-    ),
-    listLedWallScenes(supabase, venueId),
-    listStaffLedPlaylists(supabase, venueId),
-    getLedWallRuntime(supabase, venueId),
+    ) : Promise.resolve({events:[],error:null}),
+    permissions.canReadWall ? listLedWallScenes(supabase, venueId) : Promise.resolve({scenes:[],error:null}),
+    permissions.canReadWall ? listStaffLedPlaylists(supabase, venueId) : Promise.resolve({playlists:[],error:null}),
+    permissions.canReadWall ? getLedWallRuntime(supabase, venueId) : Promise.resolve({runtime:null}),
   ]);
 
   const notes: string[] = [];
@@ -116,6 +121,7 @@ async function loadCatalog(
   return {
     timeZone,
     nowLabel: formatVenueDateTime(now, timeZone, "cccc, LLL d, yyyy • h:mm a"),
+    nowLocalDate: formatVenueDateTime(now,timeZone,"yyyy-MM-dd"),
     ...permissions,
     wall: { scene: activeScene, playlist: activePlaylist },
     scenes,
@@ -208,12 +214,12 @@ async function executePlan(
   wall: WallCommands,
 ): Promise<AssistantActionResult> {
   if (
-    (plan.action === "create_artist" || plan.action === "create_event" || plan.action === "update_listing") &&
-    !catalog.canProgram
+    (plan.action === "create_artist" && !(catalog.canCreateArtist ?? catalog.canProgram)) ||
+    ((plan.action === "create_event" || plan.action === "update_listing") && !catalog.canProgram)
   ) {
     return {
       ok: false,
-      reply: "This login can change the LED wall. Adding artists, events, and the public website needs an admin or manager.",
+      reply: "Your account doesn’t have permission to make that change.",
     };
   }
   if (
@@ -287,7 +293,7 @@ async function executePlan(
       venueId,
       catalog,
       plan.event.artistNames,
-      plan.event.createMissingArtists,
+      plan.event.createMissingArtists && (catalog.canCreateArtist ?? catalog.canProgram),
     );
     if (!artists.ok) return { ok: false, reply: artists.message };
     const ticketUrl = normalizeTicketUrl(plan.event.ticketUrl);
@@ -432,17 +438,33 @@ async function completeAndExecute(
   supabase: NonNullable<Awaited<ReturnType<typeof createServerSupabaseClient>>>,
   venueId: string,
   wall: WallCommands,
+  staffContext?: StaffContext,
 ): Promise<AssistantActionResult> {
   const openAi = getOpenAiConfig();
   if (!openAi) {
     return {
       ok: false,
-      reply: "The assistant is off until OPENAI_API_KEY is set on the server. Band-fit analysis uses the same key.",
+      reply: "Flo’s chat is unavailable right now. Ask an admin to check setup.",
     };
   }
   const completed = await completeAssistantPlan(catalog, turns, { config: openAi });
   if (!completed.ok) return { ok: false, reply: completed.message };
   const plan = prepareAssistantPlan(completed.plan, userText);
+  if (plan.action === "lookup_events") {
+    if (staffContext?.status !== "ok") return {ok:false,reply:"This account doesn’t have access to Show Schedule."};
+    if (!plan.eventLookup) return {ok:false,reply:"Tell me which event or date to look up."};
+    const result = await lookupFloEvents(supabase,{
+      venueId:staffContext.venue.id, menus:staffContext.menus, timeZone:staffContext.venue.timezone,
+    },plan.eventLookup);
+    return {...result,reply:result.ok ? EVENT_LOOKUP_REPLY_PREFIX+result.reply : result.reply};
+  }
+  if (plan.action === "lookup_band_costs") {
+    if (!staffContext || !canViewBandCosts(staffContext)) {
+      return { ok: false, reply: "Artist Costs are only available to authorized venue administrators." };
+    }
+    if (!plan.bandCosts) return { ok: false, reply: "Tell me the artist or date range you want to check." };
+    return answerAssistantBandCosts(staffContext, plan.bandCosts);
+  }
   return executePlan(plan, catalog, supabase, venueId, wall);
 }
 
@@ -454,21 +476,33 @@ export async function askStaffAssistantAction(input: unknown): Promise<Assistant
   if (!userText) return { ok: false, reply: "Send a message to the assistant." };
 
   const context = await getStaffContext();
-  const station = await getServerStationGate("access");
 
   if (context.status === "ok" && showStaffAssistant(context.menus, context.role)) {
+    const guidance = getFloNavigationReply(userText, context);
+    if (guidance) return guidance;
     const supabase = await createServerSupabaseClient();
-    if (!supabase) return { ok: false, reply: "Supabase is not configured." };
+    if (!supabase) return { ok: false, reply: "Flo is temporarily unavailable." };
+    const graphicResult = await runFloAttachGraphic(userText, context, supabase);
+    if (graphicResult) return graphicResult;
     const catalog = await loadCatalog(supabase, context.venue.id, context.venue.timezone, {
-      canProgram: canManageProgramming(context.role),
-      canChangeWall: authorizeLedWallActivate(context.role).allowed,
-      canPlayYoutube: canManageProgramming(context.role),
+      canProgram: canManageProgramming(context.role) && context.menus.includes("programming"),
+      canCreateArtist: canManageProgramming(context.role) && context.menus.includes("artists"),
+      canReadSchedule: context.menus.includes("programming"),
+      canReadWall: context.menus.includes("screens"),
+      canChangeWall: authorizeLedWallActivate(context.role).allowed && context.menus.includes("screens"),
+      canPlayYoutube: canManageProgramming(context.role) && context.menus.includes("screens"),
     });
-    return completeAndExecute(catalog, turns, userText, supabase, context.venue.id, staffWallCommands);
+    return completeAndExecute({
+      ...catalog,
+      canViewArtistCosts: canViewBandCosts(context),
+      artistCostsDateCentral: formatVenueDateTime(new Date().toISOString(), "America/Chicago", "yyyy-MM-dd"),
+    },
+      turns, userText, supabase, context.venue.id, staffWallCommands, context);
   }
 
+  const station = await getServerStationGate("access");
   if (station.ok) {
-    const canProgram = context.status === "ok" && canManageProgramming(context.role);
+    const canProgram = context.status === "ok" && canManageProgramming(context.role) && context.menus.includes("programming");
     const catalog = await loadStationCatalog(station.writeClient, station.venueId, station.timeZone, {
       canProgram,
       canChangeWall: true,

@@ -1,0 +1,25 @@
+.floater {
+  --flo-launcher-edge: max(0.75rem, env(safe-area-inset-left, 0px));
+  --flo-launcher-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  inset-inline-start: var(--flo-launcher-edge);
+  inset-block-end: var(--flo-launcher-bottom);
+}
+
+/* The phone navigation and its home indicator keep their own space. */
+@media (max-width: 63.999rem) {
+  :global(body:has(.flo-staff-phone-dock)) .floater {
+    --flo-launcher-bottom: calc(var(--flo-phone-dock-space) + 0.5rem);
+  }
+}
+
+/* Stay at the left edge of the workspace without covering the account rail. */
+@media (min-width: 64rem) {
+  :global(body:has(.flo-staff-desktop-rail)) .floater {
+    --flo-launcher-edge: 14.75rem;
+  }
+}
+
+.panel {
+  inline-size: min(24rem, calc(100dvw - var(--flo-launcher-edge) - max(0.75rem, env(safe-area-inset-right, 0px))));
+  block-size: min(34rem, calc(100dvh - var(--flo-launcher-bottom) - 3.5rem - max(0.75rem, env(safe-area-inset-top, 0px))));
+}

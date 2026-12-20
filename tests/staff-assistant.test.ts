@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined }),
 }));
+vi.mock("@/actions/assistant", () => ({ askStaffAssistantAction: vi.fn() }));
 import { StaffAssistant } from "@/components/assistant/staff-assistant";
 import { speechTranscript } from "@/lib/assistant/speech";
 import { showStaffAssistant } from "@/lib/assistant/access";
@@ -40,11 +41,11 @@ function plan(overrides: Partial<AssistantPlan> = {}): AssistantPlan {
 }
 
 describe("staff assistant panel", () => {
-  it("renders the Ask button for a manager", () => {
+  it("renders the labeled Flo button for a manager", () => {
     const html = renderToStaticMarkup(
       createElement(StaffAssistant, { canProgram: true, canChangeWall: true, configured: true }),
     );
-    expect(html).toContain("Ask");
+    expect(html).toContain('aria-label="Open Flo"');
     expect(html).toContain("aria-expanded=\"false\"");
   });
 
@@ -58,8 +59,34 @@ describe("staff assistant panel", () => {
         initialOpen: true,
       }),
     );
-    expect(html).toContain("Speak to the assistant");
-    expect(html).toContain("Speak or type");
+    expect(html).toContain("Speak to Flo");
+    expect(html).toContain("Your guide to Server Station");
+    expect(html).toContain("Ask Flo a question");
+    expect(html).not.toContain("paid a band");
+  });
+
+  it("puts navigation and everyday tasks ahead of live commands", () => {
+    const html = renderToStaticMarkup(
+      createElement(StaffAssistant, { canProgram: true, canChangeWall: true, configured: true, initialOpen: true }),
+    );
+    expect(html).toContain("Your guide to FloBama OS");
+    expect(html).toContain("Where do I find the show schedule?");
+    expect(html).toContain("paid a band this year");
+    expect(html).toContain("social graphic for an artist");
+    expect(html).not.toContain("Publish tonight");
+  });
+
+  it("does not advertise programming actions to a viewer or expose setup details", () => {
+    const viewer = renderToStaticMarkup(
+      createElement(StaffAssistant, { canProgram: false, canChangeWall: false, configured: true, initialOpen: true }),
+    );
+    const unavailable = renderToStaticMarkup(
+      createElement(StaffAssistant, { canProgram: true, canChangeWall: true, configured: false, initialOpen: true }),
+    );
+    expect(viewer).toContain("Where do I find the show schedule?");
+    expect(viewer).not.toContain("paid a band");
+    expect(unavailable).toContain("Flo isn’t available yet");
+    expect(unavailable).not.toContain("OPENAI_API_KEY");
   });
 });
 
@@ -180,6 +207,16 @@ describe("staff assistant safety", () => {
       "What is on the wall?",
     );
     expect(next.action).toBe("none");
+  });
+
+  it("does not publish from a navigation question, a negated request, or a website mention", () => {
+    const change = plan({
+      action: "update_listing",
+      listing: { title: "Friday Night", when: null, status: "published", visibility: "public" },
+    });
+    for (const text of ["How do I publish Friday Night?", "Don't publish Friday Night", "Add the show, but don't publish it", "Tell me if Friday Night is on the website"]) {
+      expect(prepareAssistantPlan(change, text).action).toBe("none");
+    }
   });
 
   it("rolls a late start into the next morning", () => {

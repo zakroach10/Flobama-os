@@ -281,7 +281,7 @@ export function ServerStationMobileDock() {
           />
           <button
             type="button"
-            aria-label="Assistant"
+            aria-label={assistantOpen ? "Close Flo" : "Open Flo"}
             aria-expanded={assistantOpen}
             aria-controls={assistantOpen ? "staff-assistant-panel" : undefined}
             onClick={() => {
@@ -298,7 +298,7 @@ export function ServerStationMobileDock() {
             >
               <SparklesIcon className="size-6" aria-hidden />
             </span>
-            Ask
+            Flo
           </button>
           {wallEnabled ? (
             <DockLink
