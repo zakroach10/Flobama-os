@@ -223,6 +223,32 @@ export type Database = {
           },
         ];
       };
+      staff_suggestions: {
+        Row: {
+          id: string;
+          venue_id: string;
+          submitted_by: string | null;
+          title: string;
+          details: string;
+          status: "pending" | "approved" | "declined" | "roadmap";
+          reviewed_by: string | null;
+          reviewed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id: string;
+          venue_id: string;
+          submitted_by: string;
+          title: string;
+          details: string;
+        };
+        Update: {
+          status?: "approved" | "declined" | "roadmap";
+          reviewed_by?: string;
+          reviewed_at?: string;
+        };
+        Relationships: [];
+      };
       event_expenses: {
         Row: {
           id: string;

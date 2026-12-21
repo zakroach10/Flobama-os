@@ -9,6 +9,7 @@ import {
   ClipboardListIcon,
   ExternalLinkIcon,
   LayoutDashboardIcon,
+  LightbulbIcon,
   EllipsisIcon,
   MonitorPlayIcon,
   RadioIcon,
@@ -29,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { isAudienceOnlyShell, isWallOpsShell, type StaffMenuId } from "@/lib/auth/menus";
 import { cn } from "@/lib/utils";
+import { SUGGESTIONS_PATH } from "@/lib/suggestions";
 import { isIosHomeScreen, iosHomeScreenIsPreInset } from "@/lib/navigation/ios-standalone";
 import { staffMobileShortcuts } from "@/lib/navigation/staff-mobile-nav";
 import { staffNavigationForPath, staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
@@ -123,9 +125,22 @@ function Brand({ homeHref }: { homeHref: string }) {
 }
 
 function mobileSection(pathname: string, showArtistCosts: boolean) {
+  if (pathname === SUGGESTIONS_PATH) return "Suggestions";
   if (pathname.startsWith("/screens/media")) return "Media Library";
   const menu = staffNavigationForPath(pathname, showArtistCosts);
   return menu ? staffSidebarLabel(menu) : "FloBama OS";
+}
+
+function SuggestionsLink({ active, onNavigate }: { active: boolean; onNavigate?: () => void }) {
+  return (
+    <div className="shrink-0 border-t border-sidebar-border px-2 py-1">
+      <Link href={SUGGESTIONS_PATH} onClick={onNavigate} aria-current={active ? "page" : undefined}
+        className={cn("flo-staff-rail-link flex min-h-11 items-center gap-2.5 rounded-md border-l-2 border-transparent px-2.5 text-sm font-medium focus-visible:outline-2 lg:min-h-9",
+          active ? "border-l-primary bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground")}>
+        <LightbulbIcon className="size-4 shrink-0" aria-hidden /> Suggestions
+      </Link>
+    </div>
+  );
 }
 
 function AccountFooter({
@@ -257,6 +272,7 @@ export function AppShell({
   notificationScope,
   allowVerticalTool = false,
   showArtistCosts = false,
+  showSuggestions = false,
 }: {
   children: React.ReactNode;
   venueName: string;
@@ -267,6 +283,7 @@ export function AppShell({
   notificationScope?: string;
   allowVerticalTool?: boolean;
   showArtistCosts?: boolean;
+  showSuggestions?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [iosHomeScreen, setIosHomeScreen] = useState(false);
@@ -330,6 +347,9 @@ export function AppShell({
         userLabel={userLabel}
         consoleLabel="Audience console"
       >
+        <Suspense fallback={null}>
+          <StaffBetaNotice menus={menus} allowVertical={false} />
+        </Suspense>
         {children}
       </DedicatedConsoleShell>
     );
@@ -359,6 +379,7 @@ export function AppShell({
         <div className="min-h-0 flex-1 overflow-y-auto px-2">
           <NavLinks menus={menus} allowVertical={allowVerticalTool} current={activeMenu} showArtistCosts={showArtistCosts} />
         </div>
+        {showSuggestions && <SuggestionsLink active={pathname === SUGGESTIONS_PATH} />}
         <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
       </aside>
 
@@ -407,7 +428,7 @@ export function AppShell({
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger aria-label="More workspace tools" render={<button type="button"
                 className={cn("flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 flo-staff-dock-item rounded-lg px-0.5 py-1 text-[10px] font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:text-xs",
-                  dock.moreSelected ? "bg-primary/10 text-primary" : "text-muted-foreground active:bg-muted")} />}>
+                  (dock.moreSelected || (showSuggestions && pathname === SUGGESTIONS_PATH)) ? "bg-primary/10 text-primary" : "text-muted-foreground active:bg-muted")} />}>
                 <EllipsisIcon className="size-5 shrink-0" aria-hidden="true" />
                 <span>More</span>
               </SheetTrigger>
@@ -419,6 +440,7 @@ export function AppShell({
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
                   <NavLinks menus={menus} allowVertical={allowVerticalTool} current={activeMenu} showArtistCosts={showArtistCosts} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
                 </div>
+                {showSuggestions && <SuggestionsLink active={pathname === SUGGESTIONS_PATH} onNavigate={() => setOpen(false)} />}
                 <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
               </SheetContent>
             </Sheet>

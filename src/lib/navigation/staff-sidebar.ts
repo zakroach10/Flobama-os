@@ -5,7 +5,7 @@ import { STAFF_BETA_MENU_IDS, TRIVIA, VERTICAL_SCREENS } from "./staff-beta";
 type Section = { title: string; menus: readonly StaffMenuId[] };
 const SECTIONS: readonly Section[] = [
   { title: "Overview", menus: ["dashboard"] },
-  { title: "Live operations", menus: ["screens", "cameras", "server", "audience"] },
+  { title: "Live operations", menus: ["screens", "cameras", "server"] },
   { title: "Events & promotion", menus: ["programming", "booking", "artists", "social"] },
   { title: "Venue tools", menus: ["spoton", "settings"] },
   { title: "Beta", menus: STAFF_BETA_MENU_IDS },

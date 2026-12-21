@@ -1,4 +1,4 @@
-export const STAFF_BETA_MENU_IDS = ["customer", "ticketing", "production"] as const;
+export const STAFF_BETA_MENU_IDS = ["customer", "audience", "ticketing", "production"] as const;
 export const VERTICAL_SCREENS = { id: "verticalScreens", href: "/screens?tab=vertical", label: "Vertical Screens" } as const;
 export const TRIVIA = { id: "trivia", href: "/screens?tab=trivia", label: "Trivia" } as const;
 
@@ -11,6 +11,9 @@ export function staffBetaFeature(pathname: string, tab: string | null, menus: re
   }
   if (menus.includes("customer") && isSection(pathname, "/customer")) {
     return { id: "customer", label: "Customer App" } as const;
+  }
+  if (menus.includes("audience") && isSection(pathname, "/audience")) {
+    return { id: "audience", label: "Audience" } as const;
   }
   if (menus.includes("ticketing") && (
     isSection(pathname, "/ticketing") || isSection(pathname, "/admin/ticketing") ||

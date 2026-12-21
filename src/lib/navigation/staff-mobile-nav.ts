@@ -6,7 +6,7 @@ const SHORT: Partial<Record<StaffMenuId,string>> = {
   dashboard:"Home",screens:"LED Wall",cameras:"Room Cam",programming:"Schedule",
   booking:"Booking",server:"Server",settings:"Settings",
 };
-const EXTRAS: readonly StaffMenuId[] = ["audience","artists","social"];
+const EXTRAS: readonly StaffMenuId[] = ["artists","social"];
 const mobileMenus = [...PRIMARY,...EXTRAS];
 
 export function staffMobileShortcuts(enabled: readonly StaffMenuId[], current?: StaffNavigationId | null, showArtistCosts = false, allowVertical = false) {
