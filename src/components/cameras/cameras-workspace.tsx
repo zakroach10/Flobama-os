@@ -276,11 +276,22 @@ export function CamerasWorkspace({
   const selectedSpeed = selected?.capabilities.speeds.reduce((closest, available) =>
     Math.abs(available - wantedSpeed) < Math.abs(closest - wantedSpeed) ? available : closest,
     selected.capabilities.speeds[0] ?? wantedSpeed) ?? wantedSpeed;
+  const roomControlsReconnecting = Boolean(useDirect && !directReady && iHoldLease &&
+    (roomDevice?.remoteControlEnabled || (liveRoomSession && takeoverSession === liveRoomSession)));
+  const fastControls = useDirect && !directReady &&
+    (roomDevice?.remoteControlEnabled || (liveRoomSession && takeoverSession === liveRoomSession)) ? (
+      singleRoom && roomControlsReconnecting ? (
+        <p role="status" className="flo-room-control-notice flo-room-control-reconnecting text-xs text-muted-foreground">
+          Reconnecting camera controls…
+        </p>
+      ) : (
+        <Button type="button" variant="outline" size="sm" className="min-h-10 shrink-0 self-start" disabled={arming}
+          onClick={() => void armDirect()}>{arming ? "Enabling…" : "Enable fast controls"}</Button>
+      )
+    ) : null;
   const controls = selected ? (
     <>{!singleRoom && takeover}
-              {useDirect && !directReady && (roomDevice?.remoteControlEnabled || (liveRoomSession && takeoverSession === liveRoomSession)) &&
-                <Button type="button" variant="outline" size="sm" className="shrink-0 self-start" disabled={arming}
-                  onClick={() => void armDirect()}>{arming ? "Enabling…" : "Enable fast controls"}</Button>}
+              {!singleRoom && fastControls}
               {canOperate && selected.supportsPtz && !selected.isProgramOutput ? (
                 <CameraPtzPad
                   key={selected.id}
@@ -332,7 +343,8 @@ export function CamerasWorkspace({
   ) : null;
 
   if (singleRoom) return (
-    <main data-room-landscape-ready={selected ? "" : undefined} data-room-steering={isSteering ? "true" : undefined} data-room-handedness={leftHanded ? "left" : "right"}
+    <main data-room-landscape-ready={selected ? "" : undefined} data-room-reconnecting={roomControlsReconnecting ? "" : undefined}
+      data-room-steering={isSteering ? "true" : undefined} data-room-handedness={leftHanded ? "left" : "right"}
       className="flo-room-cam-console mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col gap-2">
       <header className="flo-room-cam-header flex min-h-9 shrink-0 items-center justify-between gap-3">
         {roomExitHref && <Link href={roomExitHref} className="flo-room-landscape-exit hidden" aria-label="Leave Room Cam">
@@ -364,8 +376,11 @@ export function CamerasWorkspace({
           </section>
           <aside aria-label="Camera controls" className="flo-glass-console flo-room-cam-controls min-h-0 min-w-0 space-y-2 rounded-xl border bg-card p-2.5 sm:p-3">
             {canOperate && selected.supportsPtz ? <>
-              {roomEligible && liveCameraId !== selected.id ? <p className="flo-room-control-notice text-xs text-muted-foreground">Controls unlock with live video.</p> : null}
-              {roomEligible && liveCameraId === selected.id && !roomDevice?.remoteControlEnabled && takeoverSession !== liveRoomSession ? <p className="flo-room-control-notice text-xs text-muted-foreground">External controls are off on the booth Mac.</p> : null}
+              <div className="flo-room-control-status">
+                {roomEligible && liveCameraId !== selected.id ? <p className="flo-room-control-notice text-xs text-muted-foreground">Controls unlock with live video.</p> : null}
+                {roomEligible && liveCameraId === selected.id && !roomDevice?.remoteControlEnabled && takeoverSession !== liveRoomSession ? <p className="flo-room-control-notice text-xs text-muted-foreground">External controls are off on the booth Mac.</p> : null}
+                {fastControls}
+              </div>
               {controls}
             </> : <p className="text-sm text-muted-foreground">View only</p>}
           </aside>

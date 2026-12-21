@@ -832,6 +832,8 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   .flo-room-cam-stage[data-room-fit="tight"] .flo-room-zoom-rocker { block-size: 3.45rem; }
 }
 
+.flo-room-control-status:empty { display: none; }
+
 /* Phone landscape is an immersive layout, not the browser fullscreen API:
    rotation changes the view without remounting the video or replacing its peer. */
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 36rem) {
@@ -932,6 +934,25 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   }
   .flo-room-cam-console[data-room-landscape-ready][data-room-handedness="left"] .flo-room-cam-controls {
     inset-inline: var(--room-edge-left) auto;
+  }
+  @keyframes flo-room-show-control-notice { to { visibility: visible; } }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-control-reconnecting {
+    visibility: hidden;
+    animation: flo-room-show-control-notice 0s .75s forwards;
+  }
+  /* Short gaps still block movement immediately; don't flash the controls. */
+  .flo-room-cam-console[data-room-landscape-ready][data-room-reconnecting] :is(
+    .flo-fitted-joystick, .flo-room-zoom-rocker, .flo-room-ptz-stop, .flo-room-preset-list button
+  ):is([aria-disabled="true"], :disabled) { opacity: 1; }
+  /* Lease and connection changes must not move any of the touch targets. */
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-control-status {
+    position: absolute;
+    inset: auto .35rem calc(100% + .15rem);
+    margin: 0;
+    pointer-events: none;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-control-status button {
+    min-block-size: 2.75rem;
   }
   .flo-room-cam-console[data-room-landscape-ready] .flo-fitted-ptz {
     grid-template-columns: repeat(2, minmax(0, 1fr));
