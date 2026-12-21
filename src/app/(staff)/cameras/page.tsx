@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { firstMenuHref } from "@/lib/auth/menus";
 import { getStaffContext } from "@/lib/auth/staff";
 import { canOpenCameraSettings } from "@/components/settings/camera-settings-section";
 import { isWallOpsAccount } from "@/lib/auth/wall-ops";
@@ -77,6 +78,7 @@ export default async function CamerasPage({searchParams}: {searchParams: Promise
       showSetup={setupAvailable}
       singleRoom={singleRoom}
       settingsHref={settingsHref}
+      roomExitHref={firstMenuHref(context.menus.filter(menu => menu !== "cameras")) ?? undefined}
       allowLiveRoom={roomViewHostEnabled(process.env.FLOBAMA_LAN_ROOM_VIEW, process.env.VERCEL_ENV, context.venue.id) && canConfigure}
       apiBase={getPublicAppUrl() ?? ""}
     />

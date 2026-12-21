@@ -425,7 +425,7 @@ export function CameraPtzPad({
         Drag to move · Release to center
       </p>
       <div className="flo-room-ptz-actions">
-        <Button type="button" variant="destructive" disabled={disabled} className="min-h-11 min-w-0 px-2 text-sm font-semibold" onClick={stopNow}>
+        <Button type="button" variant="destructive" disabled={disabled} className="flo-room-ptz-stop min-h-11 min-w-0 px-2 text-sm font-semibold" onClick={stopNow}>
           <SquareIcon aria-hidden="true" className="size-3 fill-current" /> Stop
         </Button>
         <Button type="button" variant="outline" aria-label="Release camera control" className="min-h-11 min-w-0 px-2 text-sm font-semibold"

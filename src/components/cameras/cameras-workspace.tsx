@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowLeftIcon } from "lucide-react";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -52,6 +53,7 @@ export function CamerasWorkspace({
   singleRoom = false,
   setupOnly = false,
   settingsHref,
+  roomExitHref,
   apiBase,
 }: {
   devices: StaffCameraDevice[];
@@ -67,6 +69,7 @@ export function CamerasWorkspace({
   singleRoom?: boolean;
   setupOnly?: boolean;
   settingsHref?: string;
+  roomExitHref?: string;
   apiBase: string;
 }) {
   const router = useRouter();
@@ -329,9 +332,12 @@ export function CamerasWorkspace({
   ) : null;
 
   if (singleRoom) return (
-    <main data-room-steering={isSteering ? "true" : undefined} data-room-handedness={leftHanded ? "left" : "right"}
+    <main data-room-landscape-ready={selected ? "" : undefined} data-room-steering={isSteering ? "true" : undefined} data-room-handedness={leftHanded ? "left" : "right"}
       className="flo-room-cam-console mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col gap-2">
-      <header className="flex min-h-9 shrink-0 items-center justify-between gap-3">
+      <header className="flo-room-cam-header flex min-h-9 shrink-0 items-center justify-between gap-3">
+        {roomExitHref && <Link href={roomExitHref} className="flo-room-landscape-exit hidden" aria-label="Leave Room Cam">
+          <ArrowLeftIcon aria-hidden="true" className="size-5" />
+        </Link>}
         <h1 className="text-xl font-semibold tracking-tight">Room Cam</h1>
         <div className="flex min-w-0 items-center gap-1">
           {takeover}
@@ -354,7 +360,7 @@ export function CamerasWorkspace({
         <div ref={roomStage} id="camera-live" data-room-view-activity className="flo-room-cam-stage grid min-h-0 flex-1 gap-2.5">
           <section aria-label="Room Cam live video" className="flo-room-cam-video flex min-h-0 min-w-0 flex-col">
             {preview}
-            {!roomEligible && canOperate && link.online ? <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => void startPreview(selected.id)}>Retry preview</Button> : null}
+            {!roomEligible && canOperate && link.online ? <Button type="button" variant="ghost" size="sm" className="flo-room-preview-retry mt-1" onClick={() => void startPreview(selected.id)}>Retry preview</Button> : null}
           </section>
           <aside aria-label="Camera controls" className="flo-glass-console flo-room-cam-controls min-h-0 min-w-0 space-y-2 rounded-xl border bg-card p-2.5 sm:p-3">
             {canOperate && selected.supportsPtz ? <>

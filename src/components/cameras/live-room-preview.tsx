@@ -316,7 +316,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
       <div className={compact ? "flo-room-fit-source relative min-h-0 overflow-hidden rounded-xl bg-black" : "relative overflow-hidden rounded-lg bg-black"} data-room-video-player>
         <video ref={video} onLoadedMetadata={event => fitSource(event.currentTarget)} onResize={event => fitSource(event.currentTarget)} aria-label={`Room View of ${title}`} muted={!soundOn} playsInline autoPlay className={compact ? "absolute inset-0 block size-full object-contain" : "block aspect-video w-full bg-black object-contain"} />
         {state === "live" && hasAudio && (
-          <div className="absolute right-2 bottom-2 z-[2] flex flex-col items-end gap-1">
+          <div className="flo-room-video-audio absolute right-2 bottom-2 z-[2] flex flex-col items-end gap-1">
             {audioIssue && <p role="status" className="rounded bg-black/90 px-2 py-1 text-xs text-white">{audioIssue}</p>}
             <Button type="button" size="sm" className="min-h-11 bg-black/80 text-white hover:bg-black" onClick={toggleSound}>
               {soundOn ? "Mute" : "Unmute"}

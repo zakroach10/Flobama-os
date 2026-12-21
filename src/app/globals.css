@@ -339,7 +339,7 @@
 
 
 /* Room Cam is a console, not a scrolling page. Keep the video and controls
-   together; only the control tray scrolls if text zoom or presets need room. */
+   together without scrolling the surrounding app. */
 .flo-staff-shell .flo-staff-workspace:has(.flo-room-cam-console) {
   overflow: clip;
   overscroll-behavior: none;
@@ -830,4 +830,194 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   }
   .flo-room-cam-stage[data-room-fit="tight"] .flo-room-zoom { grid-template-rows: min-content 1fr; }
   .flo-room-cam-stage[data-room-fit="tight"] .flo-room-zoom-rocker { block-size: 3.45rem; }
+}
+
+/* Phone landscape is an immersive layout, not the browser fullscreen API:
+   rotation changes the view without remounting the video or replacing its peer. */
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 36rem) {
+  .flo-staff-shell:has(.flo-room-cam-console[data-room-landscape-ready]) :is(
+    .flo-staff-phone-header, .flo-staff-pwa-top, .flo-staff-phone-dock,
+    .flo-staff-desktop-rail, .flo-staff-desktop-bar
+  ) { display: none; }
+  .flo-staff-shell .flo-staff-workspace:has(.flo-room-cam-console[data-room-landscape-ready]) {
+    padding: 0;
+    background: #000;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] {
+    --room-edge-left: max(.5rem, env(safe-area-inset-left));
+    --room-edge-right: max(.5rem, env(safe-area-inset-right));
+    --room-edge-top: max(.25rem, env(safe-area-inset-top));
+    --room-edge-bottom: max(.35rem, env(safe-area-inset-bottom));
+    --room-overlay: rgb(8 15 24 / 48%);
+    --room-glass: rgb(8 15 24 / 24%);
+    --room-ink: #fff;
+    --foreground: var(--room-ink);
+    --muted-foreground: var(--room-ink);
+    --primary: #c6e8ff;
+    --border: rgb(255 255 255 / 42%);
+    --ring: #b8e5ff;
+    position: relative;
+    isolation: isolate;
+    max-inline-size: none;
+    background: #000;
+    color: var(--room-ink);
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-cam-stage {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] :is(.flo-room-cam-video, .flo-room-cam-player, .flo-room-fit-source, .flo-room-cam-frame) {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    border-radius: 0;
+    container-type: normal;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-cam-header {
+    position: absolute;
+    z-index: 4;
+    inset: var(--room-edge-top) auto auto var(--room-edge-left);
+    justify-content: flex-start;
+    gap: .25rem;
+    pointer-events: none;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-cam-header h1 { display: none; }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-landscape-exit {
+    display: inline-grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-presets {
+    position: absolute;
+    z-index: 3;
+    inset: calc(var(--room-edge-top) + 2.95rem) var(--room-edge-right) auto var(--room-edge-left);
+    max-inline-size: min(32rem, calc(100% - var(--room-edge-left) - var(--room-edge-right) - min(13.5rem, 47vw)));
+    pointer-events: none;
+  }
+  .flo-room-cam-console[data-room-landscape-ready][data-room-handedness="left"] .flo-room-presets {
+    inset-inline: auto var(--room-edge-right);
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-preset-list { flex: 0 1 auto; pointer-events: auto; }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-video-status {
+    inset: var(--room-edge-top) var(--room-edge-right) auto auto;
+    max-inline-size: calc(100% - var(--room-edge-left) - var(--room-edge-right));
+    inline-size: auto;
+    flex-wrap: nowrap;
+    gap: .35rem;
+    padding: 0;
+    background: none;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-video-status > span {
+    border-radius: 999px;
+    padding: .35rem .55rem;
+    background: var(--room-overlay);
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-cam-controls {
+    position: absolute;
+    z-index: 2;
+    inset: auto var(--room-edge-right) var(--room-edge-bottom) auto;
+    inline-size: min(13rem, 46vw);
+    padding: .35rem;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    pointer-events: none;
+  }
+  .flo-room-cam-console[data-room-landscape-ready][data-room-handedness="left"] .flo-room-cam-controls {
+    inset-inline: var(--room-edge-left) auto;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-fitted-ptz {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .25rem .35rem;
+    --flo-stick-size: clamp(3.65rem, calc(100dvh - 13.75rem), 6.75rem);
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-fitted-speed {
+    display: flex;
+    grid-column: 1 / -1;
+    padding: .25rem .55rem 0;
+    border-radius: .75rem;
+    background: var(--room-glass);
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-fitted-speed input { block-size: 1.8rem; pointer-events: auto; }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-fitted-ptz-aim {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: center;
+    gap: .65rem;
+  }
+  .flo-room-cam-console[data-room-landscape-ready][data-room-handedness="left"] .flo-room-zoom { order: -1; }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-ptz-actions { display: contents; }
+  .flo-room-cam-console[data-room-landscape-ready] :is(.flo-room-control-hint, .flo-room-zoom > span:first-child) { display: none; }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-zoom { grid-template-rows: auto; }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-zoom-rocker { block-size: var(--flo-stick-size); }
+  .flo-room-cam-console[data-room-landscape-ready] :is(.flo-fitted-joystick, .flo-room-zoom-rocker) {
+    background: var(--room-glass);
+    border-color: var(--border);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 45%);
+    pointer-events: auto;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] :is(.flo-fitted-joystick-thumb, .flo-room-zoom-thumb) {
+    background: rgb(203 230 255 / 35%);
+    border-color: rgb(255 255 255 / 62%);
+  }
+  .flo-room-cam-console[data-room-landscape-ready] :is(.flo-room-video-notice, .flo-room-control-notice) {
+    border-radius: .55rem;
+    background: var(--room-overlay);
+    padding: .2rem .4rem;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-video-notice {
+    position: absolute;
+    inset: auto auto var(--room-edge-bottom) var(--room-edge-left);
+    z-index: 1;
+    max-inline-size: min(12rem, 35vw);
+    pointer-events: none;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-fit-source:has(.flo-room-video-audio) ~ .flo-room-video-notice {
+    inset-block-end: calc(var(--room-edge-bottom) + 3rem);
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-video-audio {
+    inset: auto auto var(--room-edge-bottom) var(--room-edge-left);
+    align-items: flex-start;
+    max-inline-size: 12rem;
+  }
+  .flo-room-cam-console[data-room-landscape-ready][data-room-handedness="left"] :is(.flo-room-video-audio, .flo-room-video-notice) {
+    inset-inline: auto var(--room-edge-right);
+  }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-room-preview-retry {
+    position: absolute;
+    z-index: 1;
+    inset: auto auto var(--room-edge-bottom) 50%;
+    margin: 0;
+    transform: translateX(-50%);
+  }
+  .flo-room-cam-console[data-room-landscape-ready] :is(button, .flo-room-cam-header a):not(.flo-fitted-joystick, .flo-room-zoom-rocker) {
+    color: var(--room-ink);
+    background: var(--room-overlay);
+    border-color: var(--border);
+    pointer-events: auto;
+    text-shadow: 0 1px 2px #000;
+  }
+  .flo-room-cam-console[data-room-landscape-ready] :is(button, a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .flo-room-cam-console[data-room-landscape-ready] .flo-fitted-ptz button.flo-room-ptz-stop {
+    background: rgb(130 18 36 / 66%);
+  }
+  /* Alerts must never cover the operator’s Stop and Release controls. */
+  body:has(.flo-room-cam-console[data-room-landscape-ready]) [data-sonner-toaster] {
+    inset-inline: max(.5rem, env(safe-area-inset-left)) auto;
+    bottom: calc(max(.35rem, env(safe-area-inset-bottom)) + 3rem);
+    width: min(22rem, 43vw);
+  }
+  body:has(.flo-room-cam-console[data-room-landscape-ready][data-room-handedness="left"]) [data-sonner-toaster] {
+    inset-inline: auto max(.5rem, env(safe-area-inset-right));
+  }
+  body:has(.flo-room-cam-console[data-room-landscape-ready]) [data-sonner-toast] {
+    width: 100%;
+  }
 }
