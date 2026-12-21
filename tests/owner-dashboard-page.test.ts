@@ -28,8 +28,8 @@ vi.mock("@/lib/queries/dashboard", () => ({ loadDashboard: async () => ({ data: 
   draftEvents: [{ id: "draft", title: "Draft to review", starts_at: "2099-01-01T03:00:00Z" }],
   liveMusicMissingArtists: [], artistsMissingLogos: [],
 } }) }));
-vi.mock("@/components/dashboard/dashboard-room-view", () => ({ DashboardRoomView: ({ cameras }: { cameras: { presets?: { label: string }[] }[] }) =>
-  ["Room View fixture", ...cameras.flatMap((camera) => camera.presets?.map((p) => p.label) ?? [])].join(" ") }));
+vi.mock("@/components/dashboard/dashboard-room-view", () => ({ DashboardRoomView: ({ cameras }: { cameras: { presets?: { label: string }[]; movement?: {zoom: boolean}; externalControlsOn?: boolean }[] }) =>
+  ["Room View fixture", ...cameras.flatMap((camera) => [...(camera.presets?.map((p) => p.label) ?? []), ...(camera.movement?.zoom && camera.externalControlsOn ? ["Tile PTZ with zoom"] : [])])].join(" ") }));
 vi.mock("@/components/dashboard/led-wall-control", () => ({ LedWallControl: () => "Wall scenes fixture" }));
 vi.mock("@/components/print/export-week-social-button", () => ({ ExportWeekSocialButton: () => "Export fixture" }));
 vi.mock("@/components/print/print-week-flyer-button", () => ({ PrintWeekFlyerButton: () => "Print fixture" }));
@@ -76,11 +76,11 @@ it("pins the opening counter on desktop only so the phone heading cannot cover c
   expect(header).toContain("July 26, 2011 at 5 p.m.");
 });
 
-it("passes only the named presets from the available camera, only with camera access", async () => {
+it("passes only authorized motion and named presets from the Room camera", async () => {
   const room = {
     id: "3196a0c6-a409-41c4-84c9-aecaad63776a", title: "Room 1", deviceId: "booth", online: true,
-    protocol: "ndi_ptz", isProgramOutput: false, isSimulated: false, supportsPresets: true, supportsPtz: true,
-    capabilities: { roomView: true, roomPresetRecall: true },
+    protocol: "ndi_ptz", isProgramOutput: false, isSimulated: false, supportsPresets: true, supportsPtz: true, supportsZoom: true,
+    capabilities: { roomView: true, roomPresetRecall: true, speeds: [4, 8] },
     roomPresets: [{ id: "2", label: "Front tables" }, { id: "invalid", label: "Invalid slot" }],
   };
   stub.devices = [{ id: "booth", online: true, revokedAt: null, statusDetail: "Room View ready · Mac", remoteControlEnabled: true }];
@@ -90,8 +90,13 @@ it("passes only the named presets from the available camera, only with camera ac
     expect(markup).toContain("Front tables");
     expect(markup).not.toContain("Invalid slot");
     expect(markup).not.toContain("Other room");
+    expect(markup).toContain("Tile PTZ with zoom");
+    stub.cameras = [{...room, supportsPresets: false, roomPresets: [] }];
+    expect(await dashboardMarkup()).toContain("Tile PTZ with zoom");
     stub.menus = ["dashboard"];
-    expect(await dashboardMarkup()).not.toContain("Front tables");
+    const viewer = await dashboardMarkup();
+    expect(viewer).not.toContain("Tile PTZ with zoom");
+    expect(viewer).not.toContain("Front tables");
   } finally {
     stub.cameras = [];
     stub.devices = [];

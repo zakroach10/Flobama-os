@@ -20,8 +20,8 @@ function measureStartup(current: Active, step: StartupPhase) {
   performance.measure(name, bounds);
 }
 
-export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, autoStart = false, compact = false, embedded = false, headerActions }: {
-  cameraId: string; title: string; onDirectPtz?: (send: DirectPtzSend | null, ready: boolean) => void; onLiveChange?: (live: boolean, sessionId?: string) => void; autoStart?: boolean; compact?: boolean; embedded?: boolean; headerActions?: React.ReactNode;
+export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, autoStart = false, compact = false, embedded = false, showTiming = true, headerActions }: {
+  cameraId: string; title: string; onDirectPtz?: (send: DirectPtzSend | null, ready: boolean) => void; onLiveChange?: (live: boolean, sessionId?: string) => void; autoStart?: boolean; compact?: boolean; embedded?: boolean; showTiming?: boolean; headerActions?: React.ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -284,7 +284,7 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
 
   const status = notice || (state === "live" ? hasAudio ? "Live · not recording" : "Live · no audio or recording" :
     state === "connecting" ? `${loading.label}…` : `Stops after ${ROOM_VIEW_IDLE_MS / 60000} idle minutes or when this tab is hidden.`);
-  const timingDetails = timing ? <>
+  const timingDetails = showTiming && timing ? <>
     <dl className="space-y-1">
       {timing.phases.map(({ label, ms }) => (
         <div key={label} className="flex justify-between gap-2">
@@ -297,12 +297,12 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
   </> : null;
 
   return (
-    <div ref={root} className={compact ? "flo-room-cam-player flex min-h-0 flex-1 flex-col gap-1.5" : "space-y-3"}>
-      <div className={compact ? "flo-room-video-status flex shrink-0 flex-wrap items-center justify-between gap-2" : "flex shrink-0 flex-wrap items-center justify-between gap-2"}>
+    <div ref={root} data-room-player-shell className={compact ? "flo-room-cam-player flex min-h-0 flex-1 flex-col gap-1.5" : "space-y-3"}>
+      <div data-room-player-header className={compact ? "flo-room-video-status flex shrink-0 flex-wrap items-center justify-between gap-2" : "flex shrink-0 flex-wrap items-center justify-between gap-2"}>
         {compact ? <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><span aria-hidden="true" className={state === "live" ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-muted-foreground/50"} />{state === "live" ? soundOn ? "Live · sound on" : "Live · muted" : state === "connecting" ? "Connecting" : "Preview"}</span> : embedded ? <span className="text-xs font-medium text-muted-foreground">{state === "live" ? "Live" : state === "connecting" ? "Connecting…" : "Camera preview"}</span> : <h3 className="font-semibold">Room View · {title}</h3>}
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {headerActions}
-          {compact && timing && <Dialog>
+          {compact && showTiming && timing && <Dialog>
             <DialogTrigger render={<Button type="button" variant="ghost" size="sm" className="min-h-10" aria-label="Connection timing" />}>Timing</DialogTrigger>
             <DialogContent className="max-h-[80dvh] overflow-y-auto">
               <DialogTitle>Connection timing · {timing.complete ? "first picture" : "no picture"}</DialogTitle>
@@ -354,8 +354,8 @@ export function LiveRoomPreview({ cameraId, title, onLiveChange, onDirectPtz, au
       {compact ? (
         <p role="status" className={notice ? "flo-room-video-notice line-clamp-2 shrink-0 text-xs text-muted-foreground" : "sr-only"}>{status}</p>
       ) : <>
-        <p role="status" className="text-sm text-muted-foreground">{status}</p>
-        {timing && <details className="rounded-md border px-3 py-2 text-xs text-muted-foreground">
+        <p data-room-player-note role="status" className="text-sm text-muted-foreground">{status}</p>
+        {showTiming && timing && <details className="rounded-md border px-3 py-2 text-xs text-muted-foreground">
           <summary className="cursor-pointer font-medium">Connection timing · {timing.complete ? "first picture" : "no picture"} · {(timing.totalMs / 1000).toFixed(1)} s</summary>
           <div className="mt-2 space-y-1">{timingDetails}</div>
         </details>}

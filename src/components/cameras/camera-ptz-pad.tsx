@@ -54,6 +54,7 @@ export function CameraPtzPad({
   onCommand,
   onStop,
   onRelease,
+  releaseDisabled,
 }: {
   speed: number;
   speeds: number[];
@@ -70,6 +71,7 @@ export function CameraPtzPad({
   onCommand: (kind: CameraCommandKind, payload?: CommandPayload, sampledAt?: number) => void | Promise<void>;
   onStop: () => void | Promise<void>;
   onRelease: () => void | Promise<void>;
+  releaseDisabled?: boolean;
 }) {
   const holding = useRef(false);
   const [thumb, setThumb] = useState({ x:0, y:0 });
@@ -428,7 +430,7 @@ export function CameraPtzPad({
         <Button type="button" variant="destructive" disabled={disabled} className="flo-room-ptz-stop min-h-11 min-w-0 px-2 text-sm font-semibold" onClick={stopNow}>
           <SquareIcon aria-hidden="true" className="size-3 fill-current" /> Stop
         </Button>
-        <Button type="button" variant="outline" aria-label="Release camera control" className="min-h-11 min-w-0 px-2 text-sm font-semibold"
+        <Button type="button" variant="outline" aria-label="Release camera control" disabled={releaseDisabled} className="min-h-11 min-w-0 px-2 text-sm font-semibold"
           onClick={()=>{endMove();void onRelease();}}>Release control</Button>
       </div>
       {supportsFocus ? (

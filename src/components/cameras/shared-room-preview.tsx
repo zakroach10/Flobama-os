@@ -113,15 +113,15 @@ export function SharedRoomPreview(props: PreviewProps) {
   const target = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   useLayoutEffect(() => { latest.current=props; });
-  const {cameraId,title,compact,embedded,autoStart} = props;
+  const {cameraId,title,compact,embedded,autoStart,showTiming} = props;
   useLayoutEffect(() => {
     if (!register || !target.current || !isRoomPath(path)) return;
     return register({
       path,target:target.current,
-      options:{cameraId,title,compact,embedded,autoStart,headerActions:latest.current.headerActions},
+      options:{cameraId,title,compact,embedded,autoStart,showTiming,headerActions:latest.current.headerActions},
       callbacks:()=>latest.current,
     });
-  },[register,path,cameraId,title,compact,embedded,autoStart]);
+  },[register,path,cameraId,title,compact,embedded,autoStart,showTiming]);
 
   if (!register || !isRoomPath(path)) return <LiveRoomPreview {...props} />;
   return <div ref={target} className="contents" />;

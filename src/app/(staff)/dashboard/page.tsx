@@ -57,18 +57,18 @@ export default async function DashboardPage({searchParams}: {searchParams?: Prom
   ]);
   const roomSources = room ? visibleRoomCameras(room[0].cameras, context.venue.id) : [];
   const roomDevices = room?.[1].devices ?? [];
-  const canRecallPresets = allowRoomView && canOperateCameras(context.role) && context.menus.includes("cameras");
+  const canControlRoomCamera = allowRoomView && canOperateCameras(context.role) && context.menus.includes("cameras");
   const roomCameras: DashboardRoomCamera[] = dashboardRoomSources(roomSources, roomDevices).map((view) => {
     const camera = roomSources.find(({ id }) => view.id === id);
-    if (!canRecallPresets || !camera?.supportsPtz || !camera.supportsPresets ||
-        !camera.capabilities.roomPresetRecall || camera.linkStatus === "ndi_pending" || camera.linkStatus === "visca_pending") {
-      return view;
-    }
-    const presets = camera.roomPresets?.filter(({ id, label }) => ROOM_PRESET_SLOT_PATTERN.test(id) && label.trim());
-    if (!presets?.length) return view;
+    if (!canControlRoomCamera || !camera?.supportsPtz ||
+        camera.linkStatus === "ndi_pending" || camera.linkStatus === "visca_pending") return view;
+    const presets = camera.supportsPresets && camera.capabilities.roomPresetRecall
+      ? camera.roomPresets?.filter(({ id, label }) => ROOM_PRESET_SLOT_PATTERN.test(id) && label.trim())
+      : undefined;
     return {
       ...view,
       presets,
+      movement: { speeds: camera.capabilities.speeds, zoom: camera.supportsZoom },
       externalControlsOn: roomDevices.find(({ id }) => id === camera.deviceId)?.remoteControlEnabled === true,
     };
   });

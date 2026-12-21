@@ -170,3 +170,78 @@
   .flo-auth-panel, .flo-auth-stage { box-shadow:none; }
   .flo-auth-art { display:none; }
 }
+
+/* Dashboard Room Cam: the existing player and controls occupy the same
+   DOM nodes in both modes; fullscreen never starts another viewing session. */
+.flo-dashboard-room-surface { position: relative; display: grid; gap: .75rem; min-width: 0; }
+.flo-dashboard-room-controls {
+  display: grid; align-items: start; gap: .75rem;
+}
+.flo-dashboard-ptz-pane {
+  padding: .625rem; border: 1px solid var(--border); border-radius: .75rem;
+  max-inline-size: 20rem;
+}
+.flo-dashboard-ptz-pane .flo-fitted-ptz { --flo-stick-size: 6.75rem; }
+.flo-dashboard-ptz-pane .flo-room-control-hint { display: none; }
+@media (min-width: 40rem) {
+  .flo-dashboard-room-surface:not([data-room-expanded]) .flo-dashboard-room-controls:has(.flo-dashboard-ptz-pane) {
+    grid-template-columns: minmax(0,18rem) minmax(0,1fr);
+  }
+  .flo-dashboard-room-controls > [role="status"] { grid-column: 1 / -1; }
+}
+.flo-dashboard-room-controls > [role="status"]:empty { display: none; }
+
+.flo-dashboard-room-surface[data-room-expanded] {
+  position: fixed; inset: 0; z-index: 100; isolation: isolate; display: block;
+  inline-size: 100%; block-size: 100dvh; overflow: hidden;
+  background: #03070d;
+}
+.flo-dashboard-room-surface[data-room-expanded] .flo-dashboard-video,
+.flo-dashboard-room-surface[data-room-expanded] [data-room-player-shell],
+.flo-dashboard-room-surface[data-room-expanded] [data-room-video-player] {
+  position: absolute; inset: 0; display: block; margin: 0; border-radius: 0;
+}
+.flo-dashboard-room-surface[data-room-expanded] .flo-dashboard-video video {
+  inline-size: 100%; block-size: 100%; max-block-size: none; aspect-ratio: auto; object-fit: contain;
+}
+.flo-dashboard-room-surface[data-room-expanded] [data-room-player-note] { display: none; }
+.flo-dashboard-room-surface[data-room-expanded] .flo-room-video-audio {
+  right: auto; left: max(.5rem, env(safe-area-inset-left)); bottom: max(.5rem, env(safe-area-inset-bottom));
+}
+.flo-dashboard-room-surface[data-room-expanded] [data-room-player-header] {
+  position: absolute; z-index: 3; top: max(.5rem, env(safe-area-inset-top)); left: max(.5rem, env(safe-area-inset-left));
+  max-inline-size: calc(100% - 17rem); margin: 0; padding: .375rem .625rem;
+  border-radius: .75rem; background: #081321e8;
+  --foreground: #f2f7fd; --muted-foreground: #ccdaea; --primary: #b8d7f6;
+  --background: #142437; --muted: #26374e; --border: #43607d;
+}
+.flo-dashboard-room-surface[data-room-expanded] .flo-dashboard-room-toolbar {
+  position: absolute; z-index: 5; top: max(.5rem, env(safe-area-inset-top)); right: max(.5rem, env(safe-area-inset-right));
+}
+.flo-dashboard-room-surface[data-room-expanded] :is(.flo-dashboard-room-toolbar, .flo-dashboard-room-controls) {
+  --background: #142437; --foreground: #f2f7fd; --muted: #26374e;
+  --muted-foreground: #ccdaea; --border: #43607d; --input: #43607d;
+  --primary: #b8d7f6; --destructive: #aa363c;
+  color: var(--foreground);
+}
+.flo-dashboard-room-surface[data-room-expanded] .flo-dashboard-room-controls {
+  position: absolute; z-index: 4; padding: .625rem;
+  right: max(.5rem, env(safe-area-inset-right)); bottom: max(.5rem, env(safe-area-inset-bottom));
+  inline-size: min(18rem, calc(100% - 1rem)); max-block-size: calc(100% - 4.25rem);
+  overflow: auto; overscroll-behavior: contain;
+  border: 1px solid #6785a4; border-radius: .875rem; background: #081321de;
+}
+.flo-dashboard-room-surface[data-room-expanded] .flo-dashboard-ptz-pane { border: 0; padding: 0; }
+.flo-dashboard-room-surface[data-room-expanded]:not([data-controls-visible])
+  :is(.flo-dashboard-room-controls, [data-room-player-header], .flo-room-video-audio) {
+  visibility: hidden; pointer-events: none;
+}
+@media (max-width: 40rem) {
+  .flo-dashboard-room-surface[data-room-expanded] [data-room-player-header] { display: none; }
+}
+@media (max-height: 30rem) {
+  .flo-dashboard-room-surface[data-room-expanded] .flo-dashboard-ptz-pane .flo-fitted-ptz { --flo-stick-size: 5.25rem; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .flo-dashboard-room-surface[data-room-expanded] .flo-dashboard-room-controls { background: #081321; }
+}
