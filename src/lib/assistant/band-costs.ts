@@ -2,11 +2,11 @@ import "server-only";
 import { DateTime } from "luxon";
 import { canViewBandCosts } from "@/lib/auth/band-costs";
 import type { StaffContext } from "@/lib/auth/staff";
-import { artistCostKey, artistCostTotals, type ArtistCostFact } from "@/lib/events/calendar-history";
+import { ARTIST_COST_ZONE, artistCostKey, artistCostTotals, unlinkedPaidShowFact, type ArtistCostFact, type PaidShow } from "@/lib/events/calendar-history";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { BAND_COST_REPLY_PREFIX, type AssistantBandCostLookup } from "@/lib/assistant/plan";
 
-const ZONE = "America/Chicago";
+const ZONE = ARTIST_COST_ZONE;
 const PAGE_SIZE = 500;
 const MAX_ROWS_PER_TABLE = 10_000;
 const MAX_ARTISTS = 5;
@@ -16,10 +16,6 @@ type HistoryRow = {
   artist_name: string | null; title: string; local_day: string; linked_event_id: string | null;
   calendar_fee_cents: number | null; paid_cents: number | null;
 };
-type PaidShow = {
-  event_id: string; paid_cents: number | null; events: { title: string; starts_at: string } | null;
-};
-
 type DayRange = { from: string | null; to: string | null; label: string };
 type Answer = { ok: boolean; reply: string; href?: string; hrefLabel?: string; changed?: false };
 const failure = (reply: string): Answer => ({ ok: false, reply, changed: false });
@@ -57,10 +53,8 @@ export function assistantBandCostFacts(history: HistoryRow[], payments: PaidShow
     facts.push({ artist: row.artist_name ?? row.title, calendarFeeCents: row.calendar_fee_cents, paidCents });
   }
   for (const row of payments) {
-    if (linkedIds.has(row.event_id) || row.paid_cents === null || !row.events) continue;
-    const day = DateTime.fromISO(row.events.starts_at, { zone: ZONE }).toISODate();
-    if (!day || !inRange(day, range)) continue;
-    facts.push({ artist: row.events.title, calendarFeeCents: null, paidCents: row.paid_cents });
+    const fact = unlinkedPaidShowFact(row, linkedIds, range);
+    if (fact) facts.push({ artist: fact.artist, calendarFeeCents: null, paidCents: fact.paidCents });
   }
   return facts;
 }

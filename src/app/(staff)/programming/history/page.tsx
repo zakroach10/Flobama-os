@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/auth/staff";
 import { canViewBandCosts } from "@/lib/auth/band-costs";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
-import { artistCostKey,artistCostTotals } from "@/lib/events/calendar-history";
+import { ARTIST_COST_ZONE,artistCostKey,artistCostTotals,unlinkedPaidShowFact } from "@/lib/events/calendar-history";
 import { artistCostsByMonth, artistCostRanking, type DatedArtistCost } from "@/lib/events/artist-cost-charts";
 import { ArtistCostCharts } from "@/components/events/artist-cost-charts";
 import { confirmHistoryPayment } from "@/actions/calendar-history";
@@ -21,7 +21,7 @@ export default async function CalendarHistory({searchParams}:{searchParams:Promi
   if(!db)return <p>Calendar history is unavailable.</p>;
   const p=await searchParams;
   type History=Database["public"]["Tables"]["calendar_show_history"]["Row"];
-  const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const today=new Intl.DateTimeFormat("en-CA",{timeZone:ARTIST_COST_ZONE,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const range=p.range==="all"||p.range==="custom"?p.range:"ytd";
   const from=range==="ytd"?today.slice(0,4)+"-01-01":range==="custom"&&typeof p.from==="string"&&dateOnly.test(p.from)?p.from:null;
   const to=range==="ytd"?today:range==="custom"&&typeof p.to==="string"&&dateOnly.test(p.to)?p.to:null;
@@ -43,19 +43,28 @@ export default async function CalendarHistory({searchParams}:{searchParams:Promi
   // linked show is enforced in the database, so the same payment counts once.
   const paidByEvent=new Map<string,number>();
   const archivedIds=new Set(data.flatMap(row=>row.linked_event_id?[row.linked_event_id]:[]));
+  // Links are venue-wide, not limited to the report dates. Otherwise a payment
+  // linked to a December archive show can also appear on its January event day.
+  if(from||to) {
+    for(let offset=0;;offset+=500) {
+      const links=await db.from("calendar_show_history").select("linked_event_id")
+        .eq("venue_id",context.venue.id).not("linked_event_id","is",null)
+        .order("linked_event_id").range(offset,offset+499);
+      if(links.error)return <p>Couldn’t load linked show history. Try again.</p>;
+      for(const row of links.data) if(row.linked_event_id)archivedIds.add(row.linked_event_id);
+      if(links.data.length<500)break;
+    }
+  }
   const manualCosts:DatedArtistCost[]=[];
-  const chicagoDay=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"});
   for(let offset=0;;offset+=500){
     const response=await db.from("event_band_costs").select("event_id,paid_cents,events!inner(title,starts_at)")
-      .eq("venue_id",context.venue.id).not("paid_cents","is",null).order("event_id").range(offset,offset+499);
+      .eq("venue_id",context.venue.id).eq("events.venue_id",context.venue.id).not("paid_cents","is",null).order("event_id").range(offset,offset+499);
     if(response.error)return <p>Couldn’t load verified payments. Try again.</p>;
     for(const row of response.data) {
       if(row.paid_cents===null)continue;
       paidByEvent.set(row.event_id,row.paid_cents);
-      if(archivedIds.has(row.event_id)||!row.events)continue;
-      const day=chicagoDay.format(new Date(row.events.starts_at));
-      if((from&&day<from)||(to&&day>to)||(filter&&!artistCostKey(row.events.title).includes(filter)))continue;
-      manualCosts.push({artist:row.events.title,day,calendarFeeCents:null,paidCents:row.paid_cents});
+      const fact=unlinkedPaidShowFact(row,archivedIds,{from,to});
+      if(fact&&(!filter||artistCostKey(fact.artist).includes(filter)))manualCosts.push(fact);
     }
     if(response.data.length<500)break;
   }
