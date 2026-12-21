@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { browseReplays, replayDetails, REPLAYS_HREF } from "../apps/customer/src/replays";
-import type { Recording } from "../apps/customer/src/api";
+import { browseReplays, replayDetails, REPLAYS_HREF } from "../src/replays";
 
-const recording = (id: string, info: Partial<Recording> = {}): Recording => ({
+const recording = (id, info = {}) => ({
   id, title: `Set ${id}`, playbackUrl: `https://stream.mux.com/${id}.m3u8`, thumbnailUrl: null,
   eventId: null, eventTitle: null, artistId: null, artistName: null,
   recordedAt: null, description: null, durationSeconds: null, ...info,
