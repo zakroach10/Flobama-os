@@ -1,3 +1,4 @@
+import { readSocialAppearance } from "@/lib/screens/social-appearance";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
@@ -29,6 +30,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const format = weekSocialFormat(url.searchParams.get("size"));
   const template = weekSocialTemplate(url.searchParams.get("template"));
+  const appearance = readSocialAppearance(url.searchParams);
   const headline = weekSocialHeadline(url.searchParams.get("headline"));
   const pageNumber = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
   const demo = process.env.NODE_ENV !== "production" && url.searchParams.get("demo") === "1";
@@ -40,11 +42,11 @@ export async function GET(request: Request) {
   const week = demo ? DEMO_WEEK_SLIDE : await loadLiveWeek(closureSpec);
   if ("error" in week) return publicJson({ error: week.error }, week.status);
 
-  const pages = weekSocialPages(week.days, format);
+  const pages = weekSocialPages(week.days, format, appearance.textSize);
   const pageIndex = Math.min(pageNumber, pages.length) - 1;
   const days = pages[pageIndex] ?? [];
   const pageLabel = pages.length > 1 ? `${pageIndex + 1} / ${pages.length}` : null;
-  const filename = socialGraphicFileName(week.rangeLabel, format.id, pageIndex + 1, pages.length, template.id, headline.id);
+  const filename = socialGraphicFileName(week.rangeLabel, format.id, pageIndex + 1, pages.length, template.id, headline.id, appearance.textSize, appearance.colors, appearance.copy);
   // Keep path strings literal in each readFile call so Next file tracing does not
   // include the whole repo (Local Runner DMGs / clients) and fail the Vercel build.
   const [paperSrc, tearSrc, stickerSrc, logoSrc, regular, bold] = await Promise.all([
@@ -66,6 +68,7 @@ export async function GET(request: Request) {
           pageLabel={pageLabel}
           templateId={template.id}
           headlineId={headline.id}
+          appearance={appearance}
           paperSrc={paperSrc}
           tearSrc={tearSrc}
           stickerSrc={stickerSrc}

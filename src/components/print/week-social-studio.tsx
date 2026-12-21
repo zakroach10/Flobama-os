@@ -1,3 +1,5 @@
+import { SocialAppearanceControls } from "@/components/social/social-appearance-controls";
+import type { SocialAppearance } from "@/lib/screens/social-appearance";
 import { buttonVariants } from "@/components/ui/button";
 import {
   socialGraphicFileName,
@@ -24,6 +26,7 @@ export function WeekSocialStudio({
   formatId,
   templateId,
   headlineId,
+  appearance,
   page = 1,
   demo = false,
 }: {
@@ -32,17 +35,18 @@ export function WeekSocialStudio({
   formatId: WeekSocialFormatId;
   templateId?: string | null;
   headlineId?: string | null;
+  appearance: SocialAppearance;
   page?: number;
   demo?: boolean;
 }) {
   const format = weekSocialFormat(formatId);
   const template = weekSocialTemplate(templateId);
-  const pages = weekSocialPages(days, format);
+  const pages = weekSocialPages(days, format, appearance.textSize);
   const currentPage = Math.min(Math.max(page, 1), Math.max(pages.length, 1));
   const headline = weekSocialHeadline(headlineId);
   const pageLabel = pages.length > 1 ? `${currentPage} / ${pages.length}` : null;
-  const link = { formatId: format.id, templateId: template.id, headlineId: headline.id, demo };
-  const filename = socialGraphicFileName(rangeLabel, format.id, currentPage, pages.length, template.id, headline.id);
+  const link = { formatId: format.id, templateId: template.id, headlineId: headline.id, ...appearance, demo };
+  const filename = socialGraphicFileName(rangeLabel, format.id, currentPage, pages.length, template.id, headline.id, appearance.textSize, appearance.colors, appearance.copy);
   const exportHref = weekSocialExportPath({ ...link, page: currentPage });
   const composeHref = weekSocialComposePath({ ...link, page: currentPage });
 
@@ -99,7 +103,7 @@ export function WeekSocialStudio({
       <form action="/print/week/social" method="get" className="grid items-end gap-3 rounded-xl border bg-white p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
         {demo ? <input type="hidden" name="demo" value="1" /> : null}
         <label className="grid gap-1.5 text-sm font-medium">
-          Size
+          Image format
           <select name="size" defaultValue={format.id} className="h-11 w-full rounded-lg border bg-white px-3">
             {WEEK_SOCIAL_FORMATS.map((item) => <option key={item.id} value={item.id}>{weekSocialFormatOptionLabel(item)}</option>)}
           </select>
@@ -116,6 +120,7 @@ export function WeekSocialStudio({
             {WEEK_SOCIAL_HEADLINES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
+        <div className="sm:col-span-2 lg:col-span-4"><SocialAppearanceControls initial={appearance} /></div>
         <button type="submit" className={buttonVariants({ variant: "outline" })}>Update preview</button>
       </form>
 

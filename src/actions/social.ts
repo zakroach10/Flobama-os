@@ -10,7 +10,8 @@ import {
   weekSocialMediaItems,
   type CreateSocialPostInput,
 } from "@/lib/ghl/social";
-import { DEFAULT_WEEK_SOCIAL_FORMAT, isWeekSocialFormatId, weekSocialHeadline, weekSocialPageCounts, weekSocialTemplate, type WeekSocialFormatId } from "@/lib/screens/social";
+import { cleanSocialCopy, socialColors, socialTextSize } from "@/lib/screens/social-appearance";
+import { DEFAULT_WEEK_SOCIAL_FORMAT, isWeekSocialFormatId, weekSocialHeadline, weekSocialDesignPageCounts, weekSocialTemplate, type WeekSocialFormatId } from "@/lib/screens/social";
 import type { ActionResult } from "@/actions/records";
 import { GhlError } from "@/lib/ghl/client";
 import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
@@ -56,7 +57,7 @@ async function loadClosurePages(spec: SocialClosureSpec) {
   const week = buildWeekSlidePayload(schedule.events, instant);
   return {
     ok: true as const,
-    pageCountByFormat: weekSocialPageCounts(withSocialClosures(week.days, spec.closures)),
+    designPageCounts: weekSocialDesignPageCounts(withSocialClosures(week.days, spec.closures)),
   };
 }
 
@@ -77,7 +78,7 @@ export async function prepareWeekSocialClosuresAction(input: {
   if (!prepared.ok) return prepared;
   const token = issueSocialClosureToken(spec);
   if (!token) return { ok: false as const, message: "Closure graphics aren’t available right now. Ask an administrator to check the Social settings." };
-  return { ok: true as const, token, pageCount: prepared.pageCountByFormat[formatId], pageCountByFormat: prepared.pageCountByFormat };
+  return { ok: true as const, token, pageCount: prepared.designPageCounts.standard[formatId], pageCountByFormat: prepared.designPageCounts.standard, designPageCounts: prepared.designPageCounts };
 }
 
 export async function createWeekSocialPostAction(input: {
@@ -88,6 +89,9 @@ export async function createWeekSocialPostAction(input: {
   formatId?: string;
   templateId?: string;
   headlineId?: string;
+  textSize?: string;
+  colors?: unknown;
+  copy?: unknown;
   pageCount?: number;
   closureToken?: string;
 }): Promise<ActionResult & { id?: string }> {
@@ -98,6 +102,9 @@ export async function createWeekSocialPostAction(input: {
   if (formatId === "story") return { ok: false, message: "Download the Story image or pick Portrait or Square for a regular post." };
   const templateId = weekSocialTemplate(input.templateId).id;
   const headlineId = weekSocialHeadline(input.headlineId).id;
+  const textSize = socialTextSize(input.textSize).id;
+  const colors = socialColors(input.colors);
+  const copy = cleanSocialCopy(input.copy);
   const summary = input.summary.trim() || "Live music this week at FloBama.";
   const accountIds = Array.isArray(input.accountIds) ? input.accountIds.filter(Boolean) : [];
   const status =
@@ -119,7 +126,7 @@ export async function createWeekSocialPostAction(input: {
     if (!spec) return { ok: false, message: "Apply the closed dates to the graphic again before sending." };
     const prepared = await loadClosurePages(spec);
     if (!prepared.ok) return prepared;
-    pageCount = prepared.pageCountByFormat[formatId];
+    pageCount = prepared.designPageCounts[textSize === "large" ? "large" : "standard"][formatId];
   }
 
   const payload: CreateSocialPostInput = {
@@ -131,6 +138,9 @@ export async function createWeekSocialPostAction(input: {
       formatId,
       templateId,
       headlineId,
+      textSize,
+      colors,
+      copy,
       pageCount,
       closureToken: input.closureToken,
       altText: summary,

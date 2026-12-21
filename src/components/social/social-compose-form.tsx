@@ -20,6 +20,8 @@ import {
   type WeekSocialFormatId, type WeekSocialHeadlineId, type WeekSocialTemplateId,
 } from "@/lib/screens/social";
 import { SOCIAL_CLOSURE_MAX_LABEL, type SocialClosure, type SocialClosureDate } from "@/lib/screens/social-closures";
+import { SocialAppearanceControls } from "@/components/social/social-appearance-controls";
+import type { SocialAppearance } from "@/lib/screens/social-appearance";
 import { cn } from "@/lib/utils";
 
 export function SocialComposeForm({
@@ -27,7 +29,8 @@ export function SocialComposeForm({
   formatId: initialFormatId,
   templateId: initialTemplateId,
   headlineId: initialHeadlineId,
-  pageCountByFormat,
+  appearance: initialAppearance,
+  designPageCounts,
   canSend,
   weekStart,
   closureDates,
@@ -36,7 +39,8 @@ export function SocialComposeForm({
   formatId: WeekSocialFormatId;
   templateId: WeekSocialTemplateId;
   headlineId: WeekSocialHeadlineId;
-  pageCountByFormat: Record<WeekSocialFormatId, number>;
+  appearance: SocialAppearance;
+  designPageCounts: Record<"standard" | "large", Record<WeekSocialFormatId, number>>;
   canSend: boolean;
   weekStart: string;
   closureDates: SocialClosureDate[];
@@ -45,7 +49,7 @@ export function SocialComposeForm({
   const [pending, startTransition] = useTransition();
   const [preparing, startPrepare] = useTransition();
   const [closures, setClosures] = useState<SocialClosure[]>([]);
-  const [prepared, setPrepared] = useState<{ fingerprint: string; token: string; pageCountByFormat: Record<WeekSocialFormatId, number> } | null>(null);
+  const [prepared, setPrepared] = useState<{ fingerprint: string; token: string; designPageCounts: Record<"standard" | "large", Record<WeekSocialFormatId, number>> } | null>(null);
   const [closureFeedback, setClosureFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const defaults = useMemo(() => defaultSelectedAccountIds(accounts), [accounts]);
   const [selected, setSelected] = useState<string[]>(defaults);
@@ -53,6 +57,7 @@ export function SocialComposeForm({
   const [formatId, setFormatId] = useState(initialFormatId);
   const [templateId, setTemplateId] = useState(initialTemplateId);
   const [headlineId, setHeadlineId] = useState(initialHeadlineId);
+  const [appearance, setAppearance] = useState(initialAppearance);
   const format = weekSocialFormat(formatId);
   const canSendFormat = canSend && formatId !== "story";
   const [status, setStatus] = useState<"draft" | "scheduled" | "published">("draft");
@@ -61,14 +66,15 @@ export function SocialComposeForm({
   const applied = prepared?.fingerprint === fingerprint ? prepared : null;
   const closureToken = applied?.token;
   const needsApply = closures.length > 0 && !applied;
-  const pageCount = applied?.pageCountByFormat[formatId] ?? Math.max(1, pageCountByFormat[formatId] ?? 1);
+  const density = appearance.textSize === "large" ? "large" : "standard";
+  const pageCount = (applied?.designPageCounts ?? designPageCounts)[density][formatId];
 
   const mediaPreviewUrls = useMemo(
     () =>
       Array.from({ length: pageCount }, (_, index) =>
-        weekSocialExportPath({ formatId, templateId, headlineId, page: index + 1, closureToken }),
+        weekSocialExportPath({ formatId, templateId, headlineId, ...appearance, page: index + 1, closureToken }),
       ),
-    [closureToken, formatId, headlineId, pageCount, templateId],
+    [appearance, closureToken, formatId, headlineId, pageCount, templateId],
   );
 
   function toggleAccount(id: string) {
@@ -81,7 +87,7 @@ export function SocialComposeForm({
       try {
         const result = await prepareWeekSocialClosuresAction({ weekStart, closures, formatId });
         if (!result.ok) { setClosureFeedback({ ok: false, message: result.message }); return; }
-        setPrepared({ fingerprint, token: result.token, pageCountByFormat: result.pageCountByFormat });
+        setPrepared({ fingerprint, token: result.token, designPageCounts: result.designPageCounts });
         setClosureFeedback({ ok: true, message: "Closed dates added to this graphic." });
       } catch {
         setClosureFeedback({ ok: false, message: "Could not prepare the closure graphic. Try again." });
@@ -111,6 +117,7 @@ export function SocialComposeForm({
         formatId,
         templateId,
         headlineId,
+        ...appearance,
         pageCount,
         closureToken,
       });
@@ -143,7 +150,7 @@ export function SocialComposeForm({
           <legend className="px-1 text-sm font-semibold">Graphic design</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-2 text-sm font-medium">
-              Size
+              Image format
               <select value={formatId} onChange={(event) => setFormatId(weekSocialFormat(event.target.value).id)}
                 className="h-11 w-full rounded-lg border border-input bg-background px-3">
                 {WEEK_SOCIAL_FORMATS.map((item) => <option key={item.id} value={item.id}>{weekSocialFormatOptionLabel(item)}</option>)}
@@ -164,6 +171,7 @@ export function SocialComposeForm({
               </select>
             </label>
           </div>
+          <SocialAppearanceControls initial={initialAppearance} onChange={setAppearance} />
           {formatId === "story" && canSend ? (
             <p className="text-xs text-muted-foreground">Story size is for download. Pick Portrait or Square to send a regular post to HighLevel.</p>
           ) : null}

@@ -1,3 +1,4 @@
+import { readSocialAppearance } from "@/lib/screens/social-appearance";
 import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
 import { isGhlConfigured } from "@/lib/env";
 import { listSocialAccounts } from "@/lib/ghl/social";
@@ -5,7 +6,7 @@ import { listPublicWeekEvents } from "@/lib/public/queries";
 import {
   isWeekSocialFormatId,
   weekSocialHeadline,
-  weekSocialPageCounts,
+  weekSocialDesignPageCounts,
   weekSocialFormat,
   weekSocialTemplate,
 } from "@/lib/screens/social";
@@ -20,11 +21,12 @@ export const dynamic = "force-dynamic";
 export default async function SocialComposePage({
   searchParams,
 }: {
-  searchParams: Promise<{ size?: string; page?: string; template?: string; headline?: string }>;
+  searchParams: Promise<{ size?: string; page?: string; template?: string; headline?: string; textSize?: string; background?: string; accent?: string; ink?: string; headlineText?: string; footerText?: string }>;
 }) {
   const params = await searchParams;
   const format = weekSocialFormat(isWeekSocialFormatId(params.size) ? params.size : undefined);
   const template = weekSocialTemplate(params.template);
+  const appearance = readSocialAppearance(new URLSearchParams(params));
   const headline = weekSocialHeadline(params.headline);
 
   const connected = isGhlConfigured();
@@ -40,7 +42,7 @@ export default async function SocialComposePage({
   const week = listing && !listing.error ? buildWeekSlidePayload(listing.events, now) : { days: [], rangeLabel: "This week" };
   const weekStart = socialClosureWeekStart(now);
   const closureDates = listing && !listing.error ? socialClosureDates(weekStart, listing.events) : [];
-  const pageCountByFormat = weekSocialPageCounts(week.days);
+  const designPageCounts = weekSocialDesignPageCounts(week.days);
 
   return (
     <div className="space-y-4">
@@ -60,7 +62,8 @@ export default async function SocialComposePage({
         formatId={format.id}
         templateId={template.id}
         headlineId={headline.id}
-        pageCountByFormat={pageCountByFormat}
+        appearance={appearance}
+        designPageCounts={designPageCounts}
         closureDates={closureDates}
         weekStart={weekStart}
       />

@@ -1,3 +1,4 @@
+import { appendSocialAppearance, cleanSocialCopy, socialColors, socialTextSize, type SocialColors, type SocialCopy, type SocialTextSize } from "@/lib/screens/social-appearance";
 import { liveWeekDays, paginateWeekDays, weekFlyerFileName, type WeekSlideDay } from "@/lib/screens/week";
 
 export const WEEK_SOCIAL_GRAPHIC_LABEL = "Social Graphic";
@@ -67,16 +68,20 @@ export function weekSocialFormat(id: string | null | undefined): WeekSocialForma
   return WEEK_SOCIAL_FORMATS.find((format) => format.id === id) ?? WEEK_SOCIAL_FORMATS[0];
 }
 
-export function weekSocialPages(days: WeekSlideDay[], format: Pick<WeekSocialFormat, "maxEvents">) {
-  return paginateWeekDays(liveWeekDays(days), format.maxEvents);
+export function weekSocialPages(days: WeekSlideDay[], format: Pick<WeekSocialFormat, "maxEvents">, textSize?: SocialTextSize) {
+  return paginateWeekDays(liveWeekDays(days), textSize === "large" ? format.maxEvents - 2 : format.maxEvents);
 }
 
-export function weekSocialPageCounts(days: WeekSlideDay[]): Record<WeekSocialFormatId, number> {
+export function weekSocialPageCounts(days: WeekSlideDay[], textSize?: SocialTextSize): Record<WeekSocialFormatId, number> {
   return {
-    "ig-portrait": weekSocialPages(days, weekSocialFormat("ig-portrait")).length,
-    "ig-square": weekSocialPages(days, weekSocialFormat("ig-square")).length,
-    story: weekSocialPages(days, weekSocialFormat("story")).length,
+    "ig-portrait": weekSocialPages(days, weekSocialFormat("ig-portrait"), textSize).length,
+    "ig-square": weekSocialPages(days, weekSocialFormat("ig-square"), textSize).length,
+    story: weekSocialPages(days, weekSocialFormat("story"), textSize).length,
   };
+}
+
+export function weekSocialDesignPageCounts(days: WeekSlideDay[]) {
+  return { standard: weekSocialPageCounts(days), large: weekSocialPageCounts(days, "large") };
 }
 
 export function socialGraphicFileName(
@@ -86,6 +91,9 @@ export function socialGraphicFileName(
   pageCount = 1,
   templateId?: string | null,
   headlineId?: string | null,
+  textSize?: SocialTextSize,
+  colors?: SocialColors,
+  copy?: SocialCopy,
 ) {
   const base = weekFlyerFileName(rangeLabel);
   const template = weekSocialTemplate(templateId);
@@ -93,7 +101,10 @@ export function socialGraphicFileName(
   const headline = weekSocialHeadline(headlineId);
   const headlinePart = headline.id === DEFAULT_WEEK_SOCIAL_HEADLINE ? "" : `-${headline.id}`;
   const pagePart = pageCount > 1 ? `-p${page}` : "";
-  return `${base}-${formatId}${templatePart}${headlinePart}${pagePart}.png`;
+  const typePart = socialTextSize(textSize).id === "standard" ? "" : `-text-${textSize}`;
+  const colorPart = Object.keys(socialColors(colors)).length ? "-custom-colors" : "";
+  const copyPart = Object.keys(cleanSocialCopy(copy)).length ? "-custom-text" : "";
+  return `${base}-${formatId}${templatePart}${headlinePart}${typePart}${colorPart}${copyPart}${pagePart}.png`;
 }
 
 export type WeekSocialLinkOptions = {
@@ -103,6 +114,9 @@ export type WeekSocialLinkOptions = {
   templateId?: string | null;
   closureToken?: string | null;
   headlineId?: string | null;
+  textSize?: SocialTextSize;
+  colors?: SocialColors;
+  copy?: SocialCopy;
 };
 
 function appendSocialTemplate(params: URLSearchParams, templateId?: string | null) {
@@ -115,6 +129,7 @@ function socialDesignParams(options: WeekSocialLinkOptions) {
   appendSocialTemplate(params, options.templateId);
   const headline = weekSocialHeadline(options.headlineId);
   if (headline.id !== DEFAULT_WEEK_SOCIAL_HEADLINE) params.set("headline", headline.id);
+  appendSocialAppearance(params, options);
   return params;
 }
 

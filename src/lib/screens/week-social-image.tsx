@@ -10,6 +10,7 @@ import {
   type SocialStackTheme,
 } from "@/lib/screens/social-poster";
 import { DEFAULT_WEEK_SOCIAL_HEADLINE, weekSocialHeadline, weekSocialTemplate, type WeekSocialFormat } from "@/lib/screens/social";
+import { socialReadableInk, socialTextSize, type SocialAppearance, type SocialColors } from "@/lib/screens/social-appearance";
 import type { WeekSlideDay } from "@/lib/screens/week";
 
 function Text({
@@ -42,6 +43,28 @@ function fitName(row: SocialPosterRow, target: number) {
   return Math.max(22, Math.min(target, Math.floor(915 / Math.max(ems, 1))));
 }
 
+function fitCopy(text: string, target: number, width: number, floor = 12) {
+  const estimated = Array.from(text).reduce((sum, glyph) =>
+    sum + ("WM@%#".includes(glyph) ? 1.04 : " .,:I1".includes(glyph) ? 0.45 : /[\u0000-\u007f]/.test(glyph) ? 0.82 : 1.15), 0);
+  return Math.max(floor, Math.min(target, Math.floor(width / Math.max(estimated, 1))));
+}
+
+function FooterNote({ text, color, inset, factor }: { text?: string; color: string; inset: number; factor: number }) {
+  if (!text) return null;
+  return <Text style={{ position: "absolute", left: 45, bottom: 18 + inset, color,
+    fontSize: fitCopy(text, Math.round(23 * factor), 860), fontWeight: 700, whiteSpace: "nowrap" }}>{text}</Text>;
+}
+
+function stackColors(theme: SocialStackTheme, colors: SocialColors): SocialStackTheme {
+  const canvas = colors.background ?? theme.canvas;
+  const header = colors.background ?? theme.header;
+  const canvasInk = colors.ink ?? (colors.background ? socialReadableInk(canvas) : undefined);
+  const headerInk = colors.background ? socialReadableInk(header) : undefined;
+  return { ...theme, canvas, header, name: canvasInk ?? theme.name, date: canvasInk ?? theme.date,
+    heading: headerInk ?? theme.heading, kicker: headerInk ?? theme.kicker, range: headerInk ?? theme.range,
+    muted: canvasInk ?? theme.muted, rule: colors.accent ?? theme.rule, bar: colors.accent ? 16 : theme.bar };
+}
+
 export function WeekSocialOgGraphic({
   format,
   days,
@@ -53,6 +76,7 @@ export function WeekSocialOgGraphic({
   rangeLabel,
   templateId,
   headlineId,
+  appearance,
 }: {
   format: WeekSocialFormat;
   rangeLabel?: string;
@@ -64,24 +88,32 @@ export function WeekSocialOgGraphic({
   logoSrc?: string | null;
   templateId?: string | null;
   headlineId?: string | null;
+  appearance?: SocialAppearance;
 }) {
   const template = weekSocialTemplate(templateId);
   const rows = socialPosterRows(days);
   const headline = weekSocialHeadline(headlineId);
-  const title = headline.label.toUpperCase();
+  const copy = appearance?.copy ?? {};
+  const colors = appearance?.colors ?? {};
+  const factor = socialTextSize(appearance?.textSize).scale;
+  const title = (copy.headlineText ?? headline.label).toUpperCase();
   const metrics = posterMetrics(format, template.id, rows.length);
   if (template.id === "ticket") {
-    return <OgTicket format={format} rows={rows} pageLabel={pageLabel} rangeLabel={rangeLabel} logoSrc={logoSrc} title={title} metrics={metrics} />;
+    return <OgTicket format={format} rows={rows} pageLabel={pageLabel} rangeLabel={rangeLabel} logoSrc={logoSrc} title={title} metrics={metrics} factor={factor} colors={colors} footer={copy.footerText} />;
   }
   const stack = socialPosterStackTheme(template.id);
   if (stack) {
-    return <OgStack format={format} rows={rows} pageLabel={pageLabel} rangeLabel={rangeLabel} theme={stack} logoSrc={logoSrc} title={title} metrics={metrics} />;
+    return <OgStack format={format} rows={rows} pageLabel={pageLabel} rangeLabel={rangeLabel} theme={stackColors(stack, colors)} logoSrc={logoSrc} title={title} metrics={metrics} factor={factor} footer={copy.footerText} />;
   }
   const scale = socialPosterScale(format.id);
   const columns = socialPosterColumns(rows, scale.columns);
   const split = columns.length === 2;
-  const dateSize = Math.min(scale.date, Math.floor(metrics.rowHeight * 0.35));
-  const nameSize = Math.min(scale.name, Math.floor(metrics.rowHeight * 0.49));
+  const dateSize = Math.min(Math.round(scale.date * factor), Math.floor(metrics.rowHeight * 0.35));
+  const nameSize = Math.min(Math.round(scale.name * factor), Math.floor(metrics.rowHeight * 0.49));
+  const canvas = colors.background ?? SOCIAL_POSTER.cream;
+  const listInk = colors.ink ?? (colors.background ? socialReadableInk(canvas) : undefined);
+  const headerInk = colors.accent ? socialReadableInk(colors.accent) : SOCIAL_POSTER.title;
+  const paperTitle = headline.id === DEFAULT_WEEK_SOCIAL_HEADLINE && !copy.headlineText ? SOCIAL_POSTER.heading : title;
 
   return (
     <div
@@ -90,7 +122,7 @@ export function WeekSocialOgGraphic({
         height: format.height,
         display: "flex",
         flexDirection: "column",
-        backgroundColor: SOCIAL_POSTER.cream,
+        backgroundColor: canvas,
         fontFamily: "Roboto",
         position: "relative",
       }}
@@ -110,7 +142,7 @@ export function WeekSocialOgGraphic({
           paddingBottom: Math.round(scale.header * 0.18),
         }}
       >
-        {paperSrc ? (
+        {paperSrc && !colors.accent ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={paperSrc}
@@ -132,7 +164,7 @@ export function WeekSocialOgGraphic({
               display: "flex",
               position: "absolute",
               inset: 0,
-              backgroundColor: "#ff6a00",
+              backgroundColor: colors.accent ?? "#ff6a00",
             }}
           />
         )}
@@ -140,21 +172,21 @@ export function WeekSocialOgGraphic({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={stickerSrc} alt="FloBama" width={scale.logo} height={Math.round((scale.logo * 300) / 710)} />
         ) : (
-          <Text style={{ fontSize: 54, fontWeight: 700, color: SOCIAL_POSTER.title }}>FloBama</Text>
+          <Text style={{ fontSize: 54, fontWeight: 700, color: headerInk }}>FloBama</Text>
         )}
         <Text
           style={{
             marginTop: Math.round(scale.title * 0.45),
-            fontSize: scale.title,
+            fontSize: fitCopy(paperTitle, Math.round(scale.title * factor), 950),
             fontWeight: 700,
             letterSpacing: 1,
-            color: SOCIAL_POSTER.title,
+            color: headerInk,
             textTransform: "uppercase",
           }}
         >
-          {headline.id === DEFAULT_WEEK_SOCIAL_HEADLINE ? SOCIAL_POSTER.heading : title}
+          {paperTitle}
         </Text>
-        {tearSrc ? (
+        {tearSrc && !colors.background ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={tearSrc}
@@ -177,9 +209,9 @@ export function WeekSocialOgGraphic({
             flex: 1,
             alignItems: "center",
             justifyContent: "center",
-            fontSize: Math.round(scale.name * 1.15),
+            fontSize: Math.round(scale.name * 1.15 * factor),
             fontWeight: 700,
-            color: SOCIAL_POSTER.blue,
+            color: listInk ?? SOCIAL_POSTER.blue,
             textTransform: "uppercase",
             textAlign: "center",
             padding: scale.padX,
@@ -236,7 +268,7 @@ export function WeekSocialOgGraphic({
                     <Text
                       style={{
                         fontSize: dateSize,
-                        color: SOCIAL_POSTER.ink,
+                        color: listInk ?? SOCIAL_POSTER.ink,
                         textTransform: "uppercase",
                       }}
                     >
@@ -245,7 +277,7 @@ export function WeekSocialOgGraphic({
                     <Text
                       style={{
                         fontSize: Math.round(dateSize * 0.55),
-                        color: SOCIAL_POSTER.ink,
+                        color: listInk ?? SOCIAL_POSTER.ink,
                         marginTop: 2,
                         textTransform: "uppercase",
                       }}
@@ -256,7 +288,7 @@ export function WeekSocialOgGraphic({
                       style={{
                         fontSize: dateSize,
                         fontWeight: 700,
-                        color: SOCIAL_POSTER.ink,
+                        color: listInk ?? SOCIAL_POSTER.ink,
                         marginLeft: 8,
                         textTransform: "uppercase",
                       }}
@@ -269,7 +301,7 @@ export function WeekSocialOgGraphic({
                       marginTop: 2,
                       fontSize: fitName(row, nameSize),
                       fontWeight: 700,
-                      color: SOCIAL_POSTER.blue,
+                      color: listInk ?? SOCIAL_POSTER.blue,
                       textTransform: "uppercase",
                       textAlign: "center",
                     }}
@@ -283,6 +315,7 @@ export function WeekSocialOgGraphic({
         </div>
       )}
 
+      <FooterNote text={copy.footerText} color={listInk ?? SOCIAL_POSTER.ink} inset={metrics.storyInset} factor={factor} />
       {pageLabel ? (
         <Text
           style={{
@@ -292,7 +325,7 @@ export function WeekSocialOgGraphic({
             fontSize: 16,
             fontWeight: 700,
             letterSpacing: 3,
-            color: "#666666",
+            color: listInk ?? "#666666",
             textTransform: "uppercase",
           }}
         >
@@ -312,6 +345,8 @@ function OgStack({
   logoSrc,
   title,
   metrics,
+  factor,
+  footer,
 }: {
   format: WeekSocialFormat;
   rows: SocialPosterRow[];
@@ -321,9 +356,11 @@ function OgStack({
   logoSrc: string | null;
   title: string;
   metrics: ReturnType<typeof posterMetrics>;
+  factor: number;
+  footer?: string;
 }) {
-  const dateSize = Math.min(theme.dateSize, Math.floor(metrics.rowHeight * 0.36));
-  const nameSize = Math.min(theme.nameSize, Math.floor(metrics.rowHeight * 0.50));
+  const dateSize = Math.min(Math.round(theme.dateSize * factor), Math.floor(metrics.rowHeight * 0.36));
+  const nameSize = Math.min(Math.round(theme.nameSize * factor), Math.floor(metrics.rowHeight * 0.50));
   return (
     <div
       style={{
@@ -371,7 +408,7 @@ function OgStack({
           <Text
             style={{
               marginTop: 18,
-              fontSize: 44,
+              fontSize: fitCopy(title, Math.round(44 * factor), 934),
               fontWeight: 700,
               letterSpacing: 2,
               color: theme.heading,
@@ -384,7 +421,7 @@ function OgStack({
             <Text
               style={{
                 marginTop: 12,
-                fontSize: 30,
+                fontSize: Math.round(30 * factor),
                 fontWeight: 700,
                 letterSpacing: 2,
                 color: theme.range,
@@ -403,7 +440,7 @@ function OgStack({
             flex: 1,
             alignItems: "center",
             justifyContent: "center",
-            fontSize: 48,
+            fontSize: Math.round(48 * factor),
             fontWeight: 700,
             color: theme.heading,
             textTransform: "uppercase",
@@ -461,6 +498,7 @@ function OgStack({
           ))}
         </div>
       )}
+      <FooterNote text={footer} color={theme.muted} inset={metrics.storyInset} factor={factor} />
       {pageLabel ? (
         <Text
           style={{
@@ -489,6 +527,9 @@ function OgTicket({
   logoSrc,
   title,
   metrics,
+  factor,
+  footer,
+  colors,
 }: {
   format: WeekSocialFormat;
   rows: SocialPosterRow[];
@@ -497,10 +538,19 @@ function OgTicket({
   logoSrc: string | null;
   title: string;
   metrics: ReturnType<typeof posterMetrics>;
+  factor: number;
+  footer?: string;
+  colors: SocialColors;
 }) {
-  const theme = SOCIAL_TICKET_THEME;
-  const dateSize = Math.min(28, Math.floor(metrics.rowHeight * 0.34));
-  const nameSize = Math.min(58, Math.floor(metrics.rowHeight * 0.48));
+  const base = SOCIAL_TICKET_THEME;
+  const canvas = colors.background ?? base.canvas;
+  const canvasInk = colors.ink ?? (colors.background ? socialReadableInk(canvas) : undefined);
+  const headerInk = colors.accent ? socialReadableInk(colors.accent) : undefined;
+  const theme = { ...base, canvas, header: colors.accent ?? base.header, chip: colors.accent ?? base.chip,
+    heading: headerInk ?? base.heading, kicker: headerInk ?? base.kicker, range: headerInk ?? base.range,
+    chipText: headerInk ?? base.chipText, name: canvasInk ?? base.name, muted: canvasInk ?? base.muted };
+  const dateSize = Math.min(Math.round(28 * factor), Math.floor(metrics.rowHeight * 0.34));
+  const nameSize = Math.min(Math.round(58 * factor), Math.floor(metrics.rowHeight * 0.48));
   const chipPadding = Math.min(10, Math.floor(metrics.rowHeight * 0.06));
   return (
     <div
@@ -538,7 +588,7 @@ function OgTicket({
         <Text
           style={{
             marginTop: 14,
-            fontSize: 40,
+            fontSize: fitCopy(title, Math.round(40 * factor), 934),
             fontWeight: 700,
             letterSpacing: 2,
             color: theme.heading,
@@ -551,7 +601,7 @@ function OgTicket({
           <Text
             style={{
               marginTop: 10,
-              fontSize: 28,
+              fontSize: Math.round(28 * factor),
               fontWeight: 700,
               letterSpacing: 2,
               color: theme.range,
@@ -568,9 +618,9 @@ function OgTicket({
             flex: 1,
             alignItems: "center",
             justifyContent: "center",
-            fontSize: 48,
+            fontSize: Math.round(48 * factor),
             fontWeight: 700,
-            color: theme.chip,
+            color: canvasInk ?? theme.chip,
             textTransform: "uppercase",
             textAlign: "center",
             paddingLeft: 48,
@@ -630,6 +680,7 @@ function OgTicket({
           ))}
         </div>
       )}
+      <FooterNote text={footer} color={theme.muted} inset={metrics.storyInset} factor={factor} />
       {pageLabel ? (
         <Text
           style={{

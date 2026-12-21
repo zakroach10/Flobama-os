@@ -1,3 +1,4 @@
+import type { SocialColors, SocialCopy, SocialTextSize } from "@/lib/screens/social-appearance";
 import { getPublicAppUrl } from "@/lib/env";
 import {
   ghlConfigured,
@@ -279,6 +280,9 @@ export function weekSocialMediaUrls(options: {
   templateId?: WeekSocialTemplateId | string | null;
   pageCount?: number;
   headlineId?: string | null;
+  textSize?: SocialTextSize;
+  colors?: SocialColors;
+  copy?: SocialCopy;
   closureToken?: string;
   origin?: string;
 }): string[] {
@@ -287,7 +291,7 @@ export function weekSocialMediaUrls(options: {
   const origin = options.origin ?? getPublicAppUrl();
   const pages = Math.max(1, options.pageCount ?? 1);
   return Array.from({ length: pages }, (_, index) => {
-    const path = weekSocialExportPath({ formatId, templateId, headlineId: options.headlineId, page: index + 1, closureToken: options.closureToken });
+    const path = weekSocialExportPath({ formatId, templateId, headlineId: options.headlineId, textSize: options.textSize, colors: options.colors, copy: options.copy, page: index + 1, closureToken: options.closureToken });
     return joinPublicUrl(origin, path);
   });
 }
@@ -297,6 +301,9 @@ export function weekSocialMediaItems(options: {
   templateId?: WeekSocialTemplateId | string | null;
   pageCount?: number;
   headlineId?: string | null;
+  textSize?: SocialTextSize;
+  colors?: SocialColors;
+  copy?: SocialCopy;
   closureToken?: string;
   origin?: string;
   altText?: string;
