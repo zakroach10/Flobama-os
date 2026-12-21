@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import type { Metadata } from "next";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { canViewBandCosts } from "@/lib/auth/band-costs";
 import { getStaffContext } from "@/lib/auth/staff";
 import { isOpenAiConfigured, isSupabaseConfigured, missingPublicEnvNames } from "@/lib/env";
 import { SetupRequired } from "@/components/states";
@@ -73,6 +74,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       roleLabel={STAFF_ROLE_LABELS[context.role]}
       userLabel={context.profile?.display_name || context.email || "Staff"}
       menus={context.menus}
+      showArtistCosts={canViewBandCosts(context)}
       allowVerticalTool={canManageScreensControls(context.role, context.email, {
         userId: context.userId, wallOpsUserId: context.venue.wall_ops_user_id,
       })}

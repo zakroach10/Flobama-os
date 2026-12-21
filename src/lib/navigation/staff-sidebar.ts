@@ -1,4 +1,4 @@
-import { STAFF_MENUS, type StaffMenuId } from "@/lib/auth/menus";
+import { STAFF_MENUS, menuForPath, type StaffMenuId } from "@/lib/auth/menus";
 
 type Section = { title: string; menus: readonly StaffMenuId[] };
 const SECTIONS: readonly Section[] = [
@@ -16,11 +16,22 @@ const LABELS: Partial<Record<StaffMenuId, string>> = {
   customer: "Customer App",
 };
 
-export function staffSidebarLabel(id: StaffMenuId) {
+export const ARTIST_COSTS = { id: "artistCosts", label: "Artist Costs", href: "/programming/history" } as const;
+export type StaffNavigationId = StaffMenuId | typeof ARTIST_COSTS.id;
+type NavigationItem = (typeof STAFF_MENUS)[number] | (typeof ARTIST_COSTS & { external?: false });
+
+export function staffNavigationForPath(pathname: string, showArtistCosts = false): StaffNavigationId | null {
+  const path = pathname.split("?")[0];
+  if (showArtistCosts && (path === ARTIST_COSTS.href || path?.startsWith(`${ARTIST_COSTS.href}/`))) return ARTIST_COSTS.id;
+  return menuForPath(pathname);
+}
+
+export function staffSidebarLabel(id: StaffNavigationId) {
+  if (id === ARTIST_COSTS.id) return ARTIST_COSTS.label;
   return LABELS[id] ?? STAFF_MENUS.find((item) => item.id === id)?.label ?? "FloBama OS";
 }
 
-export function staffSidebarSections(enabled: readonly StaffMenuId[]) {
+export function staffSidebarSections(enabled: readonly StaffMenuId[], showArtistCosts = false) {
   const available = new Set(enabled);
   // This is presentation only; all permissions, URLs and login destinations
   // still come from the shared staff menu registry.
@@ -32,9 +43,11 @@ export function staffSidebarSections(enabled: readonly StaffMenuId[]) {
   }];
   return sections.map((section) => ({
     title: section.title,
-    items: section.menus.flatMap((id) => {
+    items: section.menus.flatMap<NavigationItem>((id) => {
       const menu = menus.get(id);
-      return menu && available.has(id) ? [{ ...menu, label: staffSidebarLabel(id) }] : [];
+      if (!menu || !available.has(id)) return [];
+      const item = { ...menu, label: staffSidebarLabel(id) };
+      return id === "programming" && showArtistCosts ? [item, ARTIST_COSTS] : [item];
     }),
   })).filter((section) => section.items.length);
 }

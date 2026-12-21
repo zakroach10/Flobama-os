@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BanknoteIcon,
   CalendarDaysIcon,
   ClapperboardIcon,
   ClipboardListIcon,
@@ -25,16 +26,17 @@ import { StaffNotificationBell } from "@/components/layout/staff-notification-be
 import { FlobamaLogo } from "@/components/brand/flobama-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { isAudienceOnlyShell, isWallOpsShell, menuForPath, type StaffMenuId } from "@/lib/auth/menus";
+import { isAudienceOnlyShell, isWallOpsShell, type StaffMenuId } from "@/lib/auth/menus";
 import { cn } from "@/lib/utils";
 import { isIosHomeScreen, iosHomeScreenIsPreInset } from "@/lib/navigation/ios-standalone";
 import { staffMobileShortcuts } from "@/lib/navigation/staff-mobile-nav";
-import { staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
+import { staffNavigationForPath, staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
 import { useEffect, useRef, useState } from "react";
 
 const MENU_ICONS = {
   dashboard: LayoutDashboardIcon,
   programming: CalendarDaysIcon,
+  artistCosts: BanknoteIcon,
   booking: ClipboardListIcon,
   social: Share2Icon,
   audience: RadioIcon,
@@ -54,19 +56,21 @@ function NavLinks({
   className,
   menus,
   screenTools = [],
+  showArtistCosts = false,
 }: {
   onNavigate?: () => void;
   className?: string;
   menus: readonly StaffMenuId[];
+  showArtistCosts?: boolean;
   screenTools?: readonly { href: string; label: string }[];
 }) {
-  const current = menuForPath(usePathname());
+  const current = staffNavigationForPath(usePathname(), showArtistCosts);
   return (
     <nav className={cn("flex flex-col gap-4", className)} aria-label="FloBama workspace">
-      {staffSidebarSections(menus).map(({ title, items }) => (
+      {staffSidebarSections(menus, showArtistCosts).map(({ title, items }) => (
         <div key={title} role="group" aria-label={title}>
           {title !== "Overview" && (
-            <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-sidebar-foreground/65">{title}</p>
+            <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-sidebar-foreground/75">{title}</p>
           )}
           <ul className="space-y-0.5">
             {items.map((item) => {
@@ -100,7 +104,7 @@ function NavLinks({
         </div>
       ))}
       {screenTools.length > 0 && <div role="group" aria-label="Screen tools">
-        <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-sidebar-foreground/65">Screen tools</p>
+        <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-sidebar-foreground/75">Screen tools</p>
         <ul className="space-y-0.5">
           {screenTools.map(tool=><li key={tool.href}>
             <Link href={tool.href} onClick={onNavigate}
@@ -120,16 +124,15 @@ function Brand({ homeHref }: { homeHref: string }) {
     <div className="px-3 py-3">
       <Link href={homeHref} className="block rounded-md focus-visible:outline-2">
         <FlobamaLogo className="w-[148px]" />
-        <p className="mt-1 text-[11px] font-semibold tracking-[0.18em] text-sidebar-foreground/70 uppercase">Staff OS</p>
+        <p className="mt-1 text-[11px] font-semibold tracking-[0.18em] text-sidebar-foreground/75 uppercase">Staff OS</p>
       </Link>
     </div>
   );
 }
 
-function mobileSection(pathname: string) {
+function mobileSection(pathname: string, showArtistCosts: boolean) {
   if (pathname.startsWith("/screens/media")) return "Media Library";
-  if (pathname.startsWith("/programming/history")) return "Artist Costs";
-  const menu = menuForPath(pathname);
+  const menu = staffNavigationForPath(pathname, showArtistCosts);
   return menu ? staffSidebarLabel(menu) : "FloBama OS";
 }
 
@@ -143,7 +146,7 @@ function AccountFooter({
   userLabel: string;
 }) {
   return (
-    <div className="border-t border-sidebar-border px-3 py-3 text-xs text-sidebar-foreground/70">
+    <div className="border-t border-sidebar-border px-3 py-3 text-xs text-sidebar-foreground/75">
       <p className="truncate font-medium text-sidebar-foreground">{userLabel}</p>
       <p className="mt-0.5 truncate">{roleLabel} · {venueName}</p>
       <form action={signOutAction} className="mt-2">
@@ -261,6 +264,7 @@ export function AppShell({
   homeHref,
   notificationScope,
   allowVerticalTool = false,
+  showArtistCosts = false,
 }: {
   children: React.ReactNode;
   venueName: string;
@@ -270,6 +274,7 @@ export function AppShell({
   homeHref: string;
   notificationScope?: string;
   allowVerticalTool?: boolean;
+  showArtistCosts?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [iosHomeScreen, setIosHomeScreen] = useState(false);
@@ -305,8 +310,8 @@ export function AppShell({
     };
   }, []);
   const pathname = usePathname();
-  const activeMenu = menuForPath(pathname);
-  const dock = staffMobileShortcuts(menus, activeMenu);
+  const activeMenu = staffNavigationForPath(pathname, showArtistCosts);
+  const dock = staffMobileShortcuts(menus, activeMenu, showArtistCosts);
   const screenTools = menus.includes("screens") ? [
     ...(allowVerticalTool ? [{ href:"/screens?tab=vertical", label:"Vertical Screens" }] : []),
     { href:"/screens?tab=trivia", label:"Trivia" },
@@ -359,7 +364,7 @@ export function AppShell({
       <aside className="flo-staff-desktop-rail hidden w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
         <Brand homeHref={homeHref} />
         <div className="min-h-0 flex-1 overflow-y-auto px-2">
-          <NavLinks menus={menus} screenTools={screenTools} />
+          <NavLinks menus={menus} screenTools={screenTools} showArtistCosts={showArtistCosts} />
         </div>
         <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
       </aside>
@@ -373,13 +378,13 @@ export function AppShell({
               <FlobamaLogo className="h-6 w-auto max-w-[106px]" />
             </Link>
             <div className="ml-auto flex min-w-0 items-center gap-1">
-              {activeMenu !== "cameras" && <p className="min-w-0 truncate text-sm font-semibold text-muted-foreground">{mobileSection(pathname)}</p>}
+              {activeMenu !== "cameras" && <p className="min-w-0 truncate text-sm font-semibold text-muted-foreground">{mobileSection(pathname, showArtistCosts)}</p>}
               {notificationScope && !iosHomeScreen && <StaffNotificationBell key={notificationScope} scope={notificationScope} pauseBackground={activeMenu==="cameras"} />}
             </div>
           </div>
         </header>
         <header className="flo-staff-desktop-bar hidden shrink-0 items-center justify-between gap-4 px-5 lg:flex">
-          <span className="truncate text-sm font-semibold text-foreground">{mobileSection(pathname)}</span>
+          <span className="truncate text-sm font-semibold text-foreground">{mobileSection(pathname, showArtistCosts)}</span>
           <span className="truncate text-xs text-muted-foreground">{venueName}</span>
         </header>
         <div ref={workspace} id="staff-workspace-content" tabIndex={-1}
@@ -410,13 +415,13 @@ export function AppShell({
                 <EllipsisIcon className="size-5 shrink-0" aria-hidden="true" />
                 <span>More</span>
               </SheetTrigger>
-              <SheetContent side="bottom" className="flo-staff-menu-sheet mx-auto max-h-[min(86dvh,46rem)] max-w-3xl gap-0 overflow-hidden rounded-t-2xl bg-sidebar p-0 text-sidebar-foreground [&_[data-slot=sheet-close]]:size-11">
+              <SheetContent side="bottom" className="flo-staff-menu-sheet mx-auto max-h-[min(86dvh,46rem)] max-w-3xl gap-0 overflow-hidden rounded-t-2xl p-0 text-sidebar-foreground [&_[data-slot=sheet-close]]:size-11">
                 <SheetHeader className="shrink-0 border-b border-sidebar-border px-4 py-4">
-                  <SheetTitle>Workspace</SheetTitle>
-                  <p className="truncate pr-12 text-xs text-sidebar-foreground/70">{roleLabel} · {venueName}</p>
+                  <SheetTitle className="text-sidebar-foreground">Workspace</SheetTitle>
+                  <p className="truncate pr-12 text-xs text-sidebar-foreground/75">{roleLabel} · {venueName}</p>
                 </SheetHeader>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
-                  <NavLinks menus={menus} screenTools={screenTools} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
+                  <NavLinks menus={menus} screenTools={screenTools} showArtistCosts={showArtistCosts} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
                 </div>
                 <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
               </SheetContent>

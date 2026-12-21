@@ -4,6 +4,8 @@ import { getStaffContext } from "@/lib/auth/staff";
 import { canViewBandCosts } from "@/lib/auth/band-costs";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { artistCostKey,artistCostTotals } from "@/lib/events/calendar-history";
+import { artistCostsByMonth, artistCostRanking, type DatedArtistCost } from "@/lib/events/artist-cost-charts";
+import { ArtistCostCharts } from "@/components/events/artist-cost-charts";
 import { confirmHistoryPayment } from "@/actions/calendar-history";
 import type { Database } from "@/lib/database.types";
 
@@ -41,7 +43,7 @@ export default async function CalendarHistory({searchParams}:{searchParams:Promi
   // linked show is enforced in the database, so the same payment counts once.
   const paidByEvent=new Map<string,number>();
   const archivedIds=new Set(data.flatMap(row=>row.linked_event_id?[row.linked_event_id]:[]));
-  const manualCosts:Array<{artist:string;calendarFeeCents:null;paidCents:number}>=[];
+  const manualCosts:DatedArtistCost[]=[];
   const chicagoDay=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"});
   for(let offset=0;;offset+=500){
     const response=await db.from("event_band_costs").select("event_id,paid_cents,events!inner(title,starts_at)")
@@ -53,22 +55,26 @@ export default async function CalendarHistory({searchParams}:{searchParams:Promi
       if(archivedIds.has(row.event_id)||!row.events)continue;
       const day=chicagoDay.format(new Date(row.events.starts_at));
       if((from&&day<from)||(to&&day>to)||(filter&&!artistCostKey(row.events.title).includes(filter)))continue;
-      manualCosts.push({artist:row.events.title,calendarFeeCents:null,paidCents:row.paid_cents});
+      manualCosts.push({artist:row.events.title,day,calendarFeeCents:null,paidCents:row.paid_cents});
     }
     if(response.data.length<500)break;
   }
   const paid=(row:History)=>row.linked_event_id?paidByEvent.get(row.linked_event_id)??null:row.paid_cents;
-  const totals=artistCostTotals([...manualCosts,...visible.flatMap(row=>row.artist_name||paid(row)!==null?[{
-    artist:row.artist_name??row.title,calendarFeeCents:row.calendar_fee_cents,paidCents:paid(row),
-  }]:[])]);
-  const paymentTotal=visible.reduce((sum,row)=>sum+(paid(row)??0),manualCosts.reduce((sum,row)=>sum+row.paidCents,0));
-  const feeTotal=visible.reduce((sum,row)=>sum+(row.calendar_fee_cents??0),0);
-  const paidCount=visible.filter(row=>paid(row)!==null).length+manualCosts.length;
+  const archivedFacts=visible.map(row=>({
+    artist:row.artist_name??row.title,hasArtist:Boolean(row.artist_name),day:row.local_day,
+    calendarFeeCents:row.calendar_fee_cents,paidCents:paid(row),
+  }));
+  const facts=[...manualCosts,...archivedFacts];
+  const totals=artistCostTotals([...manualCosts,...archivedFacts.filter(row=>row.hasArtist||row.paidCents!==null)]);
+  const months=artistCostsByMonth(facts);
+  const paymentTotal=facts.reduce((sum,row)=>sum+(row.paidCents??0),0);
+  const feeTotal=facts.reduce((sum,row)=>sum+(row.calendarFeeCents??0),0);
+  const paidCount=facts.filter(row=>row.paidCents!==null).length;
   const pageNumber=typeof p.page==="string"&&/^\d{1,4}$/.test(p.page)?Math.max(1,Math.min(Number(p.page),Math.ceil(visible.length/50))):1;
   const pageUrl=(page:number)=>"/programming/history?"+new URLSearchParams({range,...(from&&range==="custom"?{from}:{}),...(to?{to}:{}),...(q?{q}:{}),page:String(page)});
   return <main className="mx-auto w-full max-w-6xl space-y-4 pb-6">
     <header><Link href="/programming" className="text-sm text-primary">Show Schedule</Link>
-      <h1 className="mt-2 text-2xl font-semibold">Artist cost analytics</h1>
+      <h1 className="mt-2 text-2xl font-semibold">Artist Costs</h1>
       <p className="text-sm text-muted-foreground">Private calendar history. Calendar fees are not verified payments. Date ranges use the show date in Central time.</p>
     </header>
     <form method="get" className="flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
@@ -85,6 +91,7 @@ export default async function CalendarHistory({searchParams}:{searchParams:Promi
     </section>
     {p.payment==="saved"&&<p role="status">Payment confirmed.</p>}
     {p.payment==="invalid"&&<p role="alert">Could not confirm that payment. Verify the amount and try again.</p>}
+    <ArtistCostCharts months={months} ranking={artistCostRanking(totals)} />
     <section aria-label="Artist totals" className="space-y-2">
       <h2 className="text-lg font-semibold">By artist</h2>
       <ul className="divide-y rounded-xl border bg-card px-3">

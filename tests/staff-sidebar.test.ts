@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STAFF_MENUS, STAFF_MENU_IDS, menuForPath } from "@/lib/auth/menus";
-import { staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
+import { staffNavigationForPath, staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
 
 describe("staff sidebar presentation", () => {
   it("keeps every registered destination exactly once, with no URL changes", () => {
@@ -17,6 +17,20 @@ describe("staff sidebar presentation", () => {
       title, items.map(({ id }) => id),
     ])).toEqual([["Live operations", ["screens"]], ["Venue tools", ["settings"]]]);
     expect(staffSidebarSections([])).toEqual([]);
+  });
+
+  it("lists Artist Costs separately only when the staff shell authorizes it", () => {
+    const links = (enabled: readonly ("programming" | "artists")[], show: boolean) => staffSidebarSections(enabled, show)
+      .flatMap(({ items }) => items.map(({ id, href }) => [id, href]));
+    expect(links(["programming", "artists"], true)).toEqual([
+      ["programming", "/programming"], ["artistCosts", "/programming/history"], ["artists", "/artists"],
+    ]);
+    expect(links(["programming"], false)).toEqual([["programming", "/programming"]]);
+    expect(links(["artists"], true)).toEqual([["artists", "/artists"]]);
+    expect(staffNavigationForPath("/programming/history?range=all", true)).toBe("artistCosts");
+    expect(staffNavigationForPath("/programming/history", false)).toBe("programming");
+    expect(staffNavigationForPath("/programming/history-alt", true)).toBe("programming");
+    expect(staffNavigationForPath("/programming", true)).toBe("programming");
   });
 
   it("uses the same plain-language labels for nested routes", () => {

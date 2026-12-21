@@ -279,18 +279,18 @@
 
 /* Limit frosted surfaces to chrome (not live video, controls, or lists). */
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .flo-staff-phone-header, .flo-staff-phone-dock, .flo-staff-menu-sheet {
+  .flo-staff-phone-header, .flo-staff-phone-dock {
     background-color: color-mix(in srgb, var(--card) 87%, transparent);
     -webkit-backdrop-filter: blur(16px) saturate(125%);
     backdrop-filter: blur(16px) saturate(125%);
     box-shadow: 0 1px 0 color-mix(in srgb, var(--card) 45%, transparent) inset;
   }
-  .dark :is(.flo-staff-phone-header, .flo-staff-phone-dock, .flo-staff-menu-sheet) {
+  .dark :is(.flo-staff-phone-header, .flo-staff-phone-dock) {
     background-color: color-mix(in srgb, var(--card) 92%, transparent);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .flo-staff-phone-header, .flo-staff-phone-dock, .flo-staff-menu-sheet {
+  .flo-staff-phone-header, .flo-staff-phone-dock {
     background-color: var(--card);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -571,13 +571,29 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
   background: linear-gradient(105deg, rgb(125 191 221 / 23%), rgb(131 165 176 / 14%));
   box-shadow: inset 0 0 0 1px rgb(199 228 248 / 21%);
 }
+/* The portal sits outside the staff shell. Match the sheet's navigation
+   colors to its own glass surface instead of inheriting the dark rail palette. */
 .flo-staff-menu-sheet {
-  background-color: var(--popover);
-  border-color: color-mix(in srgb, var(--foreground) 19%, transparent);
+  --sidebar: #f4f8fc;
+  --sidebar-foreground: #182939;
+  --sidebar-accent: #dce9f3;
+  --sidebar-accent-foreground: #142337;
+  --sidebar-border: #71859a;
+  background-color: var(--sidebar);
+  border-color: var(--sidebar-border);
 }
+.dark .flo-staff-menu-sheet {
+  --sidebar: #202f41;
+  --sidebar-foreground: #edf5ff;
+  --sidebar-accent: #374e66;
+  --sidebar-accent-foreground: #fff;
+  --sidebar-border: #8b9db1;
+}
+.flo-staff-menu-sheet [data-slot="sheet-close"] { color: var(--sidebar-foreground); }
+.flo-staff-menu-sheet [data-slot="sheet-close"]:hover { background-color: var(--sidebar-accent); }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .flo-staff-menu-sheet {
-    background-color: color-mix(in srgb, var(--popover) 87%, transparent);
+    background-color: color-mix(in srgb, var(--sidebar) 95%, transparent);
     -webkit-backdrop-filter: blur(20px) saturate(135%);
     backdrop-filter: blur(20px) saturate(135%);
   }
@@ -591,7 +607,7 @@ body:has(.flo-room-cam-console) .flo-assistant-floater { display: none; }
     --flo-glass-panel: #1c2b3b;
     --card: #1c2b3b;
   }
-  .flo-staff-menu-sheet { background: var(--popover); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .flo-staff-menu-sheet { background: var(--sidebar); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* Desktop web is one framed workspace, not separate floating widgets. */

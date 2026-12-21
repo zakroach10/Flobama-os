@@ -17,3 +17,12 @@ it("only shows authorized pages and keeps external tools under More",()=>{
   expect(staffMobileShortcuts(["spoton"],"spoton")).toEqual({entries:[],moreSelected:true});
   expect(staffMobileShortcuts(["server"],"server").entries.map(x=>x.href)).toEqual(["/server"]);
 });
+
+it("highlights More for Artist Costs without displacing or selecting Schedule", () => {
+  const menus = ["dashboard", "programming"] as const;
+  expect(staffMobileShortcuts(menus, "artistCosts", true)).toMatchObject({
+    entries: [{ id: "dashboard" }, { id: "programming" }],
+    moreSelected: true,
+  });
+  expect(staffMobileShortcuts(menus, "artistCosts", false).moreSelected).toBe(false);
+});
