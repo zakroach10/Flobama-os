@@ -26,7 +26,7 @@ export function artistCostsByMonth(rows: readonly DatedArtistCost[]) {
 }
 
 export function artistCostRanking(totals: ReturnType<typeof artistCostTotals>) {
-  const metric = totals.some(row => row.confirmedCount > 0) ? "paid" : "listed";
+  const metric: "paid" | "listed" = totals.some(row => row.confirmedCount > 0) ? "paid" : "listed";
   const entries = totals.flatMap(row => {
     const count = metric === "paid" ? row.confirmedCount : row.feeCount;
     const cents = metric === "paid" ? row.confirmedPaid : row.calendarFees;
