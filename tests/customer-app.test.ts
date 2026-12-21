@@ -5,7 +5,7 @@ import { buildFixtureCatalog, SEEDED_MERCH } from "@/lib/customer/fixtures";
 import { dollarsToCents, formatUsd, priceCart } from "@/lib/customer/money";
 import { mapShow, publicHttpUrl, showHasOnlyPublicKeys } from "@/lib/customer/public-map";
 import { verifyTimestampedSignature } from "@/lib/customer/signatures";
-import { getLiveState, hlsFromPlaybackId, parsePlaybackId, type MuxEnv } from "@/lib/customer/stream";
+import { getLiveState, hlsFromPlaybackId, inspectGuestStageStream, muxEnvFromProcess, parsePlaybackId, type MuxEnv } from "@/lib/customer/stream";
 import { classifyStripeSecret, stripeCheckoutForm } from "@/lib/customer/stripe";
 import { completeCheckout, memoryOrderStore, prepareCheckout, resetMemoryOrders } from "@/lib/customer/checkout";
 
@@ -254,6 +254,38 @@ describe("live stream", () => {
     expect(preview.live).toBe(true);
     expect(preview.preview).toBe(true);
     expect(preview.playbackUrl).toContain(".m3u8");
+  });
+
+  it("never enables the demo video in production", async () => {
+    const env = muxEnvFromProcess({ NODE_ENV: "production", CUSTOMER_STREAM_FIXTURE: "live" });
+    const status = await inspectGuestStageStream(env);
+    expect(status).toMatchObject({ connection: "not_configured", state: { live: false, preview: false, playbackUrl: null } });
+  });
+
+  it("will not expose signed playback or a different stream or replay picked by configuration", async () => {
+    const env = blankMux({ tokenId: "id", tokenSecret: "secret", liveStreamId: "stage" });
+    const read = (policies: { id: string; policy: string }[]) => async () =>
+      new Response(JSON.stringify({ data: { status: "active", playback_ids: policies } }));
+    const candidates = [{ id: "secretPlayback", policy: "signed" }, { id: "guestPlayback", policy: "public" }];
+    expect(await inspectGuestStageStream({ ...env, playbackId: "otherReplay" }, read(candidates))).toMatchObject({
+      connection: "playback_not_public", state: { live: false, playbackUrl: null },
+    });
+    expect(await inspectGuestStageStream(env, read(candidates.slice(0, 1)))).toMatchObject({
+      connection: "playback_not_public", state: { live: false, playbackUrl: null },
+    });
+    expect(await inspectGuestStageStream(env, read(candidates))).toMatchObject({
+      connection: "live", state: { live: true, playbackUrl: hlsFromPlaybackId("guestPlayback") },
+    });
+  });
+
+  it("fails closed instead of retaining a live URL if Mux cannot be reached", async () => {
+    const env = blankMux({ tokenId: "id", tokenSecret: "secret", liveStreamId: "stage" });
+    const result = await inspectGuestStageStream(env, async (_url, init) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(init?.redirect).toBe("error");
+      return new Response(null, { status: 503 });
+    });
+    expect(result).toMatchObject({ connection: "unavailable", state: { live: false, playbackUrl: null } });
   });
 
   it("shows Live now only when Mux reports an active stream", async () => {

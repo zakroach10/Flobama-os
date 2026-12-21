@@ -8,26 +8,16 @@ This change does **not** apply the database migration to the production Supabase
 
 ### 1. Mux (live video)
 
-Sign up at [mux.com](https://mux.com). Pick a plan that includes live streaming. You do not need YouTube or Facebook.
+Use a Mux account with live streaming enabled. Keep guest playback on a dedicated stage feed; do not use Room Cam, its TURN relay, or a raw PTZ camera feed.
 
-In the Mux dashboard:
+1. Create a Mux Video read-only API token for the app server and a dedicated FloBama stage live stream. Use public **live playback**. If launching live-only, do not assign a public playback ID to the separate recording assets and leave the replay webhook unset. Mux records live broadcasts, so monitor storage and follow the venue’s replay retention policy.
+2. Set `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`, and `MUX_LIVE_STREAM_ID` on the server. `MUX_PLAYBACK_ID` is optional; if set it must be a public ID on that exact live stream. Do not copy the encoder key to the server, app, Git, or chat.
+3. On the booth Mac in Ecamm, add a distinct Custom RTMP destination called **FloBama App**. Server: `rtmps://global-live.mux.com:443/app`. Paste the dedicated Mux stream key into Ecamm. Use the finished Program, including your existing mix; do not use Preview or Source NDI Output. Existing Facebook/YouTube destinations need not be replaced. Do not change destinations while on air.
+4. First test off-show with a slate and cleared audio. Check **Beta → Customer App → Live stream** and the iPhone guest Live tab off venue Wi-Fi. Confirm picture and audio, then stop the encoder and confirm the tab returns to its offline state after Mux’s reconnect window. Verify existing booth destinations still behave normally.
 
-1. Create an access token with **Mux Video** read access. Copy the token id and token secret once.
-2. Create a live stream.
-   - Latency: standard is fine for a venue stream.
-   - Playback policy: **public**. The app plays `https://stream.mux.com/{PLAYBACK_ID}.m3u8`. Signed playback is not wired.
-3. Copy the live stream id and the public playback id.
-4. Add a webhook endpoint:
-   - URL: `https://admin.flobamadowntown.com/api/webhooks/mux`
-   - Event: `video.asset.ready`
-   - Copy the signing secret.
+This path does not require NDI. If a second computer must handle the upload, Ecamm’s Program NDI output can feed a dedicated encoder on the trusted booth network, which then sends the same RTMPS stream to Mux. Do not expose NDI over the internet.
 
-On the booth Mac, in Ecamm Live or OBS:
-
-- Server: `rtmp://global-live.mux.com:5222/app`
-- Stream key: the key Mux shows on that live stream. Keep it on the booth Mac only. Do not put it in the app, in git, or in Supabase.
-
-When Ecamm or OBS is streaming, Mux reports the live stream as `active` and the app shows **Live now**. When the encoder stops, the app shows the offline state and does not keep playing the last video as if it were live. After the stream ends, Mux creates an asset and the webhook saves a **draft** recording under Staff → Customer app → Recordings. Publish it and attach the show and artist before guests can watch it.
+If the venue later elects to offer replays, configure the separate replay playback and the `video.asset.ready` webhook at `https://admin.flobamadowntown.com/api/webhooks/mux`. Public replay IDs can be shared outside the app, even before an imported item is published in the app. Treat replay access and the app’s draft state as two different controls.
 
 ### 2. Stripe (merch, test mode only)
 

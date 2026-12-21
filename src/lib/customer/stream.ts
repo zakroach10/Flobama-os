@@ -18,7 +18,7 @@ export function muxEnvFromProcess(env: NodeJS.ProcessEnv = process.env): MuxEnv 
     tokenSecret: env.MUX_TOKEN_SECRET?.trim() ?? "",
     liveStreamId: env.MUX_LIVE_STREAM_ID?.trim() ?? "",
     playbackId: env.MUX_PLAYBACK_ID?.trim() ?? "",
-    fixture: env.CUSTOMER_STREAM_FIXTURE?.trim() ?? "",
+    fixture: env.NODE_ENV === "production" || env.VERCEL_ENV === "production" ? "" : env.CUSTOMER_STREAM_FIXTURE?.trim() ?? "",
     webhookSecret: env.MUX_WEBHOOK_SECRET?.trim() ?? "",
   };
 }
@@ -52,71 +52,66 @@ type MuxLiveResponse = {
 
 const OFFLINE = "The stage is quiet right now. Check the schedule for the next show.";
 
-export async function getLiveState(env: MuxEnv, fetchImpl: typeof fetch = fetch): Promise<LiveState> {
+export type GuestStageConnection = "not_configured" | "test_preview" | "idle" | "disabled" | "live" | "unavailable" | "playback_not_public";
+type GuestStageStatus = { state: LiveState; connection: GuestStageConnection };
+
+const offline = (connection: GuestStageConnection, message = OFFLINE): GuestStageStatus => ({
+  connection,
+  state: { provider: "mux", live: false, playbackUrl: null, preview: false, message },
+});
+
+export async function inspectGuestStageStream(env: MuxEnv, fetchImpl: typeof fetch = fetch): Promise<GuestStageStatus> {
   if (!muxConfigured(env)) {
     if (env.fixture === "live") {
       return {
-        provider: "mux",
-        live: true,
-        playbackUrl: MUX_FIXTURE_PLAYBACK,
-        preview: true,
-        message: "Preview stream. Connect Mux to show the FloBama stage.",
+        connection: "test_preview",
+        state: {
+          provider: "mux", live: true, playbackUrl: MUX_FIXTURE_PLAYBACK, preview: true,
+          message: "Test video. This is not the FloBama stage.",
+        },
       };
     }
-    return {
-      provider: "mux",
-      live: false,
-      playbackUrl: null,
-      preview: true,
-      message: OFFLINE,
-    };
+    return offline("not_configured");
   }
 
   try {
     const auth = Buffer.from(`${env.tokenId}:${env.tokenSecret}`).toString("base64");
     const response = await fetchImpl(
       `https://api.mux.com/video/v1/live-streams/${encodeURIComponent(env.liveStreamId)}`,
-      { headers: { Authorization: `Basic ${auth}`, Accept: "application/json" } },
+      {
+        headers: { Authorization: `Basic ${auth}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(4_500), cache: "no-store", redirect: "error",
+      },
     );
-    if (!response.ok) {
-      return {
-        provider: "mux",
-        live: false,
-        playbackUrl: null,
-        preview: false,
-        message: "Live video is unavailable right now.",
-      };
-    }
-    const body = (await response.json()) as MuxLiveResponse;
-    const playbackId =
-      env.playbackId ||
-      body.data?.playback_ids?.find((row) => row.policy === "public")?.id ||
-      body.data?.playback_ids?.[0]?.id ||
-      "";
-    if (body.data?.status === "active" && playbackId) {
-      return {
-        provider: "mux",
-        live: true,
-        playbackUrl: hlsFromPlaybackId(playbackId),
-        preview: false,
-        message: "Live from the FloBama stage.",
-      };
-    }
-  } catch {
-    return {
-      provider: "mux",
-      live: false,
-      playbackUrl: null,
-      preview: false,
-      message: "Live video is unavailable right now.",
-    };
-  }
+    if (!response.ok) return offline("unavailable", "Live video is unavailable right now.");
 
-  return {
-    provider: "mux",
-    live: false,
-    playbackUrl: null,
-    preview: false,
-    message: OFFLINE,
-  };
+    const { data } = await response.json() as MuxLiveResponse;
+    if (!data || !["active", "idle", "disabled"].includes(data.status ?? "")) {
+      return offline("unavailable", "Live video is unavailable right now.");
+    }
+
+    // Never promote a signed playback ID, a replay asset or an unrelated stream
+    // to the guest feed. An explicit playback ID must be on this live input.
+    const publicIds = Array.isArray(data.playback_ids)
+      ? data.playback_ids.flatMap((row) =>
+        row?.policy === "public" && typeof row.id === "string" && /^[A-Za-z0-9]{8,120}$/.test(row.id) ? [row.id] : [])
+      : [];
+    const playbackId = env.playbackId ? publicIds.find((id) => id === env.playbackId) : publicIds[0];
+    if (!playbackId) return offline("playback_not_public", "Live video is unavailable right now.");
+    if (data.status === "disabled") return offline("disabled");
+    if (data.status !== "active") return offline("idle");
+    return {
+      connection: "live",
+      state: {
+        provider: "mux", live: true, playbackUrl: hlsFromPlaybackId(playbackId), preview: false,
+        message: "Live from the FloBama stage.",
+      },
+    };
+  } catch {
+    return offline("unavailable", "Live video is unavailable right now.");
+  }
+}
+
+export async function getLiveState(env: MuxEnv, fetchImpl: typeof fetch = fetch): Promise<LiveState> {
+  return (await inspectGuestStageStream(env, fetchImpl)).state;
 }
