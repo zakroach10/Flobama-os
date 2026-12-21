@@ -23,7 +23,8 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="show/[id]" options={{ title: "Show" }} />
               <Stack.Screen name="artist/[id]" options={{ title: "Artist" }} />
-              <Stack.Screen name="recording/[id]" options={{ title: "Recording" }} />
+              <Stack.Screen name="recordings" options={{ title: "Replays" }} />
+              <Stack.Screen name="recording/[id]" options={{ title: "Watch replay" }} />
               <Stack.Screen name="checkout" options={{ title: "Checkout" }} />
             </Stack>
           </View>

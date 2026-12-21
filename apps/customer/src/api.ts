@@ -81,6 +81,13 @@ export type PublicOrder = {
   mode: "test" | "stripe";
 };
 
+export class CustomerApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = "CustomerApiError";
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {
     ...init,
@@ -92,7 +99,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const body = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) {
-    throw new Error(body.error || "FloBama is unavailable right now.");
+    throw new CustomerApiError(body.error || "FloBama is unavailable right now.", response.status);
   }
   return body;
 }
@@ -106,8 +113,10 @@ export const api = {
     request<{ sample: boolean; artist: Artist; shows: Show[]; recordings: Recording[] }>(`/api/public/v1/customer/artists/${id}`),
   menu: () => request<{ sample: boolean; specials: Special[]; items: MenuItem[] }>("/api/public/v1/customer/menu"),
   merch: () => request<{ sample: boolean; products: Merch[] }>("/api/public/v1/customer/merch"),
-  recordings: () => request<{ sample: boolean; recordings: Recording[] }>("/api/public/v1/customer/recordings"),
-  recording: (id: string) => request<{ sample: boolean; recording: Recording }>(`/api/public/v1/customer/recordings/${id}`),
+  recordings: (signal?: AbortSignal) =>
+    request<{ sample: boolean; recordings: Recording[] }>("/api/public/v1/customer/recordings", { signal }),
+  recording: (id: string, signal?: AbortSignal) =>
+    request<{ sample: boolean; recording: Recording }>(`/api/public/v1/customer/recordings/${encodeURIComponent(id)}`, { signal }),
   checkout: (body: { email: string; items: { productId: string; quantity: number }[]; idempotencyKey: string }) =>
     request<{ mode: "test" | "stripe"; checkoutUrl: string; accessToken: string; order: PublicOrder }>(
       "/api/public/v1/customer/checkout",

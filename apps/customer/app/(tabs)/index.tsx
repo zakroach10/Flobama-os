@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { api, type LiveState, type Show, type Special } from "../../src/api";
 import { LivePlayer } from "../../src/LivePlayer";
+import { ReplaysEntry } from "../../src/ReplayCard";
 import { colors, formatWhen } from "../../src/theme";
 import { BrandHeader, Card, ErrorText, Muted, SampleNote, Screen, Title } from "../../src/ui";
 
@@ -58,6 +59,7 @@ export default function LiveScreen() {
         </Card>
       )}
       {live?.message && live.live ? <Muted>{live.message}</Muted> : null}
+      <ReplaysEntry />
       {tonight ? (
         <Card onPress={() => router.push(`/show/${tonight.id}`)}>
           <Text style={styles.kicker}>Next up</Text>
