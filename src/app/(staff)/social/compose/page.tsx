@@ -47,8 +47,8 @@ export default async function SocialComposePage({
       <div>
         <h2 className="text-lg font-semibold">Compose week graphic</h2>
         <p className="text-sm text-muted-foreground">
-          {week.rangeLabel} lineup. Choose the size and style, add any closed dates,
-          then download it{connected ? " or send it to HighLevel" : ""}.
+          {week.rangeLabel} lineup. Choose the size and style, then add holidays, closed dates, or extra events
+          before downloading it{connected ? " or send it to HighLevel" : ""}.
         </p>
       </div>
       {connected && !accountResult.available ? (

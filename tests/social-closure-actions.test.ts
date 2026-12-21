@@ -68,6 +68,19 @@ describe("authorized closure graphic preparation", () => {
     expect(await createWeekSocialPostAction({ ...draft, lineupEdits: [edit], lineupWeek: "2026-12-13" })).toMatchObject({ ok: false });
     expect(mocks.post).toHaveBeenCalledTimes(1);
   });
+  it("preserves extra artwork entries when scheduling, without using HighLevel during preparation", async () => {
+    const additions = [{ kind: "event", dateKey: "2026-12-26", label: "Holiday Karaoke", time: "20:00" }];
+    const prepared = await prepareWeekSocialClosuresAction({ ...input, closures: [], additions });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) throw new Error(prepared.message);
+    expect(prepared.spec.additions).toEqual(additions);
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(await createWeekSocialPostAction({ ...draft, status: "scheduled", accountIds: ["account-1"],
+      scheduleDate: "2026-12-25T17:00:00Z", closureToken: prepared.token })).toMatchObject({ ok: true });
+    const media = mocks.post.mock.lastCall![0].media;
+    expect(readSocialClosureToken(new URL(media[0].url).searchParams.get("closures"))?.additions).toEqual(additions);
+  });
+
   it("only prepares the graphic; HighLevel is contacted only by explicit draft/send and the token is checked again", async () => {
     const prepared = await prepareWeekSocialClosuresAction(input);
     expect(prepared.ok).toBe(true);

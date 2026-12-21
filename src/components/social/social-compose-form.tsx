@@ -19,7 +19,8 @@ import {
   weekSocialExportPath, weekSocialFormat, weekSocialPages, weekSocialFormatOptionLabel, weekSocialHeadline, weekSocialTemplate,
   type WeekSocialFormatId, type WeekSocialHeadlineId, type WeekSocialTemplateId,
 } from "@/lib/screens/social";
-import { SOCIAL_CLOSURE_MAX_LABEL, withSocialClosures, type SocialClosure, type SocialClosureDate } from "@/lib/screens/social-closures";
+import { withSocialArtworkEntries, type SocialArtworkAddition, type SocialClosureDate, type SocialClosureSpec } from "@/lib/screens/social-closures";
+import { SocialArtworkEntries, type SocialArtworkDraft } from "@/components/social/social-artwork-entries";
 import { SocialLineupEditor } from "@/components/social/social-lineup-editor";
 import { socialLineupForPage, type SocialLineupEdit } from "@/lib/screens/social-lineup";
 import type { WeekSlideDay } from "@/lib/screens/week";
@@ -50,10 +51,10 @@ export function SocialComposeForm({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [preparing, startPrepare] = useTransition();
-  const [closures, setClosures] = useState<SocialClosure[]>([]);
-  const [prepared, setPrepared] = useState<{ fingerprint: string; token: string } | null>(null);
-  const [closureFeedback, setClosureFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [artwork, setArtwork] = useState<{ entries: SocialArtworkDraft[]; token: string | null; spec: SocialClosureSpec | null }>(
+    { entries: [], token: null, spec: null },
+  );
   const defaults = useMemo(() => defaultSelectedAccountIds(accounts), [accounts]);
   const [selected, setSelected] = useState<string[]>(defaults);
   const [summary, setSummary] = useState(DEFAULT_WEEK_SOCIAL_CAPTION);
@@ -66,12 +67,9 @@ export function SocialComposeForm({
   const canSendFormat = canSend && formatId !== "story";
   const [status, setStatus] = useState<"draft" | "scheduled" | "published">("draft");
   const [scheduleLocal, setScheduleLocal] = useState("");
-  const fingerprint = JSON.stringify(closures);
-  const applied = prepared?.fingerprint === fingerprint ? prepared : null;
-  const closureToken = applied?.token;
-  const needsApply = closures.length > 0 && !applied;
-  const pages = useMemo(() => weekSocialPages(applied ? withSocialClosures(days, closures) : days, format, appearance.textSize),
-    [appearance.textSize, applied, closures, days, format]);
+  const closureToken = artwork.token ?? undefined;
+  const pages = useMemo(() => weekSocialPages(artwork.spec ? withSocialArtworkEntries(days, artwork.spec) : days, format, appearance.textSize),
+    [appearance.textSize, artwork.spec, days, format]);
   const pageCount = pages.length;
 
   const mediaPreviewUrls = useMemo(
@@ -86,29 +84,29 @@ export function SocialComposeForm({
     setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   }
 
-  function applyClosedDates() {
-    setClosureFeedback(null);
-    startPrepare(async () => {
-      try {
-        const result = await prepareWeekSocialClosuresAction({ weekStart, closures, formatId });
-        if (!result.ok) { setClosureFeedback({ ok: false, message: result.message }); return; }
-        setPrepared({ fingerprint, token: result.token });
-        setClosureFeedback({ ok: true, message: "Closed dates added to this graphic." });
-      } catch {
-        setClosureFeedback({ ok: false, message: "Could not prepare the closure graphic. Try again." });
-      }
-    });
-  }
-
-  function toggleClosedDate(dateKey: string) {
-    setClosureFeedback(null);
-    setClosures((current) => current.some((item) => item.dateKey === dateKey)
-      ? current.filter((item) => item.dateKey !== dateKey)
-      : [...current, { dateKey, label: "" }].sort((a, b) => a.dateKey.localeCompare(b.dateKey)));
+  async function saveArtworkEntries(entries: SocialArtworkDraft[]) {
+    if (!entries.length) {
+      setArtwork({ entries: [], token: null, spec: null });
+      return { ok: true };
+    }
+    setPreparing(true);
+    try {
+      const closures = entries.filter((item) => item.kind === "closed").map(({ dateKey, label }) => ({ dateKey, label }));
+      const additions = entries.flatMap<SocialArtworkAddition>(({ kind, dateKey, label, time }) => kind === "closed"
+        ? [] : [{ kind, dateKey, label, ...(time ? { time } : {}) }]);
+      const result = await prepareWeekSocialClosuresAction({ weekStart, closures, additions, formatId });
+      if (!result.ok) return result;
+      setArtwork({ entries, token: result.token, spec: result.spec });
+      return { ok: true };
+    } catch {
+      return { ok: false, message: "Could not update the graphic. Try again." };
+    } finally {
+      setPreparing(false);
+    }
   }
 
   function submit() {
-    if (!canSendFormat || needsApply || preparing) return;
+    if (!canSendFormat || preparing) return;
     startTransition(async () => {
       const scheduleDate =
         status === "scheduled" && scheduleLocal
@@ -189,55 +187,12 @@ export function SocialComposeForm({
           ) : null}
         </fieldset>
 
-        <div id="edit-lineup"><SocialLineupEditor days={days} disabled={preparing || pending} onApply={setLineupEdits} /></div>
-
-        <details className="rounded-xl border bg-card px-4 py-2">
-          <summary className="min-h-10 cursor-pointer py-2 text-sm font-medium">
-            Closed dates or holiday closures{closures.length > 0 ? ` (${closures.length})` : ""}
-          </summary>
-          <fieldset disabled={preparing || pending} className="space-y-3 pb-3">
-            <p className="text-sm text-muted-foreground">
-              Marks dates as closed on this graphic only. It won’t change your shows or venue hours.
-              Any reason you enter will be visible on the graphic.
-            </p>
-            {closureDates.length === 0 ? <p className="text-sm text-muted-foreground">The show schedule is unavailable.</p> : (
-              <ul className="space-y-1">
-                {closureDates.map((day) => {
-                  const closure = closures.find((item) => item.dateKey === day.dateKey);
-                  return (
-                    <li key={day.dateKey} className="rounded-lg border px-3 py-1">
-                      <label className="flex min-h-10 items-center gap-2 text-sm">
-                        <input type="checkbox" checked={Boolean(closure)} disabled={day.hasShows}
-                          onChange={() => toggleClosedDate(day.dateKey)} />
-                        <span>{day.label}</span>
-                        {day.hasShows ? <span className="text-xs text-muted-foreground">Show scheduled</span> : null}
-                      </label>
-                      {closure ? (
-                        <label className="mb-2 block text-xs font-medium">
-                          Optional reason for {day.label}
-                          <Input value={closure.label} maxLength={SOCIAL_CLOSURE_MAX_LABEL}
-                            className="mt-1" placeholder="e.g. Christmas Day"
-                            onChange={(event) => {
-                              const label = event.target.value;
-                              setClosureFeedback(null);
-                              setClosures((current) => current.map((item) => item.dateKey === day.dateKey ? { ...item, label } : item));
-                            }} />
-                        </label>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <Button type="button" variant="outline" disabled={!needsApply || pending || preparing} onClick={applyClosedDates}>
-              {preparing ? "Updating graphic…" : "Apply closed dates"}
-            </Button>
-            {closureFeedback ? (
-              <p className={cn("text-sm", !closureFeedback.ok && "text-destructive")}
-                role={closureFeedback.ok ? "status" : "alert"}>{closureFeedback.message}</p>
-            ) : null}
-          </fieldset>
-        </details>
+        <div id="edit-lineup">
+          <SocialLineupEditor days={days} disabled={preparing || pending} onApply={setLineupEdits}>
+            <SocialArtworkEntries dates={closureDates} entries={artwork.entries} onSave={saveArtworkEntries}
+              disabled={preparing || pending} />
+          </SocialLineupEditor>
+        </div>
 
         {canSendFormat ? <>
         <div className="space-y-2">
@@ -305,20 +260,20 @@ export function SocialComposeForm({
         </> : null}
         <div className="flex flex-wrap gap-2">
           {canSendFormat ? (
-            <Button type="button" disabled={pending || preparing || needsApply} onClick={submit}>
+            <Button type="button" disabled={pending || preparing} onClick={submit}>
               {submitLabel}
             </Button>
           ) : null}
-          {!needsApply ? <a className={cn(buttonVariants({ variant: "outline" }))} href={previewHref} download>
+          <a className={cn(buttonVariants({ variant: "outline" }))} href={previewHref} download>
             {pageCount > 1 ? "Download page 1" : "Download PNG"}
-          </a> : <p className="self-center text-sm text-muted-foreground">Apply closed dates to update the graphic.</p>}
+          </a>
         </div>
       </div>
 
       <aside className="space-y-3">
         <h2 className="text-sm font-medium">Graphic preview</h2>
-        {needsApply ? <p className="text-sm text-muted-foreground">Apply closed dates to update the preview.</p> : (
-          <ul className="space-y-3">
+        {preparing && <p className="text-xs text-muted-foreground" role="status">Updating graphic…</p>}
+        <ul className="space-y-3">
             {mediaPreviewUrls.map((url, index) => (
               <li key={url} className="overflow-hidden rounded-lg border bg-card">
                 <a href={url} target="_blank" rel="noreferrer" className="block">
@@ -334,8 +289,7 @@ export function SocialComposeForm({
                 ) : null}
               </li>
             ))}
-          </ul>
-        )}
+        </ul>
         {canSendFormat ? <p className="text-xs text-muted-foreground">
           Save a draft to review in HighLevel before it goes live.
         </p> : null}

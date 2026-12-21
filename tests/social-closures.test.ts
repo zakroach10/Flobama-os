@@ -9,6 +9,8 @@ import {
   socialClosureDates,
   socialClosureWeekStart,
   withSocialClosures,
+  withSocialArtworkEntries,
+  type SocialArtworkAddition,
 } from "@/lib/screens/social-closures";
 import { weekSocialExportPath, weekSocialFormat, weekSocialPages } from "@/lib/screens/social";
 import { socialPosterRows } from "@/lib/screens/social-poster";
@@ -82,6 +84,55 @@ describe("weekly graphic closure rows", () => {
         formatId: FORMAT.id, templateId: "night", page: index + 1, closureToken: token,
       }));
     }
+  });
+
+  it("keeps an added holiday, closure and timed event on the signed graphic and not on the original schedule", async () => {
+    const additions: SocialArtworkAddition[] = [
+      { kind: "holiday", dateKey: "2026-12-25", label: "Christmas Day" },
+      { kind: "event", dateKey: "2026-12-26", label: "Maker Pop-up", time: "17:30" },
+    ];
+    const spec = { ...SPEC, additions };
+    vi.stubEnv("SOCIAL_GRAPHIC_SIGNING_SECRET", "local-test-key");
+    try {
+      const token = issueSocialClosureToken(spec)!;
+      expect(readSocialClosureToken(token)).toEqual(spec);
+      const day: WeekSlideDay = { dateKey: "2026-12-26", weekday: "Saturday", dateLabel: "Dec 26",
+        events: [{ id: "scheduled-band", name: "Band from Show Schedule", time: "7:00 PM", artists: [],
+          ticketed: false, coverCharge: null, featured: false }],
+      };
+      const rows = socialPosterRows(withSocialArtworkEntries([day], spec));
+      expect(rows.map(({ name, time }) => [name, time])).toEqual([
+        ["CHRISTMAS DAY", ""], ["CLOSED · CHRISTMAS DAY", ""],
+        ["BAND FROM SHOW SCHEDULE", "7:00 PM"], ["MAKER POP-UP", "5:30 PM"],
+      ]);
+      expect(day.events).toHaveLength(1);
+      mocks.list.mockResolvedValue({ events: [], error: null });
+      const base = "https://example.org" + weekSocialExportPath({ formatId: FORMAT.id, closureToken: token });
+      const response = await GET(new Request(base));
+      expect(response.headers.get("Content-Type")).toBe("image/png");
+      const png = Buffer.from(await response.arrayBuffer());
+      expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+      expect(mocks.list.mock.lastCall?.[2].toISOString()).toBe("2026-12-20T06:00:00.000Z");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 20_000);
+
+  it("rejects unknown entry types, oversized or repeated text, out-of-week dates, invalid times and events on closures", () => {
+    const extra: SocialArtworkAddition = { kind: "event", dateKey: "2026-12-26", label: "Maker Pop-up", time: "17:30" };
+    expect(parseSocialClosureSpec({ ...SPEC, closures: [], additions: [extra] })).toMatchObject({ additions: [extra] });
+    for (const additions of [
+      [{ ...extra, dateKey: CLOSED.dateKey }],
+      [{ ...extra, kind: "unknown" }],
+      [{ ...extra, dateKey: "2026-12-28" }],
+      [{ ...extra, kind: "holiday" }],
+      [{ ...extra, time: "25:00" }],
+      [{ ...extra, label: "A".repeat(57) }],
+      [{ ...extra, label: "本".repeat(40) }],
+      [{ ...extra, label: "hidden\u202emark" }],
+      [extra, { ...extra, label: " maker pop-up " }],
+      Array.from({ length: 7 }, (_, index) => ({ ...extra, label: `Show ${index}` })),
+    ]) expect(parseSocialClosureSpec({ ...SPEC, additions })).toBeNull();
   });
 
   it("renders the signed graphic as a real PNG for the anchored week", async () => {

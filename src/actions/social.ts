@@ -25,7 +25,7 @@ import {
   socialClosureConflict,
   socialClosureWeekInstant,
   socialClosureWeekStart,
-  withSocialClosures,
+  withSocialArtworkEntries,
   type SocialClosureSpec,
 } from "@/lib/screens/social-closures";
 
@@ -56,19 +56,20 @@ async function loadClosurePages(spec: SocialClosureSpec) {
   const conflict = socialClosureConflict(spec, schedule.events);
   if (conflict) return { ok: false as const, message: `${conflict.label} still has a published show. Update that show before marking the date closed.` };
   const week = buildWeekSlidePayload(schedule.events, instant);
-  const days = withSocialClosures(week.days, spec.closures);
+  const days = withSocialArtworkEntries(week.days, spec);
   return { ok: true as const, designPageCounts: weekSocialDesignPageCounts(days), days };
 }
 
 export async function prepareWeekSocialClosuresAction(input: {
   weekStart: string;
   closures: { dateKey: string; label: string }[];
+  additions?: unknown;
   formatId: string;
 }) {
   const access = await staffForSocial();
   if (!access.ok) return access;
   const spec = parseSocialClosureSpec(input);
-  if (!spec) return { ok: false as const, message: "Select unique dates in this week and use short closure labels." };
+  if (!spec) return { ok: false as const, message: "Select dates in this week and use short, distinct labels. Don’t add an event to a closed date." };
   if (spec.weekStart !== socialClosureWeekStart()) {
     return { ok: false as const, message: "A new week has started. Refresh the composer to select its dates." };
   }
@@ -76,8 +77,8 @@ export async function prepareWeekSocialClosuresAction(input: {
   const prepared = await loadClosurePages(spec);
   if (!prepared.ok) return prepared;
   const token = issueSocialClosureToken(spec);
-  if (!token) return { ok: false as const, message: "Closure graphics aren’t available right now. Ask an administrator to check the Social settings." };
-  return { ok: true as const, token, pageCount: prepared.designPageCounts.standard[formatId], pageCountByFormat: prepared.designPageCounts.standard, designPageCounts: prepared.designPageCounts };
+  if (!token) return { ok: false as const, message: "Graphic additions aren’t available right now. Ask an administrator to check the Social settings." };
+  return { ok: true as const, token, spec, pageCount: prepared.designPageCounts.standard[formatId], pageCountByFormat: prepared.designPageCounts.standard, designPageCounts: prepared.designPageCounts };
 }
 
 export async function createWeekSocialPostAction(input: {
@@ -127,7 +128,7 @@ export async function createWeekSocialPostAction(input: {
   let lineupWeek: string | undefined;
   const closureSpec = input.closureToken === undefined ? null : readSocialClosureToken(input.closureToken);
   if (input.closureToken !== undefined && !closureSpec) {
-    return { ok: false, message: "Apply the closed dates to the graphic again before sending." };
+    return { ok: false, message: "Save your graphic entries again before sending." };
   }
   if (lineupEdits.length) {
     lineupWeek = input.lineupWeek;

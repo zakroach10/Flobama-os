@@ -15,7 +15,7 @@ import {
   weekSocialTemplate,
 } from "@/lib/screens/social";
 import { readSocialClosureToken } from "@/lib/screens/social-closure-token";
-import { socialClosureConflict, socialClosureWeekInstant, withSocialClosures, type SocialClosureSpec } from "@/lib/screens/social-closures";
+import { socialClosureConflict, socialClosureWeekInstant, withSocialArtworkEntries, type SocialClosureSpec } from "@/lib/screens/social-closures";
 import { WeekSocialOgGraphic } from "@/lib/screens/week-social-image";
 import { buildWeekSlidePayload } from "@/lib/screens/week";
 import { createAnonSupabaseClient } from "@/lib/supabase/anon";
@@ -117,7 +117,7 @@ async function loadLiveWeek(closureSpec: SocialClosureSpec | null, lineupWeek: s
   if (!closureSpec) return week;
   const conflict = socialClosureConflict(closureSpec, result.events);
   if (conflict) return { error: `The schedule changed for ${conflict.label}. Prepare the graphic again.`, status: 409 as const };
-  return { ...week, days: withSocialClosures(week.days, closureSpec.closures) };
+  return { ...week, days: withSocialArtworkEntries(week.days, closureSpec) };
 }
 
 async function readAsDataUri(absolutePath: string, mime: string) {

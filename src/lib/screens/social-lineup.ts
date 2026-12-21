@@ -26,7 +26,7 @@ export function cleanSocialLineup(value: unknown, limit = EDIT_LIMIT): SocialLin
   const seen = new Set<string>();
   return value.slice(0, limit).flatMap((raw: unknown) => {
     if (!raw || typeof raw !== "object" || !("id" in raw) || typeof raw.id !== "string"
-      || !/^[A-Za-z0-9-]{1,48}$/.test(raw.id) || raw.id.startsWith("closed-") || seen.has(raw.id)) return [];
+      || !/^[A-Za-z0-9-]{1,48}$/.test(raw.id) || raw.id.startsWith("closed-") || raw.id.startsWith("art-") || seen.has(raw.id)) return [];
     seen.add(raw.id);
     const name = printable("name" in raw ? raw.name : undefined, SOCIAL_LINEUP_NAME_LIMIT, 80);
     const info = printable("info" in raw ? raw.info : undefined, SOCIAL_LINEUP_INFO_LIMIT, 68);

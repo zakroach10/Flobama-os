@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -8,10 +8,11 @@ import {
 } from "@/lib/screens/social-lineup";
 import type { WeekSlideDay } from "@/lib/screens/week";
 
-export function SocialLineupEditor({ days, onApply, disabled }: {
+export function SocialLineupEditor({ days, onApply, disabled, children }: {
   days: WeekSlideDay[];
   onApply: (value: SocialLineupEdit[]) => void;
   disabled?: boolean;
+  children?: ReactNode;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<Record<string, SocialLineupEdit>>({});
@@ -32,6 +33,7 @@ export function SocialLineupEditor({ days, onApply, disabled }: {
         <p id={id} className="text-sm text-muted-foreground">
           Edit how each show looks on this graphic. Leave a field blank to use Show Schedule. Nothing here changes the actual event.
         </p>
+        {children}
         {!days.length ? <p className="text-sm text-muted-foreground">No published shows this week.</p> : (
           <ol className="space-y-3">
             {days.flatMap((day) => day.events.map((event) => {

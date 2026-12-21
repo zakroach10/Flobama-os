@@ -17,7 +17,7 @@ export function issueSocialClosureToken(spec: SocialClosureSpec, key = secret())
 }
 
 export function readSocialClosureToken(token: unknown, key = secret()) {
-  if (!key || typeof token !== "string" || token.length > 2_000) return null;
+  if (!key || typeof token !== "string" || token.length > 3_100) return null;
   const parts = token.split(".");
   if (parts.length !== 2 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) return null;
   const [body, mac] = parts;
