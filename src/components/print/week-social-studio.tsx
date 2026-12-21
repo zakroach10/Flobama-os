@@ -65,8 +65,8 @@ export function WeekSocialStudio({
             Download PNG
           </a>
           {!demo ? (
-            <a className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")} href={composeHref}>
-              Prepare social post
+            <a className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")} href={`${composeHref}#edit-lineup`}>
+              Edit lineup / Prepare post
             </a>
           ) : null}
           {pages.length > 1 ? (

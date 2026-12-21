@@ -1,3 +1,4 @@
+import { serializeSocialPageLineup, type SocialLineupEdit } from "@/lib/screens/social-lineup";
 import { appendSocialAppearance, cleanSocialCopy, socialColors, socialTextSize, type SocialColors, type SocialCopy, type SocialTextSize } from "@/lib/screens/social-appearance";
 import { liveWeekDays, paginateWeekDays, weekFlyerFileName, type WeekSlideDay } from "@/lib/screens/week";
 
@@ -117,6 +118,8 @@ export type WeekSocialLinkOptions = {
   textSize?: SocialTextSize;
   colors?: SocialColors;
   copy?: SocialCopy;
+  lineupEdits?: readonly SocialLineupEdit[];
+  lineupWeek?: string;
 };
 
 function appendSocialTemplate(params: URLSearchParams, templateId?: string | null) {
@@ -138,6 +141,9 @@ export function weekSocialQuery(options: WeekSocialLinkOptions) {
   if (options.page && options.page > 1) params.set("page", String(options.page));
   if (options.demo) params.set("demo", "1");
   if (options.closureToken) params.set("closures", options.closureToken);
+  const lineup = serializeSocialPageLineup(options.lineupEdits);
+  if (lineup) params.set("lineup", lineup);
+  if (options.lineupWeek) params.set("lineupWeek", options.lineupWeek);
   return params.toString();
 }
 

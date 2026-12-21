@@ -6,7 +6,6 @@ import { listPublicWeekEvents } from "@/lib/public/queries";
 import {
   isWeekSocialFormatId,
   weekSocialHeadline,
-  weekSocialDesignPageCounts,
   weekSocialFormat,
   weekSocialTemplate,
 } from "@/lib/screens/social";
@@ -42,7 +41,6 @@ export default async function SocialComposePage({
   const week = listing && !listing.error ? buildWeekSlidePayload(listing.events, now) : { days: [], rangeLabel: "This week" };
   const weekStart = socialClosureWeekStart(now);
   const closureDates = listing && !listing.error ? socialClosureDates(weekStart, listing.events) : [];
-  const designPageCounts = weekSocialDesignPageCounts(week.days);
 
   return (
     <div className="space-y-4">
@@ -63,7 +61,7 @@ export default async function SocialComposePage({
         templateId={template.id}
         headlineId={headline.id}
         appearance={appearance}
-        designPageCounts={designPageCounts}
+        days={week.days}
         closureDates={closureDates}
         weekStart={weekStart}
       />

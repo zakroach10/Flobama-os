@@ -1,3 +1,4 @@
+import type { SocialLineupEdit } from "@/lib/screens/social-lineup";
 import type { SocialColors, SocialCopy, SocialTextSize } from "@/lib/screens/social-appearance";
 import { getPublicAppUrl } from "@/lib/env";
 import {
@@ -283,6 +284,8 @@ export function weekSocialMediaUrls(options: {
   textSize?: SocialTextSize;
   colors?: SocialColors;
   copy?: SocialCopy;
+  lineupEditsByPage?: readonly (readonly SocialLineupEdit[])[];
+  lineupWeek?: string;
   closureToken?: string;
   origin?: string;
 }): string[] {
@@ -291,7 +294,7 @@ export function weekSocialMediaUrls(options: {
   const origin = options.origin ?? getPublicAppUrl();
   const pages = Math.max(1, options.pageCount ?? 1);
   return Array.from({ length: pages }, (_, index) => {
-    const path = weekSocialExportPath({ formatId, templateId, headlineId: options.headlineId, textSize: options.textSize, colors: options.colors, copy: options.copy, page: index + 1, closureToken: options.closureToken });
+    const path = weekSocialExportPath({ formatId, templateId, headlineId: options.headlineId, textSize: options.textSize, colors: options.colors, copy: options.copy, page: index + 1, closureToken: options.closureToken, lineupEdits: options.lineupEditsByPage?.[index], lineupWeek: options.lineupWeek });
     return joinPublicUrl(origin, path);
   });
 }
@@ -304,6 +307,8 @@ export function weekSocialMediaItems(options: {
   textSize?: SocialTextSize;
   colors?: SocialColors;
   copy?: SocialCopy;
+  lineupEditsByPage?: readonly (readonly SocialLineupEdit[])[];
+  lineupWeek?: string;
   closureToken?: string;
   origin?: string;
   altText?: string;

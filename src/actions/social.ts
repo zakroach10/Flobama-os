@@ -10,8 +10,9 @@ import {
   weekSocialMediaItems,
   type CreateSocialPostInput,
 } from "@/lib/ghl/social";
+import { cleanSocialLineup, socialLineupForPage, type SocialLineupEdit } from "@/lib/screens/social-lineup";
 import { cleanSocialCopy, socialColors, socialTextSize } from "@/lib/screens/social-appearance";
-import { DEFAULT_WEEK_SOCIAL_FORMAT, isWeekSocialFormatId, weekSocialHeadline, weekSocialDesignPageCounts, weekSocialTemplate, type WeekSocialFormatId } from "@/lib/screens/social";
+import { DEFAULT_WEEK_SOCIAL_FORMAT, isWeekSocialFormatId, weekSocialHeadline, weekSocialDesignPageCounts, weekSocialFormat, weekSocialPages, weekSocialTemplate, type WeekSocialFormatId } from "@/lib/screens/social";
 import type { ActionResult } from "@/actions/records";
 import { GhlError } from "@/lib/ghl/client";
 import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
@@ -55,10 +56,8 @@ async function loadClosurePages(spec: SocialClosureSpec) {
   const conflict = socialClosureConflict(spec, schedule.events);
   if (conflict) return { ok: false as const, message: `${conflict.label} still has a published show. Update that show before marking the date closed.` };
   const week = buildWeekSlidePayload(schedule.events, instant);
-  return {
-    ok: true as const,
-    designPageCounts: weekSocialDesignPageCounts(withSocialClosures(week.days, spec.closures)),
-  };
+  const days = withSocialClosures(week.days, spec.closures);
+  return { ok: true as const, designPageCounts: weekSocialDesignPageCounts(days), days };
 }
 
 export async function prepareWeekSocialClosuresAction(input: {
@@ -92,6 +91,8 @@ export async function createWeekSocialPostAction(input: {
   textSize?: string;
   colors?: unknown;
   copy?: unknown;
+  lineupEdits?: unknown;
+  lineupWeek?: string;
   pageCount?: number;
   closureToken?: string;
 }): Promise<ActionResult & { id?: string }> {
@@ -121,10 +122,29 @@ export async function createWeekSocialPostAction(input: {
 
   let pageCount = typeof input.pageCount === "number" && Number.isInteger(input.pageCount)
     ? Math.min(17, Math.max(1, input.pageCount)) : 1;
-  if (input.closureToken !== undefined) {
-    const spec = readSocialClosureToken(input.closureToken);
-    if (!spec) return { ok: false, message: "Apply the closed dates to the graphic again before sending." };
-    const prepared = await loadClosurePages(spec);
+  const lineupEdits = cleanSocialLineup(input.lineupEdits);
+  let lineupEditsByPage: SocialLineupEdit[][] | undefined;
+  let lineupWeek: string | undefined;
+  const closureSpec = input.closureToken === undefined ? null : readSocialClosureToken(input.closureToken);
+  if (input.closureToken !== undefined && !closureSpec) {
+    return { ok: false, message: "Apply the closed dates to the graphic again before sending." };
+  }
+  if (lineupEdits.length) {
+    lineupWeek = input.lineupWeek;
+    if (!lineupWeek || !socialClosureWeekInstant(lineupWeek) || lineupWeek !== socialClosureWeekStart() ||
+      (closureSpec && closureSpec.weekStart !== lineupWeek)) {
+      return { ok: false, message: "The lineup week changed. Refresh the composer before sending." };
+    }
+    const prepared = await loadClosurePages(closureSpec ?? { weekStart: lineupWeek, closures: [] });
+    if (!prepared.ok) return prepared;
+    const pages = weekSocialPages(prepared.days, weekSocialFormat(formatId), textSize);
+    lineupEditsByPage = pages.map((page) => socialLineupForPage(page, lineupEdits));
+    if (lineupEditsByPage.flat().length !== lineupEdits.length) {
+      return { ok: false, message: "An edited show is no longer on this schedule. Refresh the composer before sending." };
+    }
+    pageCount = pages.length;
+  } else if (closureSpec) {
+    const prepared = await loadClosurePages(closureSpec);
     if (!prepared.ok) return prepared;
     pageCount = prepared.designPageCounts[textSize === "large" ? "large" : "standard"][formatId];
   }
@@ -141,6 +161,8 @@ export async function createWeekSocialPostAction(input: {
       textSize,
       colors,
       copy,
+      lineupEditsByPage,
+      lineupWeek,
       pageCount,
       closureToken: input.closureToken,
       altText: summary,

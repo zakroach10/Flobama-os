@@ -52,6 +52,22 @@ describe("authorized closure graphic preparation", () => {
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
+  it("binds edited lineup text to the current published show and the verified week", async () => {
+    const edit = { id: "band-1", name: "The Acoustic Set", info: "Music at seven" };
+    mocks.list.mockResolvedValue({ events: [{
+      id: "band-1", name: "House Band", startsAt: "2026-12-23T01:00:00Z", time: "7 PM", artists: [],
+    }], error: null });
+    expect(await createWeekSocialPostAction({ ...draft, lineupEdits: [edit], lineupWeek: input.weekStart })).toMatchObject({ ok: true });
+    const media = mocks.post.mock.lastCall![0].media;
+    expect(media).toHaveLength(1);
+    const path = new URL(media[0].url);
+    expect(path.searchParams.get("lineupWeek")).toBe(input.weekStart);
+    expect(JSON.parse(path.searchParams.get("lineup")!)).toEqual([edit]);
+    expect(await createWeekSocialPostAction({ ...draft, lineupEdits: [{ ...edit, id: "no-longer-published" }], lineupWeek: input.weekStart }))
+      .toMatchObject({ ok: false });
+    expect(await createWeekSocialPostAction({ ...draft, lineupEdits: [edit], lineupWeek: "2026-12-13" })).toMatchObject({ ok: false });
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+  });
   it("only prepares the graphic; HighLevel is contacted only by explicit draft/send and the token is checked again", async () => {
     const prepared = await prepareWeekSocialClosuresAction(input);
     expect(prepared.ok).toBe(true);

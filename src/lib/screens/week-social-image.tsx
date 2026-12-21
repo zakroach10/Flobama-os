@@ -11,6 +11,7 @@ import {
 } from "@/lib/screens/social-poster";
 import { DEFAULT_WEEK_SOCIAL_HEADLINE, weekSocialHeadline, weekSocialTemplate, type WeekSocialFormat } from "@/lib/screens/social";
 import { socialReadableInk, socialTextSize, type SocialAppearance, type SocialColors } from "@/lib/screens/social-appearance";
+import type { SocialLineupEdit } from "@/lib/screens/social-lineup";
 import type { WeekSlideDay } from "@/lib/screens/week";
 
 function Text({
@@ -65,6 +66,29 @@ function stackColors(theme: SocialStackTheme, colors: SocialColors): SocialStack
     muted: canvasInk ?? theme.muted, rule: colors.accent ?? theme.rule, bar: colors.accent ? 16 : theme.bar };
 }
 
+function LineupTime({ row, size, color, ordinalScale = 0.55, chip }: {
+  row: SocialPosterRow;
+  size: number;
+  color: string;
+  ordinalScale?: number;
+  chip?: React.CSSProperties;
+}) {
+  if (row.hideDetails) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "row", alignItems: "flex-start", ...chip }}>
+      {row.customInfo ? (
+        <Text style={{ color, fontSize: fitCopy(row.customInfo, size, 865), fontWeight: 700, whiteSpace: "nowrap" }}>{row.customInfo}</Text>
+      ) : (
+        <>
+          <Text style={{ fontSize: size, color, fontWeight: chip ? 700 : 400, textTransform: "uppercase" }}>{row.lead}</Text>
+          <Text style={{ fontSize: Math.round(size * ordinalScale), color, marginTop: 2, textTransform: "uppercase" }}>{row.ordinal}</Text>
+          {row.time && <Text style={{ fontSize: size, fontWeight: 700, color, marginLeft: 8, textTransform: "uppercase" }}>{row.time}</Text>}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function WeekSocialOgGraphic({
   format,
   days,
@@ -77,6 +101,7 @@ export function WeekSocialOgGraphic({
   templateId,
   headlineId,
   appearance,
+  lineupEdits,
 }: {
   format: WeekSocialFormat;
   rangeLabel?: string;
@@ -89,9 +114,10 @@ export function WeekSocialOgGraphic({
   templateId?: string | null;
   headlineId?: string | null;
   appearance?: SocialAppearance;
+  lineupEdits?: readonly SocialLineupEdit[];
 }) {
   const template = weekSocialTemplate(templateId);
-  const rows = socialPosterRows(days);
+  const rows = socialPosterRows(days, lineupEdits);
   const headline = weekSocialHeadline(headlineId);
   const copy = appearance?.copy ?? {};
   const colors = appearance?.colors ?? {};
@@ -257,52 +283,14 @@ export function WeekSocialOgGraphic({
                     width: "100%",
                   }}
                 >
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "row",
-                      alignItems: "flex-start",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: dateSize,
-                        color: listInk ?? SOCIAL_POSTER.ink,
-                        textTransform: "uppercase",
-                      }}
-                    >
-                      {row.lead}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: Math.round(dateSize * 0.55),
-                        color: listInk ?? SOCIAL_POSTER.ink,
-                        marginTop: 2,
-                        textTransform: "uppercase",
-                      }}
-                    >
-                      {row.ordinal}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: dateSize,
-                        fontWeight: 700,
-                        color: listInk ?? SOCIAL_POSTER.ink,
-                        marginLeft: 8,
-                        textTransform: "uppercase",
-                      }}
-                    >
-                      {row.time}
-                    </Text>
-                  </div>
+                  <LineupTime row={row} size={dateSize} color={listInk ?? SOCIAL_POSTER.ink} />
                   <Text
                     style={{
                       marginTop: 2,
-                      fontSize: fitName(row, nameSize),
+                      fontSize: row.customName ? fitCopy(row.name, nameSize, 915, 11) : fitName(row, nameSize),
                       fontWeight: 700,
                       color: listInk ?? SOCIAL_POSTER.blue,
-                      textTransform: "uppercase",
+                      textTransform: row.customName ? "none" : "uppercase",
                       textAlign: "center",
                     }}
                   >
@@ -477,18 +465,14 @@ function OgStack({
                 alignItems: "center",
               }}
             >
-              <div style={{ display: "flex", flexDirection: "row", alignItems: "flex-start" }}>
-                <Text style={{ fontSize: dateSize, color: theme.date, textTransform: "uppercase" }}>{row.lead}</Text>
-                <Text style={{ fontSize: Math.round(dateSize * 0.55), color: theme.date, marginTop: 2, textTransform: "uppercase" }}>{row.ordinal}</Text>
-                <Text style={{ fontSize: dateSize, fontWeight: 700, color: theme.date, marginLeft: 8, textTransform: "uppercase" }}>{row.time}</Text>
-              </div>
+              <LineupTime row={row} size={dateSize} color={theme.date} />
               <Text
                 style={{
                   marginTop: 2,
-                  fontSize: fitName(row, nameSize),
+                  fontSize: row.customName ? fitCopy(row.name, nameSize, 915, 11) : fitName(row, nameSize),
                   fontWeight: 700,
                   color: theme.name,
-                  textTransform: "uppercase",
+                  textTransform: row.customName ? "none" : "uppercase",
                   textAlign: "center",
                 }}
               >
@@ -647,30 +631,16 @@ function OgTicket({
         >
           {rows.map((row) => (
             <div key={row.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "row",
-                  alignItems: "flex-start",
-                  justifyContent: "center",
-                  backgroundColor: theme.chip,
-                  paddingTop: chipPadding,
-                  paddingBottom: chipPadding,
-                  paddingLeft: 22,
-                  paddingRight: 22,
-                }}
-              >
-                <Text style={{ fontSize: dateSize, fontWeight: 700, color: theme.chipText, textTransform: "uppercase" }}>{row.lead}</Text>
-                <Text style={{ fontSize: Math.round(dateSize * 0.5), color: theme.chipText, marginTop: 2 }}>{row.ordinal}</Text>
-                <Text style={{ fontSize: dateSize, fontWeight: 700, color: theme.chipText, marginLeft: 8 }}>{row.time}</Text>
-              </div>
+              <LineupTime row={row} size={dateSize} color={theme.chipText} ordinalScale={0.5}
+                chip={{ justifyContent: "center", backgroundColor: theme.chip, paddingTop: chipPadding,
+                  paddingBottom: chipPadding, paddingLeft: 22, paddingRight: 22 }} />
               <Text
                 style={{
                   marginTop: 8,
-                  fontSize: fitName(row, nameSize),
+                  fontSize: row.customName ? fitCopy(row.name, nameSize, 915, 11) : fitName(row, nameSize),
                   fontWeight: 700,
                   color: theme.name,
-                  textTransform: "uppercase",
+                  textTransform: row.customName ? "none" : "uppercase",
                   textAlign: "center",
                 }}
               >

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUseSignMaker, layoutSign, SIGN_LIMIT, SIGN_MAX_SIZE, SIGN_MESSAGE, SIGN_MIN_SIZE, SIGN_PAGE } from "@/lib/sign-maker";
+import { canUseSignMaker, layoutSign, SIGN_LIMIT, SIGN_MAX_SIZE, SIGN_MESSAGE, SIGN_MIN_SIZE, SIGN_PAGE, signMessageBounds } from "@/lib/sign-maker";
 import { staffMobileShortcuts } from "@/lib/navigation/staff-mobile-nav";
 import { staffNavigationForPath, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
 import type { StaffContext } from "@/lib/auth/staff";
@@ -11,12 +11,30 @@ const staff = {
 } as Extract<StaffContext, { status: "ok" }>;
 
 describe("Sign Maker", () => {
-  it("keeps a simple announcement big without a manual size setting", () => {
+  it("keeps a simple announcement big with auto fit", () => {
     const sign = layoutSign("CLOSED", measure);
-    expect(sign).toMatchObject({ size: 162, lines: ["CLOSED"], fits: true });
+    expect(sign).toMatchObject({ size: 173, lines: ["CLOSED"], fits: true });
     expect(SIGN_PAGE).toEqual({ width: 612, height: 792 });
     expect(layoutSign("OPEN", measure).size).toBe(SIGN_MAX_SIZE);
     expect(layoutSign(" \n\t ", measure).lines).toEqual([]);
+  });
+  it("uses quarter-inch default side margins and honors wider print margins", () => {
+    expect(signMessageBounds()).toEqual({ x: 18, y: 126, width: 576, height: 642 });
+    expect(layoutSign("CLOSED", measure, { margin: "wide" })).toMatchObject({
+      bounds: { x: 36, width: 540 }, size: 162, lines: ["CLOSED"], fits: true,
+    });
+  });
+  it("uses the requested size when it fits, and shrinks larger requests safely", () => {
+    expect(layoutSign("CLOSED", measure, { maximumSize: 72 })).toMatchObject({ size: 72, lines: ["CLOSED"], fits: true });
+    expect(layoutSign("CLOSED", measure, { maximumSize: 240 })).toMatchObject({ size: 173, lines: ["CLOSED"], fits: true });
+    expect(layoutSign("CLOSED", measure, { maximumSize: -1 }).size).toBe(SIGN_MIN_SIZE);
+  });
+  it("adjusts line spacing independently of size until the page needs a smaller size", () => {
+    const text = "Closed today\nSee you tomorrow";
+    const tight = layoutSign(text, measure, { maximumSize: 65, spacing: "tight" });
+    const loose = layoutSign(text, measure, { maximumSize: 65, spacing: "loose" });
+    expect(tight.size).toBe(loose.size);
+    expect(loose.lineHeight).toBeGreaterThan(tight.lineHeight);
   });
   it("fits long signs inside the one-page margins without dropping words", () => {
     const message = "Please use the other entrance. ".repeat(16).slice(0, SIGN_LIMIT).trim();

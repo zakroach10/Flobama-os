@@ -80,7 +80,7 @@ export function SocialAppearanceControls({ initial, onChange }: {
           onBlur={() => onChange?.(value)}
           placeholder="Optional, e.g. Doors open at 5" className="h-11 w-full rounded-lg border border-input bg-background px-3" />
       </label>
-      <p className="text-xs text-muted-foreground sm:col-span-2">Larger text can add a page. Show names and times still come from Show Schedule.</p>
+      <p className="text-xs text-muted-foreground sm:col-span-2">Larger text can add a page. Show Schedule supplies the default lineup text.</p>
     </div>
   );
 }

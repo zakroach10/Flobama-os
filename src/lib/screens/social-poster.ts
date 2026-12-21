@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import type { SocialLineupEdit } from "@/lib/screens/social-lineup";
 import type { WeekSlideDay } from "@/lib/screens/week";
 import type { WeekSocialFormatId, WeekSocialTemplateId } from "@/lib/screens/social";
 
@@ -25,6 +26,9 @@ export type SocialPosterRow = {
   weekday: string;
   monthDay: string;
   closure?: true;
+  customName?: true;
+  customInfo?: string;
+  hideDetails?: true;
 };
 
 export type SocialStackTheme = {
@@ -116,13 +120,18 @@ export function socialPosterDateParts(dateKey: string, time: string) {
   };
 }
 
-export function socialPosterRows(days: WeekSlideDay[]): SocialPosterRow[] {
+export function socialPosterRows(days: WeekSlideDay[], lineupEdits: readonly SocialLineupEdit[] = []): SocialPosterRow[] {
+  const edits = new Map(lineupEdits.map((edit) => [edit.id, edit]));
   return days.flatMap((day) =>
     day.events.map((event) => {
       const dt = DateTime.fromISO(day.dateKey);
+      const edit = event.id.startsWith("closed-") ? undefined : edits.get(event.id);
       return {
         id: event.id,
-        name: event.name.toUpperCase(),
+        name: edit?.name ?? event.name.toUpperCase(),
+        customName: edit?.name ? true as const : undefined,
+        customInfo: edit?.info,
+        hideDetails: edit?.hideDetails,
         ...(event.id.startsWith("closed-") ? { closure: true as const } : {}),
         weekday: dt.toFormat("EEEE").toUpperCase(),
         monthDay: `${dt.toFormat("MMMM").toUpperCase()} ${dt.day}`,

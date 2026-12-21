@@ -16,10 +16,13 @@ import {
 } from "@/lib/ghl/social";
 import {
   WEEK_SOCIAL_FORMATS, WEEK_SOCIAL_HEADLINES, WEEK_SOCIAL_TEMPLATES,
-  weekSocialExportPath, weekSocialFormat, weekSocialFormatOptionLabel, weekSocialHeadline, weekSocialTemplate,
+  weekSocialExportPath, weekSocialFormat, weekSocialPages, weekSocialFormatOptionLabel, weekSocialHeadline, weekSocialTemplate,
   type WeekSocialFormatId, type WeekSocialHeadlineId, type WeekSocialTemplateId,
 } from "@/lib/screens/social";
-import { SOCIAL_CLOSURE_MAX_LABEL, type SocialClosure, type SocialClosureDate } from "@/lib/screens/social-closures";
+import { SOCIAL_CLOSURE_MAX_LABEL, withSocialClosures, type SocialClosure, type SocialClosureDate } from "@/lib/screens/social-closures";
+import { SocialLineupEditor } from "@/components/social/social-lineup-editor";
+import { socialLineupForPage, type SocialLineupEdit } from "@/lib/screens/social-lineup";
+import type { WeekSlideDay } from "@/lib/screens/week";
 import { SocialAppearanceControls } from "@/components/social/social-appearance-controls";
 import type { SocialAppearance } from "@/lib/screens/social-appearance";
 import { cn } from "@/lib/utils";
@@ -30,7 +33,7 @@ export function SocialComposeForm({
   templateId: initialTemplateId,
   headlineId: initialHeadlineId,
   appearance: initialAppearance,
-  designPageCounts,
+  days,
   canSend,
   weekStart,
   closureDates,
@@ -40,7 +43,7 @@ export function SocialComposeForm({
   templateId: WeekSocialTemplateId;
   headlineId: WeekSocialHeadlineId;
   appearance: SocialAppearance;
-  designPageCounts: Record<"standard" | "large", Record<WeekSocialFormatId, number>>;
+  days: WeekSlideDay[];
   canSend: boolean;
   weekStart: string;
   closureDates: SocialClosureDate[];
@@ -49,7 +52,7 @@ export function SocialComposeForm({
   const [pending, startTransition] = useTransition();
   const [preparing, startPrepare] = useTransition();
   const [closures, setClosures] = useState<SocialClosure[]>([]);
-  const [prepared, setPrepared] = useState<{ fingerprint: string; token: string; designPageCounts: Record<"standard" | "large", Record<WeekSocialFormatId, number>> } | null>(null);
+  const [prepared, setPrepared] = useState<{ fingerprint: string; token: string } | null>(null);
   const [closureFeedback, setClosureFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const defaults = useMemo(() => defaultSelectedAccountIds(accounts), [accounts]);
   const [selected, setSelected] = useState<string[]>(defaults);
@@ -58,6 +61,7 @@ export function SocialComposeForm({
   const [templateId, setTemplateId] = useState(initialTemplateId);
   const [headlineId, setHeadlineId] = useState(initialHeadlineId);
   const [appearance, setAppearance] = useState(initialAppearance);
+  const [lineupEdits, setLineupEdits] = useState<SocialLineupEdit[]>([]);
   const format = weekSocialFormat(formatId);
   const canSendFormat = canSend && formatId !== "story";
   const [status, setStatus] = useState<"draft" | "scheduled" | "published">("draft");
@@ -66,15 +70,16 @@ export function SocialComposeForm({
   const applied = prepared?.fingerprint === fingerprint ? prepared : null;
   const closureToken = applied?.token;
   const needsApply = closures.length > 0 && !applied;
-  const density = appearance.textSize === "large" ? "large" : "standard";
-  const pageCount = (applied?.designPageCounts ?? designPageCounts)[density][formatId];
+  const pages = useMemo(() => weekSocialPages(applied ? withSocialClosures(days, closures) : days, format, appearance.textSize),
+    [appearance.textSize, applied, closures, days, format]);
+  const pageCount = pages.length;
 
   const mediaPreviewUrls = useMemo(
-    () =>
-      Array.from({ length: pageCount }, (_, index) =>
-        weekSocialExportPath({ formatId, templateId, headlineId, ...appearance, page: index + 1, closureToken }),
-      ),
-    [appearance, closureToken, formatId, headlineId, pageCount, templateId],
+    () => pages.map((page, index) => weekSocialExportPath({
+      formatId, templateId, headlineId, ...appearance, page: index + 1, closureToken,
+      lineupEdits: socialLineupForPage(page, lineupEdits), lineupWeek: lineupEdits.length ? weekStart : undefined,
+    })),
+    [appearance, closureToken, formatId, headlineId, lineupEdits, pages, templateId, weekStart],
   );
 
   function toggleAccount(id: string) {
@@ -87,7 +92,7 @@ export function SocialComposeForm({
       try {
         const result = await prepareWeekSocialClosuresAction({ weekStart, closures, formatId });
         if (!result.ok) { setClosureFeedback({ ok: false, message: result.message }); return; }
-        setPrepared({ fingerprint, token: result.token, designPageCounts: result.designPageCounts });
+        setPrepared({ fingerprint, token: result.token });
         setClosureFeedback({ ok: true, message: "Closed dates added to this graphic." });
       } catch {
         setClosureFeedback({ ok: false, message: "Could not prepare the closure graphic. Try again." });
@@ -118,6 +123,8 @@ export function SocialComposeForm({
         templateId,
         headlineId,
         ...appearance,
+        lineupEdits,
+        lineupWeek: weekStart,
         pageCount,
         closureToken,
       });
@@ -181,6 +188,8 @@ export function SocialComposeForm({
             </p>
           ) : null}
         </fieldset>
+
+        <div id="edit-lineup"><SocialLineupEditor days={days} disabled={preparing || pending} onApply={setLineupEdits} /></div>
 
         <details className="rounded-xl border bg-card px-4 py-2">
           <summary className="min-h-10 cursor-pointer py-2 text-sm font-medium">

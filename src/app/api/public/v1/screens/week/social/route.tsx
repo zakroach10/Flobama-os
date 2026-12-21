@@ -1,3 +1,4 @@
+import { readSocialPageLineup, socialLineupForPage } from "@/lib/screens/social-lineup";
 import { readSocialAppearance } from "@/lib/screens/social-appearance";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -33,20 +34,29 @@ export async function GET(request: Request) {
   const appearance = readSocialAppearance(url.searchParams);
   const headline = weekSocialHeadline(url.searchParams.get("headline"));
   const pageNumber = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
+  const lineupEdits = readSocialPageLineup(url.searchParams.get("lineup"));
+  const lineupWeek = url.searchParams.get("lineupWeek");
   const demo = process.env.NODE_ENV !== "production" && url.searchParams.get("demo") === "1";
 
   const closureToken = url.searchParams.get("closures");
   const closureSpec = closureToken === null ? null : readSocialClosureToken(closureToken);
   if (closureToken !== null && (!closureSpec || demo)) return publicJson({ error: "Invalid graphic link." }, 400);
 
-  const week = demo ? DEMO_WEEK_SLIDE : await loadLiveWeek(closureSpec);
+  if (lineupWeek && (!socialClosureWeekInstant(lineupWeek) || (closureSpec && lineupWeek !== closureSpec.weekStart))) {
+    return publicJson({ error: "Invalid lineup week." }, 400);
+  }
+  if (lineupEdits.length && !demo && !lineupWeek) return publicJson({ error: "Select a lineup week first." }, 400);
+  const week = demo ? DEMO_WEEK_SLIDE : await loadLiveWeek(closureSpec, lineupWeek);
   if ("error" in week) return publicJson({ error: week.error }, week.status);
 
   const pages = weekSocialPages(week.days, format, appearance.textSize);
   const pageIndex = Math.min(pageNumber, pages.length) - 1;
   const days = pages[pageIndex] ?? [];
+  if (socialLineupForPage(days, lineupEdits).length !== lineupEdits.length) {
+    return publicJson({ error: "The lineup changed. Refresh and update the graphic before downloading." }, 409);
+  }
   const pageLabel = pages.length > 1 ? `${pageIndex + 1} / ${pages.length}` : null;
-  const filename = socialGraphicFileName(week.rangeLabel, format.id, pageIndex + 1, pages.length, template.id, headline.id, appearance.textSize, appearance.colors, appearance.copy);
+  const filename = socialGraphicFileName(week.rangeLabel, format.id, pageIndex + 1, pages.length, template.id, headline.id, appearance.textSize, appearance.colors, appearance.copy).replace(/\.png$/, lineupEdits.length ? "-edited-lineup.png" : ".png");
   // Keep path strings literal in each readFile call so Next file tracing does not
   // include the whole repo (Local Runner DMGs / clients) and fail the Vercel build.
   const [paperSrc, tearSrc, stickerSrc, logoSrc, regular, bold] = await Promise.all([
@@ -69,6 +79,7 @@ export async function GET(request: Request) {
           templateId={template.id}
           headlineId={headline.id}
           appearance={appearance}
+          lineupEdits={lineupEdits}
           paperSrc={paperSrc}
           tearSrc={tearSrc}
           stickerSrc={stickerSrc}
@@ -93,11 +104,12 @@ export async function GET(request: Request) {
   );
 }
 
-async function loadLiveWeek(closureSpec: SocialClosureSpec | null) {
+async function loadLiveWeek(closureSpec: SocialClosureSpec | null, lineupWeek: string | null) {
   const client = createAnonSupabaseClient();
   if (!client) return { error: "Public listings are not configured.", status: 503 as const };
   // Keep scheduled media anchored to the week selected in the composer.
-  const instant = closureSpec ? socialClosureWeekInstant(closureSpec.weekStart) : new Date();
+  const selectedWeek = closureSpec?.weekStart ?? lineupWeek;
+  const instant = selectedWeek ? socialClosureWeekInstant(selectedWeek) : new Date();
   if (!instant) return { error: "Invalid graphic week.", status: 400 as const };
   const result = await listPublicWeekEvents(client, FLO_BAMA_VENUE_ID, instant);
   if (result.error) return { error: result.error, status: 500 as const };
