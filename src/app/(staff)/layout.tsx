@@ -17,6 +17,7 @@ import { authorizeLedWallActivate, canManageProgramming, canManageScreensControl
 import { STAFF_ROLE_LABELS } from "@/lib/constants";
 import { firstMenuHref, isAudienceOnlyShell, isWallOpsShell } from "@/lib/auth/menus";
 import { WALL_OPS_HOME_PATH, WALL_OPS_LOGIN_PATH } from "@/lib/auth/wall-ops";
+import { canUseSignMaker } from "@/lib/sign-maker";
 import { safeInternalPath } from "@/lib/auth/redirects";
 
 export const dynamic = "force-dynamic";
@@ -75,6 +76,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       roleLabel={STAFF_ROLE_LABELS[context.role]}
       userLabel={context.profile?.display_name || context.email || "Staff"}
       menus={context.menus}
+      showSignMaker={canUseSignMaker(context)}
       showSuggestions={canSubmitSuggestions(context)}
       showArtistCosts={canViewBandCosts(context)}
       allowVerticalTool={canManageScreensControls(context.role, context.email, {

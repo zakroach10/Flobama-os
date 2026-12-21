@@ -9,8 +9,8 @@ const SHORT: Partial<Record<StaffMenuId,string>> = {
 const EXTRAS: readonly StaffMenuId[] = ["artists","social"];
 const mobileMenus = [...PRIMARY,...EXTRAS];
 
-export function staffMobileShortcuts(enabled: readonly StaffMenuId[], current?: StaffNavigationId | null, showArtistCosts = false, allowVertical = false) {
-  const available = new Map(staffSidebarSections(enabled, showArtistCosts, allowVertical).flatMap(({items}) => items.map(item => [item.id,item] as const)));
+export function staffMobileShortcuts(enabled: readonly StaffMenuId[], current?: StaffNavigationId | null, showArtistCosts = false, allowVertical = false, showSignMaker = false) {
+  const available = new Map(staffSidebarSections(enabled, showArtistCosts, allowVertical, showSignMaker).flatMap(({items}) => items.map(item => [item.id,item] as const)));
   const ordered = mobileMenus.filter(id => available.has(id));
   // Keep destinations stable while moving between pages. The More button is
   // the selected section if a page isn't in the always-visible short list.

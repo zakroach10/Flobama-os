@@ -13,6 +13,7 @@ import {
   EllipsisIcon,
   MonitorPlayIcon,
   RadioIcon,
+  PrinterIcon,
   SettingsIcon,
   Share2Icon,
   SmartphoneIcon,
@@ -54,6 +55,7 @@ const MENU_ICONS = {
   customer: SmartphoneIcon,
   verticalScreens: MonitorPlayIcon,
   trivia: RadioIcon,
+  signMaker: PrinterIcon,
 } as const;
 
 function NavLinks({
@@ -63,17 +65,19 @@ function NavLinks({
   allowVertical = false,
   current,
   showArtistCosts = false,
+  showSignMaker = false,
 }: {
   onNavigate?: () => void;
   className?: string;
   menus: readonly StaffMenuId[];
   showArtistCosts?: boolean;
+  showSignMaker?: boolean;
   allowVertical?: boolean;
   current: ReturnType<typeof staffNavigationForPath>;
 }) {
   return (
     <nav className={cn("flex flex-col gap-4", className)} aria-label="FloBama workspace">
-      {staffSidebarSections(menus, showArtistCosts, allowVertical).map(({ title, items }) => (
+      {staffSidebarSections(menus, showArtistCosts, allowVertical, showSignMaker).map(({ title, items }) => (
         <div key={title} role="group" aria-label={title}>
           {title !== "Overview" && (
             <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-sidebar-foreground/75">{title}</p>
@@ -272,6 +276,7 @@ export function AppShell({
   notificationScope,
   allowVerticalTool = false,
   showArtistCosts = false,
+  showSignMaker = false,
   showSuggestions = false,
 }: {
   children: React.ReactNode;
@@ -283,6 +288,7 @@ export function AppShell({
   notificationScope?: string;
   allowVerticalTool?: boolean;
   showArtistCosts?: boolean;
+  showSignMaker?: boolean;
   showSuggestions?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -325,7 +331,7 @@ export function AppShell({
     (tab === "trivia" || (tab === "vertical" && allowVerticalTool));
   const navPath = showScreenTab ? `${pathname}?${new URLSearchParams({ tab })}` : pathname;
   const activeMenu = staffNavigationForPath(navPath, showArtistCosts);
-  const dock = staffMobileShortcuts(menus, activeMenu, showArtistCosts, allowVerticalTool);
+  const dock = staffMobileShortcuts(menus, activeMenu, showArtistCosts, allowVerticalTool, showSignMaker);
   const workspace = useRef<HTMLDivElement>(null);
   const previousPath = useRef(pathname);
   useEffect(() => {
@@ -377,7 +383,7 @@ export function AppShell({
       <aside className="flo-staff-desktop-rail hidden w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
         <Brand homeHref={homeHref} />
         <div className="min-h-0 flex-1 overflow-y-auto px-2">
-          <NavLinks menus={menus} allowVertical={allowVerticalTool} current={activeMenu} showArtistCosts={showArtistCosts} />
+          <NavLinks menus={menus} allowVertical={allowVerticalTool} current={activeMenu} showArtistCosts={showArtistCosts} showSignMaker={showSignMaker} />
         </div>
         {showSuggestions && <SuggestionsLink active={pathname === SUGGESTIONS_PATH} />}
         <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
@@ -438,7 +444,7 @@ export function AppShell({
                   <p className="truncate pr-12 text-xs text-sidebar-foreground/75">{roleLabel} · {venueName}</p>
                 </SheetHeader>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
-                  <NavLinks menus={menus} allowVertical={allowVerticalTool} current={activeMenu} showArtistCosts={showArtistCosts} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
+                  <NavLinks menus={menus} allowVertical={allowVerticalTool} current={activeMenu} showArtistCosts={showArtistCosts} showSignMaker={showSignMaker} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
                 </div>
                 {showSuggestions && <SuggestionsLink active={pathname === SUGGESTIONS_PATH} onNavigate={() => setOpen(false)} />}
                 <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
