@@ -26,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: "FloBama OS",
     manifest: "/staff.webmanifest",
-    icons: { apple: [{url:"/icons/flobama-screens-192.png",sizes:"192x192"}] },
+    icons: { apple: [{url:"/icons/flobama-os-180.png",sizes:"180x180",type:"image/png"}] },
   };
 }
 
