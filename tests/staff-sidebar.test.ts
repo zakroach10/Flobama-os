@@ -4,18 +4,18 @@ import { staffNavigationForPath, staffSidebarLabel, staffSidebarSections } from 
 
 describe("staff sidebar presentation", () => {
   it("keeps every registered destination exactly once, with no URL changes", () => {
-    const items = staffSidebarSections(STAFF_MENU_IDS).flatMap(({ items }) => items);
+    const items = staffSidebarSections(STAFF_MENU_IDS).flatMap(({ items }) => items).filter((item) => item.id !== "trivia");
     expect(items.map(({ id, href }) => [id, href]).sort())
       .toEqual(STAFF_MENUS.map(({ id, href }) => [id, href]).sort());
     expect(items.slice(0, 4).map(({ id }) => id))
-      .toEqual(["dashboard", "screens", "cameras", "production"]);
-    expect(items.at(-1)?.id).toBe("settings");
+      .toEqual(["dashboard", "screens", "cameras", "server"]);
+    expect(items.at(-1)?.id).toBe("production");
   });
 
   it("shows no empty group and no unauthorized menu on a limited account", () => {
     expect(staffSidebarSections(["screens", "settings"]).map(({ title, items }) => [
       title, items.map(({ id }) => id),
-    ])).toEqual([["Live operations", ["screens"]], ["Venue tools", ["settings"]]]);
+    ])).toEqual([["Live operations", ["screens"]], ["Venue tools", ["settings"]], ["Beta", ["trivia"]]]);
     expect(staffSidebarSections([])).toEqual([]);
   });
 

@@ -5,6 +5,7 @@ import {
   SOCIAL_TICKET_THEME,
   socialPosterColumns,
   socialPosterRows,
+  socialPosterNameSize,
   socialPosterScale,
   socialPosterStackTheme,
   type SocialPosterRow,
@@ -239,7 +240,7 @@ export function WeekSocialOgGraphic({
                   <Text
                     style={{
                       marginTop: 2,
-                      fontSize: scale.name,
+                      fontSize: socialPosterNameSize(row, scale.name),
                       fontWeight: 700,
                       color: SOCIAL_POSTER.blue,
                       textTransform: "uppercase",
@@ -411,7 +412,7 @@ function OgStack({
               <Text
                 style={{
                   marginTop: 2,
-                  fontSize: theme.nameSize,
+                  fontSize: socialPosterNameSize(row, theme.nameSize),
                   fontWeight: 700,
                   color: theme.name,
                   textTransform: "uppercase",
@@ -570,7 +571,7 @@ function OgTicket({
               <Text
                 style={{
                   marginTop: 8,
-                  fontSize: 58,
+                  fontSize: socialPosterNameSize(row, 58),
                   fontWeight: 700,
                   color: theme.name,
                   textTransform: "uppercase",

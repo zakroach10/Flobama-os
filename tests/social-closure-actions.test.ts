@@ -1,0 +1,64 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createWeekSocialPostAction, prepareWeekSocialClosuresAction } from "@/actions/social";
+import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
+import { readSocialClosureToken } from "@/lib/screens/social-closure-token";
+
+const mocks = vi.hoisted(() => ({ context: vi.fn(), list: vi.fn(), post: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/auth/staff", () => ({ getStaffContext: mocks.context }));
+vi.mock("@/lib/supabase/anon", () => ({ createAnonSupabaseClient: () => ({ fixture: true }) }));
+vi.mock("@/lib/public/queries", () => ({ listPublicWeekEvents: mocks.list }));
+vi.mock("@/lib/ghl/social", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/ghl/social")>(), createSocialPost: mocks.post,
+}));
+
+const input = {
+  weekStart: "2026-12-20",
+  closures: [{ dateKey: "2026-12-25", label: "Christmas Day" }],
+  formatId: "ig-portrait",
+};
+const editor = { status: "ok", role: "manager", venue: { id: FLO_BAMA_VENUE_ID }, menus: ["social"] };
+const draft = { accountIds: [], summary: "Happy holidays", status: "draft" as const, templateId: "night" };
+
+describe("authorized closure graphic preparation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-24T20:00:00Z"));
+    vi.stubEnv("SOCIAL_GRAPHIC_SIGNING_SECRET", "fixture-closure-signing-key");
+    mocks.context.mockResolvedValue(editor);
+    mocks.list.mockResolvedValue({ events: [], error: null });
+    mocks.post.mockResolvedValue({ id: "mock-draft" });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses viewers, staff without the Social menu, and other venues before the listing is queried", async () => {
+    for (const context of [
+      { ...editor, role: "viewer" }, { ...editor, menus: ["programming"] }, { ...editor, venue: { id: "other" } },
+    ]) {
+      mocks.context.mockResolvedValue(context);
+      expect((await prepareWeekSocialClosuresAction(input)).ok).toBe(false);
+    }
+    expect(mocks.list).not.toHaveBeenCalled();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("only prepares the graphic; HighLevel is contacted only by explicit draft/send and the token is checked again", async () => {
+    const prepared = await prepareWeekSocialClosuresAction(input);
+    expect(prepared.ok).toBe(true);
+    expect(mocks.post).not.toHaveBeenCalled();
+    if (!prepared.ok) throw new Error(prepared.message);
+    expect(readSocialClosureToken(prepared.token)?.closures).toEqual(input.closures);
+    expect((await createWeekSocialPostAction({ ...draft, closureToken: prepared.token + "invalid" })).ok).toBe(false);
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect((await createWeekSocialPostAction({ ...draft, closureToken: prepared.token })).ok).toBe(true);
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+    const payload = mocks.post.mock.lastCall![0];
+    expect(payload.status).toBe("draft");
+    expect(new URL(payload.media[0].url).searchParams.get("closures")).toBe(prepared.token);
+  });
+});

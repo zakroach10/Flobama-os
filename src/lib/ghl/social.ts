@@ -278,6 +278,7 @@ export function weekSocialMediaUrls(options: {
   formatId?: WeekSocialFormatId | string | null;
   templateId?: WeekSocialTemplateId | string | null;
   pageCount?: number;
+  closureToken?: string;
   origin?: string;
 }): string[] {
   const formatId = isWeekSocialFormatId(options.formatId) ? options.formatId : DEFAULT_WEEK_SOCIAL_FORMAT;
@@ -285,7 +286,7 @@ export function weekSocialMediaUrls(options: {
   const origin = options.origin ?? getPublicAppUrl();
   const pages = Math.max(1, options.pageCount ?? 1);
   return Array.from({ length: pages }, (_, index) => {
-    const path = weekSocialExportPath({ formatId, templateId, page: index + 1 });
+    const path = weekSocialExportPath({ formatId, templateId, page: index + 1, closureToken: options.closureToken });
     return joinPublicUrl(origin, path);
   });
 }
@@ -294,6 +295,7 @@ export function weekSocialMediaItems(options: {
   formatId?: WeekSocialFormatId | string | null;
   templateId?: WeekSocialTemplateId | string | null;
   pageCount?: number;
+  closureToken?: string;
   origin?: string;
   altText?: string;
 }): SocialMediaItem[] {
@@ -524,29 +526,29 @@ export type SocialDeskHome =
       configured: true;
       accounts: SocialAccount[];
       posts: SocialPost[];
-      error?: string;
+      accountsUnavailable?: boolean;
+      postsUnavailable?: boolean;
     };
 
 export async function loadSocialDeskHome(deps?: GhlDeps): Promise<SocialDeskHome> {
   const config = resolveGhlConfig(deps);
   if (!ghlConfigured(config)) return { configured: false };
 
+  let accounts: SocialAccount[];
   try {
-    const accounts = await listSocialAccounts({ ...deps, config });
-    const posts =
-      accounts.length === 0
-        ? []
-        : await listSocialPosts(
-            { accountIds: accounts.map((account) => account.id), type: "all", limit: 25 },
-            { ...deps, config },
-          );
+    accounts = await listSocialAccounts({ ...deps, config });
+  } catch {
+    return { configured: true, accounts: [], posts: [], accountsUnavailable: true };
+  }
+  if (accounts.length === 0) return { configured: true, accounts, posts: [] };
+
+  try {
+    const posts = await listSocialPosts(
+      { accountIds: accounts.map((account) => account.id), type: "all", limit: 25 },
+      { ...deps, config },
+    );
     return { configured: true, accounts, posts };
-  } catch (error) {
-    return {
-      configured: true,
-      accounts: [],
-      posts: [],
-      error: error instanceof Error ? error.message : "Could not load Social Planner data.",
-    };
+  } catch {
+    return { configured: true, accounts, posts: [], postsUnavailable: true };
   }
 }

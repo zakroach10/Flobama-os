@@ -11,7 +11,7 @@ export default async function SocialLayout({ children }: { children: React.React
       <header>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Social</h1>
         <p className="text-muted-foreground">
-          Make a weekly show graphic, then draft or schedule posts.
+          Create lineup graphics and manage FloBama posts through HighLevel.
         </p>
       </header>
       <SocialSubnav />

@@ -24,6 +24,7 @@ export type SocialPosterRow = {
   name: string;
   weekday: string;
   monthDay: string;
+  closure?: true;
 };
 
 export type SocialStackTheme = {
@@ -122,12 +123,18 @@ export function socialPosterRows(days: WeekSlideDay[]): SocialPosterRow[] {
       return {
         id: event.id,
         name: event.name.toUpperCase(),
+        ...(event.id.startsWith("closed-") ? { closure: true as const } : {}),
         weekday: dt.toFormat("EEEE").toUpperCase(),
         monthDay: `${dt.toFormat("MMMM").toUpperCase()} ${dt.day}`,
         ...socialPosterDateParts(day.dateKey, event.time),
       };
     }),
   );
+}
+
+export function socialPosterNameSize(row: SocialPosterRow, normal: number) {
+  // Keep a closure and its optional reason on one line even on a busy poster page.
+  return row.closure ? Math.min(normal, Math.floor(870 / Math.max(1, row.name.length))) : normal;
 }
 
 export function socialPosterStackTheme(id: WeekSocialTemplateId): SocialStackTheme | null {

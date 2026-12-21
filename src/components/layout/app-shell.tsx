@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   BanknoteIcon,
   CalendarDaysIcon,
@@ -22,6 +22,7 @@ import {
   VideoIcon,
 } from "lucide-react";
 import { signOutAction, signOutWallOpsAction } from "@/actions/records";
+import { StaffBetaNotice } from "@/components/layout/staff-beta-notice";
 import { StaffNotificationBell } from "@/components/layout/staff-notification-bell";
 import { FlobamaLogo } from "@/components/brand/flobama-logo";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ import { cn } from "@/lib/utils";
 import { isIosHomeScreen, iosHomeScreenIsPreInset } from "@/lib/navigation/ios-standalone";
 import { staffMobileShortcuts } from "@/lib/navigation/staff-mobile-nav";
 import { staffNavigationForPath, staffSidebarLabel, staffSidebarSections } from "@/lib/navigation/staff-sidebar";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 const MENU_ICONS = {
   dashboard: LayoutDashboardIcon,
@@ -49,25 +50,28 @@ const MENU_ICONS = {
   settings: SettingsIcon,
   server: StoreIcon,
   customer: SmartphoneIcon,
+  verticalScreens: MonitorPlayIcon,
+  trivia: RadioIcon,
 } as const;
 
 function NavLinks({
   onNavigate,
   className,
   menus,
-  screenTools = [],
+  allowVertical = false,
+  current,
   showArtistCosts = false,
 }: {
   onNavigate?: () => void;
   className?: string;
   menus: readonly StaffMenuId[];
   showArtistCosts?: boolean;
-  screenTools?: readonly { href: string; label: string }[];
+  allowVertical?: boolean;
+  current: ReturnType<typeof staffNavigationForPath>;
 }) {
-  const current = staffNavigationForPath(usePathname(), showArtistCosts);
   return (
     <nav className={cn("flex flex-col gap-4", className)} aria-label="FloBama workspace">
-      {staffSidebarSections(menus, showArtistCosts).map(({ title, items }) => (
+      {staffSidebarSections(menus, showArtistCosts, allowVertical).map(({ title, items }) => (
         <div key={title} role="group" aria-label={title}>
           {title !== "Overview" && (
             <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-sidebar-foreground/75">{title}</p>
@@ -103,18 +107,6 @@ function NavLinks({
           </ul>
         </div>
       ))}
-      {screenTools.length > 0 && <div role="group" aria-label="Screen tools">
-        <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-sidebar-foreground/75">Screen tools</p>
-        <ul className="space-y-0.5">
-          {screenTools.map(tool=><li key={tool.href}>
-            <Link href={tool.href} onClick={onNavigate}
-              className="flex min-h-11 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground lg:min-h-9">
-              <MonitorPlayIcon className="size-4 shrink-0" aria-hidden />
-              {tool.label}
-            </Link>
-          </li>)}
-        </ul>
-      </div>}
     </nav>
   );
 }
@@ -310,12 +302,13 @@ export function AppShell({
     };
   }, []);
   const pathname = usePathname();
-  const activeMenu = staffNavigationForPath(pathname, showArtistCosts);
-  const dock = staffMobileShortcuts(menus, activeMenu, showArtistCosts);
-  const screenTools = menus.includes("screens") ? [
-    ...(allowVerticalTool ? [{ href:"/screens?tab=vertical", label:"Vertical Screens" }] : []),
-    { href:"/screens?tab=trivia", label:"Trivia" },
-  ] : [];
+  const search = useSearchParams();
+  const tab = search?.get("tab");
+  const showScreenTab = pathname === "/screens" && menus.includes("screens") &&
+    (tab === "trivia" || (tab === "vertical" && allowVerticalTool));
+  const navPath = showScreenTab ? `${pathname}?${new URLSearchParams({ tab })}` : pathname;
+  const activeMenu = staffNavigationForPath(navPath, showArtistCosts);
+  const dock = staffMobileShortcuts(menus, activeMenu, showArtistCosts, allowVerticalTool);
   const workspace = useRef<HTMLDivElement>(null);
   const previousPath = useRef(pathname);
   useEffect(() => {
@@ -364,7 +357,7 @@ export function AppShell({
       <aside className="flo-staff-desktop-rail hidden w-56 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
         <Brand homeHref={homeHref} />
         <div className="min-h-0 flex-1 overflow-y-auto px-2">
-          <NavLinks menus={menus} screenTools={screenTools} showArtistCosts={showArtistCosts} />
+          <NavLinks menus={menus} allowVertical={allowVerticalTool} current={activeMenu} showArtistCosts={showArtistCosts} />
         </div>
         <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
       </aside>
@@ -378,17 +371,20 @@ export function AppShell({
               <FlobamaLogo className="h-6 w-auto max-w-[106px]" />
             </Link>
             <div className="ml-auto flex min-w-0 items-center gap-1">
-              {activeMenu !== "cameras" && <p className="min-w-0 truncate text-sm font-semibold text-muted-foreground">{mobileSection(pathname, showArtistCosts)}</p>}
+              {activeMenu !== "cameras" && <p className="min-w-0 truncate text-sm font-semibold text-muted-foreground">{mobileSection(navPath, showArtistCosts)}</p>}
               {notificationScope && !iosHomeScreen && <StaffNotificationBell key={notificationScope} scope={notificationScope} pauseBackground={activeMenu==="cameras"} />}
             </div>
           </div>
         </header>
         <header className="flo-staff-desktop-bar hidden shrink-0 items-center justify-between gap-4 px-5 lg:flex">
-          <span className="truncate text-sm font-semibold text-foreground">{mobileSection(pathname, showArtistCosts)}</span>
+          <span className="truncate text-sm font-semibold text-foreground">{mobileSection(navPath, showArtistCosts)}</span>
           <span className="truncate text-xs text-muted-foreground">{venueName}</span>
         </header>
         <div ref={workspace} id="staff-workspace-content" tabIndex={-1}
           className="flo-staff-workspace flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-3 py-3 sm:px-5 lg:px-5">
+          <Suspense fallback={null}>
+            <StaffBetaNotice menus={menus} allowVertical={allowVerticalTool} />
+          </Suspense>
           {children}
         </div>
 
@@ -421,7 +417,7 @@ export function AppShell({
                   <p className="truncate pr-12 text-xs text-sidebar-foreground/75">{roleLabel} · {venueName}</p>
                 </SheetHeader>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
-                  <NavLinks menus={menus} screenTools={screenTools} showArtistCosts={showArtistCosts} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
+                  <NavLinks menus={menus} allowVertical={allowVerticalTool} current={activeMenu} showArtistCosts={showArtistCosts} onNavigate={() => setOpen(false)} className="grid grid-cols-1 gap-4 min-[28rem]:grid-cols-2" />
                 </div>
                 <AccountFooter venueName={venueName} roleLabel={roleLabel} userLabel={userLabel} />
               </SheetContent>

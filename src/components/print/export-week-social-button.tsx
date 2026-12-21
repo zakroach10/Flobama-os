@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { WEEK_SOCIAL_GRAPHIC_LABEL } from "@/lib/screens/social";
+import { DEFAULT_WEEK_SOCIAL_FORMAT, WEEK_SOCIAL_GRAPHIC_LABEL, weekSocialExportPath } from "@/lib/screens/social";
 
 export function ExportWeekSocialButton({
   variant = "outline",
@@ -14,6 +14,14 @@ export function ExportWeekSocialButton({
       render={<Link href="/print/week/social" target="_blank" rel="noreferrer" />}
     >
       {WEEK_SOCIAL_GRAPHIC_LABEL}
+    </Button>
+  );
+}
+
+export function DownloadWeekSocialButton() {
+  return (
+    <Button variant="outline" render={<a href={weekSocialExportPath({ formatId: DEFAULT_WEEK_SOCIAL_FORMAT })} download />}>
+      Download Social Graphic
     </Button>
   );
 }

@@ -6,6 +6,7 @@ import {
   SOCIAL_TICKET_THEME,
   socialPosterColumns,
   socialPosterRows,
+  socialPosterNameSize,
   socialPosterScale,
   socialPosterStackTheme,
   type SocialPosterRow,
@@ -157,7 +158,7 @@ function PaperSocialGraphic({
                     className="font-bold uppercase"
                     style={{
                       color: SOCIAL_POSTER.blue,
-                      fontSize: scale.name,
+                      fontSize: socialPosterNameSize(row, scale.name),
                       lineHeight: 1.15,
                       marginTop: 2,
                     }}
@@ -265,7 +266,7 @@ function StackSocialGraphic({
                 </sup>
                 <span className="font-bold"> {row.time}</span>
               </p>
-              <p className="font-bold uppercase" style={{ color: theme.name, fontSize: theme.nameSize, lineHeight: 1.02, marginTop: 4 }}>
+              <p className="font-bold uppercase" style={{ color: theme.name, fontSize: socialPosterNameSize(row, theme.nameSize), lineHeight: 1.02, marginTop: 4 }}>
                 {row.name}
               </p>
             </li>
@@ -345,7 +346,7 @@ function TicketSocialGraphic({
                 </sup>
                 <span> {row.time}</span>
               </p>
-              <p className="font-bold uppercase" style={{ color: theme.name, fontSize: 58, lineHeight: 1.02 }}>
+              <p className="font-bold uppercase" style={{ color: theme.name, fontSize: socialPosterNameSize(row, 58), lineHeight: 1.02 }}>
                 {row.name}
               </p>
             </li>

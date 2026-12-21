@@ -1,16 +1,16 @@
 import { type StaffMenuId } from "@/lib/auth/menus";
 import { staffSidebarSections, type StaffNavigationId } from "./staff-sidebar";
 
-const PRIMARY: readonly StaffMenuId[] = ["dashboard","screens","cameras","programming","booking","server","production","settings"];
+const PRIMARY: readonly StaffMenuId[] = ["dashboard","screens","cameras","programming","booking","server","settings"];
 const SHORT: Partial<Record<StaffMenuId,string>> = {
   dashboard:"Home",screens:"LED Wall",cameras:"Room Cam",programming:"Schedule",
-  booking:"Booking",server:"Server",production:"Production",settings:"Settings",customer:"Customer",
+  booking:"Booking",server:"Server",settings:"Settings",
 };
-const EXTRAS: readonly StaffMenuId[] = ["audience","artists","ticketing","social","customer"];
+const EXTRAS: readonly StaffMenuId[] = ["audience","artists","social"];
 const mobileMenus = [...PRIMARY,...EXTRAS];
 
-export function staffMobileShortcuts(enabled: readonly StaffMenuId[], current?: StaffNavigationId | null, showArtistCosts = false) {
-  const available = new Map(staffSidebarSections(enabled, showArtistCosts).flatMap(({items}) => items.map(item => [item.id,item] as const)));
+export function staffMobileShortcuts(enabled: readonly StaffMenuId[], current?: StaffNavigationId | null, showArtistCosts = false, allowVertical = false) {
+  const available = new Map(staffSidebarSections(enabled, showArtistCosts, allowVertical).flatMap(({items}) => items.map(item => [item.id,item] as const)));
   const ordered = mobileMenus.filter(id => available.has(id));
   // Keep destinations stable while moving between pages. The More button is
   // the selected section if a page isn't in the always-visible short list.

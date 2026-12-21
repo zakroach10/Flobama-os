@@ -1,105 +1,83 @@
 import Link from "next/link";
+import { CalendarDaysIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { EmptyState, ErrorState } from "@/components/states";
-import type { SocialAccount, SocialPost } from "@/lib/ghl/social";
-import { cn } from "@/lib/utils";
+import { ErrorState } from "@/components/states";
+import { SocialPostList } from "@/components/social/social-post-list";
+import type { SocialDeskHome as SocialDeskData } from "@/lib/ghl/social";
+import { socialAccountPlatform } from "@/lib/social/desk";
 
-function formatWhen(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
+const settingsHref = "/settings?section=integrations";
 
-export function SocialDeskHome({
-  configured,
-  accounts,
-  posts,
-  error,
-}: {
-  configured: boolean;
-  accounts: SocialAccount[];
-  posts: SocialPost[];
-  error?: string;
-}) {
-  if (!configured) {
-    return (
-      <EmptyState
-        title="Social accounts are not connected"
-        description="Ask your FloBama OS admin to connect your social accounts before scheduling posts."
-        actionHref="/settings"
-        actionLabel="Open settings"
-      />
-    );
-  }
+export function SocialDeskHome({ desk }: { desk: SocialDeskData }) {
+  const { accounts, posts, accountsUnavailable, postsUnavailable } = desk.configured
+    ? desk
+    : { accounts: [], posts: [], accountsUnavailable: false, postsUnavailable: false };
+  const readyCount = accounts.filter((account) => account.imageCapable && !account.isExpired).length;
+  const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
 
   return (
     <div className="space-y-6">
-      {error ? <ErrorState title="Could not load Social Planner" description={error} /> : null}
-
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold">Connected accounts</h2>
-            <p className="text-sm text-muted-foreground">
-              Your FloBama accounts appear here. When you start a post, accounts that accept photos are selected for you.
-            </p>
+      <section aria-labelledby="weekly-social-title" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5">
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-center gap-2">
+            <CalendarDaysIcon className="size-5 text-primary" aria-hidden="true" />
+            <h2 className="text-lg font-semibold" id="weekly-social-title">Share the weekly lineup</h2>
           </div>
-          <Link href="/social/compose" className={cn(buttonVariants({ variant: "default" }))}>
-            Compose week graphic
-          </Link>
+          <p className="text-sm text-muted-foreground">Make a show graphic, review the caption, and choose when it goes out.</p>
         </div>
-        {accounts.length === 0 ? (
-          <EmptyState
-            title="No FloBama social accounts"
-            description="Ask your FloBama OS admin to add the venue’s accounts, then refresh this page."
-          />
+        <Link href="/social/compose" className={buttonVariants()}>Compose graphic</Link>
+      </section>
+
+      <section aria-labelledby="social-posts-title" className="space-y-3">
+        <div>
+          <h2 id="social-posts-title" className="text-lg font-semibold">Posts</h2>
+          <p className="text-sm text-muted-foreground">Shows up to 25 posts from HighLevel.</p>
+        </div>
+        {!desk.configured ? (
+          <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
+            You can make and download graphics now. Connect HighLevel to see posts or schedule them here.
+          </p>
+        ) : accountsUnavailable || postsUnavailable ? (
+          <ErrorState title="Posts couldn’t load" description="Refresh to try again. If it still doesn’t work, ask an admin to check the HighLevel connection." />
+        ) : accounts.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">Connect a FloBama social account in HighLevel to see its posts here.</p>
+        ) : posts.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">No posts to show yet. Start with a weekly lineup graphic.</p>
         ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {accounts.map((account) => (
-              <li key={account.id} className="rounded-xl border bg-card p-3 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{account.name}</span>
-                  <Badge variant="secondary">{account.platform}</Badge>
-                  {account.isExpired ? <Badge variant="destructive">Expired</Badge> : null}
-                  {!account.imageCapable ? <Badge variant="outline">Not image default</Badge> : null}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <SocialPostList posts={posts.map(({ id, summary, status, scheduleDate, updatedAt, createdAt, accountIds }) => ({
+            id, summary, status, scheduleDate, updatedAt, createdAt,
+            targets: accountIds.map((accountId) => accountNames.get(accountId) ?? "Other account"),
+          }))} />
         )}
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Recent posts</h2>
-        {posts.length === 0 ? (
-          <EmptyState
-            title="No posts yet"
-            description="Make this week’s show graphic to draft your first post."
-            actionHref="/social/compose"
-            actionLabel="Compose week graphic"
-          />
-        ) : (
-          <ul className="divide-y rounded-xl border bg-card">
-            {posts.map((post) => (
-              <li key={post.id}>
-                <Link href={`/social/posts/${post.id}`} className="flex flex-col gap-1 px-4 py-3 hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{post.summary || "(No caption)"}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {post.accountIds.length} account{post.accountIds.length === 1 ? "" : "s"} · updated{" "}
-                      {formatWhen(post.updatedAt ?? post.createdAt)}
-                    </p>
-                  </div>
-                  <Badge variant="secondary" className="w-fit capitalize">
-                    {post.status}
-                  </Badge>
-                </Link>
+      <section aria-labelledby="social-accounts-title" className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="social-accounts-title" className="text-lg font-semibold">Social accounts</h2>
+            <p className="text-sm text-muted-foreground">
+              {!desk.configured ? "HighLevel is not connected."
+                : accountsUnavailable ? "Account status is unavailable."
+                : accounts.length ? `${readyCount} of ${accounts.length} ${accounts.length === 1 ? "account" : "accounts"} ready for photo posts.`
+                  : "No FloBama accounts are linked in HighLevel."}
+            </p>
+          </div>
+          <Link href={settingsHref} className={buttonVariants({ variant: "outline" })}>Connected apps</Link>
+        </div>
+        {accounts.length > 0 ? (
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {accounts.map((account) => (
+              <li key={account.id} className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 text-sm">
+                <p className="min-w-0 break-words font-medium">{account.name}</p>
+                <Badge variant="outline">{socialAccountPlatform(account.platform)}</Badge>
+                {account.isExpired ? <Badge variant="destructive">Reconnect needed</Badge>
+                  : account.imageCapable ? <Badge variant="secondary">Ready</Badge>
+                    : <Badge variant="outline">Not selected for photos</Badge>}
               </li>
             ))}
           </ul>
-        )}
+        ) : null}
       </section>
     </div>
   );

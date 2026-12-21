@@ -223,6 +223,34 @@ export type Database = {
           },
         ];
       };
+      event_expenses: {
+        Row: {
+          id: string;
+          event_id: string;
+          venue_id: string;
+          title: string;
+          amount_cents: number;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+          removed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          event_id: string;
+          venue_id: string;
+          title: string;
+          amount_cents: number;
+          updated_by?: string | null;
+        };
+        Update: {
+          title?: string;
+          amount_cents?: number;
+          updated_by?: string | null;
+          removed_at?: string | null;
+        };
+        Relationships: [];
+      };
       event_band_costs: {
         Row: {
           event_id: string;

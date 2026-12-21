@@ -71,6 +71,7 @@ export type WeekSocialLinkOptions = {
   page?: number;
   demo?: boolean;
   templateId?: string | null;
+  closureToken?: string | null;
 };
 
 function appendSocialTemplate(params: URLSearchParams, templateId?: string | null) {
@@ -83,6 +84,7 @@ export function weekSocialQuery(options: WeekSocialLinkOptions) {
   appendSocialTemplate(params, options.templateId);
   if (options.page && options.page > 1) params.set("page", String(options.page));
   if (options.demo) params.set("demo", "1");
+  if (options.closureToken) params.set("closures", options.closureToken);
   return params.toString();
 }
 

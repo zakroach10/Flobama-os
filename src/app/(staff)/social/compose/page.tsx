@@ -1,6 +1,6 @@
 import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
-import { getPublicAppUrl, isGhlConfigured } from "@/lib/env";
-import { listSocialAccounts, weekSocialMediaUrls, weekSocialPageCount } from "@/lib/ghl/social";
+import { isGhlConfigured } from "@/lib/env";
+import { listSocialAccounts, weekSocialPageCount } from "@/lib/ghl/social";
 import { listPublicWeekEvents } from "@/lib/public/queries";
 import {
   isWeekSocialFormatId,
@@ -10,8 +10,9 @@ import {
   type WeekSocialFormatId,
 } from "@/lib/screens/social";
 import { buildWeekSlidePayload } from "@/lib/screens/week";
+import { socialClosureDates, socialClosureWeekStart } from "@/lib/screens/social-closures";
 import { createAnonSupabaseClient } from "@/lib/supabase/anon";
-import { EmptyState, ErrorState } from "@/components/states";
+import { ErrorState } from "@/components/states";
 import { SocialComposeForm } from "@/components/social/social-compose-form";
 
 export const dynamic = "force-dynamic";
@@ -25,33 +26,22 @@ export default async function SocialComposePage({
   const format = weekSocialFormat(isWeekSocialFormatId(params.size) ? params.size : undefined);
   const template = weekSocialTemplate(params.template);
 
-  if (!isGhlConfigured()) {
-    return (
-      <EmptyState
-        title="GoHighLevel is not connected"
-        description="Set GHL_PRIVATE_TOKEN and GHL_LOCATION_ID before composing Social Planner posts."
-        actionHref="/settings"
-        actionLabel="Open settings"
-      />
-    );
-  }
-
-  let accountsError: string | undefined;
-  let accounts = [] as Awaited<ReturnType<typeof listSocialAccounts>>;
-  try {
-    accounts = await listSocialAccounts();
-  } catch (error) {
-    accountsError = error instanceof Error ? error.message : "Could not load social accounts.";
-  }
-
+  const connected = isGhlConfigured();
+  const now = new Date();
   const client = createAnonSupabaseClient();
-  const week = client
-    ? buildWeekSlidePayload((await listPublicWeekEvents(client, FLO_BAMA_VENUE_ID)).events)
-    : { days: [], rangeLabel: "This week" };
+  const [accountResult, listing] = await Promise.all([
+    connected
+      ? listSocialAccounts().then((accounts) => ({ accounts, available: true as const }))
+        .catch(() => ({ accounts: [], available: false as const }))
+      : Promise.resolve({ accounts: [], available: false as const }),
+    client ? listPublicWeekEvents(client, FLO_BAMA_VENUE_ID, now) : Promise.resolve(null),
+  ]);
+  const week = listing && !listing.error ? buildWeekSlidePayload(listing.events, now) : { days: [], rangeLabel: "This week" };
+  const weekStart = socialClosureWeekStart(now);
+  const closureDates = listing && !listing.error ? socialClosureDates(weekStart, listing.events) : [];
   const pageCountByFormat = Object.fromEntries(
     WEEK_SOCIAL_FORMATS.map((item) => [item.id, weekSocialPageCount(week.days, item.id)]),
   ) as Record<WeekSocialFormatId, number>;
-  const publicOrigin = getPublicAppUrl();
   const pageCount = pageCountByFormat[format.id];
 
   return (
@@ -59,19 +49,22 @@ export default async function SocialComposePage({
       <div>
         <h2 className="text-lg font-semibold">Compose week graphic</h2>
         <p className="text-sm text-muted-foreground">
-          Posts {week.rangeLabel} lineup PNG{pageCount > 1 ? `s (${pageCount} pages)` : ""} to selected GHL accounts.
-          Defaults to <strong>Post now</strong>; you can also schedule or save a draft.
+          {week.rangeLabel} lineup{pageCount > 1 ? ` · ${pageCount} pages` : ""}. Add closed dates, preview the graphic,
+          then download it{connected ? " or send it to HighLevel" : ""}.
         </p>
       </div>
-      {accountsError ? <ErrorState title="Could not load accounts" description={accountsError} /> : null}
+      {connected && !accountResult.available ? (
+        <ErrorState title="Could not load social accounts" description="You can still prepare and download the graphic." />
+      ) : null}
       <SocialComposeForm
-        accounts={accounts}
+        accounts={accountResult.accounts}
+        canSend={accountResult.available}
         formatId={format.id}
         templateId={template.id}
         pageCountByFormat={pageCountByFormat}
-        publicOrigin={publicOrigin}
+        closureDates={closureDates}
+        weekStart={weekStart}
       />
-      <p className="sr-only">{weekSocialMediaUrls({ formatId: format.id, templateId: template.id, pageCount, origin: publicOrigin }).join(" ")}</p>
     </div>
   );
 }

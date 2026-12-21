@@ -11,6 +11,8 @@ import {
   weekSocialPages,
   weekSocialTemplate,
 } from "@/lib/screens/social";
+import { readSocialClosureToken } from "@/lib/screens/social-closure-token";
+import { socialClosureConflict, socialClosureWeekInstant, withSocialClosures, type SocialClosureSpec } from "@/lib/screens/social-closures";
 import { WeekSocialOgGraphic } from "@/lib/screens/week-social-image";
 import { buildWeekSlidePayload } from "@/lib/screens/week";
 import { createAnonSupabaseClient } from "@/lib/supabase/anon";
@@ -29,7 +31,11 @@ export async function GET(request: Request) {
   const pageNumber = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
   const demo = process.env.NODE_ENV !== "production" && url.searchParams.get("demo") === "1";
 
-  const week = demo ? DEMO_WEEK_SLIDE : await loadLiveWeek();
+  const closureToken = url.searchParams.get("closures");
+  const closureSpec = closureToken === null ? null : readSocialClosureToken(closureToken);
+  if (closureToken !== null && (!closureSpec || demo)) return publicJson({ error: "Invalid graphic link." }, 400);
+
+  const week = demo ? DEMO_WEEK_SLIDE : await loadLiveWeek(closureSpec);
   if ("error" in week) return publicJson({ error: week.error }, week.status);
 
   const pages = weekSocialPages(week.days, format);
@@ -81,12 +87,19 @@ export async function GET(request: Request) {
   );
 }
 
-async function loadLiveWeek() {
+async function loadLiveWeek(closureSpec: SocialClosureSpec | null) {
   const client = createAnonSupabaseClient();
   if (!client) return { error: "Public listings are not configured.", status: 503 as const };
-  const { events, error } = await listPublicWeekEvents(client, FLO_BAMA_VENUE_ID);
-  if (error) return { error, status: 500 as const };
-  return buildWeekSlidePayload(events);
+  // Keep scheduled media anchored to the week selected in the composer.
+  const instant = closureSpec ? socialClosureWeekInstant(closureSpec.weekStart) : new Date();
+  if (!instant) return { error: "Invalid graphic week.", status: 400 as const };
+  const result = await listPublicWeekEvents(client, FLO_BAMA_VENUE_ID, instant);
+  if (result.error) return { error: result.error, status: 500 as const };
+  const week = buildWeekSlidePayload(result.events, instant);
+  if (!closureSpec) return week;
+  const conflict = socialClosureConflict(closureSpec, result.events);
+  if (conflict) return { error: `The schedule changed for ${conflict.label}. Prepare the graphic again.`, status: 409 as const };
+  return { ...week, days: withSocialClosures(week.days, closureSpec.closures) };
 }
 
 async function readAsDataUri(absolutePath: string, mime: string) {

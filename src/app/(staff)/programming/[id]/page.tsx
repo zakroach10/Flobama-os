@@ -6,6 +6,8 @@ import { formatVenueDateTime } from "@/lib/timezone";
 import { canManageProgramming } from "@/lib/auth/permissions";
 import { getBandCost } from "@/lib/queries/band-costs";
 import { EventBandCosts } from "@/components/events/event-band-costs";
+import { getEventExpenses } from "@/lib/queries/event-expenses";
+import { EventExpenses } from "@/components/events/event-expenses";
 import { EventActions } from "@/components/events/event-actions";
 import { EventPageHeader } from "@/components/events/event-page-header";
 import { ErrorState } from "@/components/states";
@@ -24,7 +26,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
   if (!event || event.venue_id !== context.venue.id) notFound();
 
   const names = artistNames(event);
-  const bandCost = await getBandCost(context, event.id);
+  const [bandCost, expenses] = await Promise.all([getBandCost(context, event.id), getEventExpenses(context, event.id)]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -40,6 +42,8 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
           />
         }
       />
+
+      {expenses && <a className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline" href="#event-costs">View costs</a>}
 
       {event.archived_at ? (
         <p className="rounded-lg border bg-muted px-4 py-3 text-sm">This event is archived.</p>
@@ -68,7 +72,15 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
         </p>
       </section>
 
-      {bandCost?.available && <EventBandCosts key={event.id} eventId={event.id} initial={bandCost.cost} />}
+      {expenses && (
+        <section id="event-costs" className="scroll-mt-24 space-y-3" aria-labelledby="event-costs-heading">
+          <h2 id="event-costs-heading" className="text-xl font-semibold">Costs <span className="ml-1 text-xs text-muted-foreground">Admin only</span></h2>
+          {bandCost?.available && <EventBandCosts key={`band-${event.id}`} eventId={event.id} initial={bandCost.cost} />}
+          {expenses.available
+            ? <EventExpenses key={event.id} eventId={event.id} initial={expenses.rows} />
+            : <p className="text-sm text-muted-foreground">Event expenses are unavailable right now. Refresh and try again.</p>}
+        </section>
+      )}
 
       <section className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4">
         <h2 className="text-lg font-semibold">Internal notes (staff-only)</h2>

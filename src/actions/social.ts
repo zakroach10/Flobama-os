@@ -8,11 +8,25 @@ import {
   deleteSocialPost,
   updateSocialPost,
   weekSocialMediaItems,
+  weekSocialPageCount,
   type CreateSocialPostInput,
 } from "@/lib/ghl/social";
 import { DEFAULT_WEEK_SOCIAL_FORMAT, isWeekSocialFormatId, weekSocialTemplate, type WeekSocialFormatId } from "@/lib/screens/social";
 import type { ActionResult } from "@/actions/records";
 import { GhlError } from "@/lib/ghl/client";
+import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
+import { listPublicWeekEvents } from "@/lib/public/queries";
+import { createAnonSupabaseClient } from "@/lib/supabase/anon";
+import { buildWeekSlidePayload } from "@/lib/screens/week";
+import { issueSocialClosureToken, readSocialClosureToken } from "@/lib/screens/social-closure-token";
+import {
+  parseSocialClosureSpec,
+  socialClosureConflict,
+  socialClosureWeekInstant,
+  socialClosureWeekStart,
+  withSocialClosures,
+  type SocialClosureSpec,
+} from "@/lib/screens/social-closures";
 
 async function staffForSocial() {
   const context = await getStaffContext();
@@ -21,12 +35,50 @@ async function staffForSocial() {
   }
   const allowed = authorizeProgramming(context.role);
   if (!allowed.allowed) return { ok: false as const, message: allowed.reason };
+  if (context.venue.id !== FLO_BAMA_VENUE_ID || !context.menus.includes("social")) {
+    return { ok: false as const, message: "You don’t have access to FloBama’s Social tools." };
+  }
   return { ok: true as const };
 }
 
 function ghlMessage(error: unknown, fallback: string) {
   if (error instanceof GhlError || error instanceof Error) return error.message;
   return fallback;
+}
+
+async function loadClosurePages(spec: SocialClosureSpec, formatId: WeekSocialFormatId) {
+  const instant = socialClosureWeekInstant(spec.weekStart);
+  const client = createAnonSupabaseClient();
+  if (!instant || !client) return { ok: false as const, message: "Could not load the show schedule." };
+  const schedule = await listPublicWeekEvents(client, FLO_BAMA_VENUE_ID, instant);
+  if (schedule.error) return { ok: false as const, message: "Could not load the show schedule. Try again." };
+  const conflict = socialClosureConflict(spec, schedule.events);
+  if (conflict) return { ok: false as const, message: `${conflict.label} still has a published show. Update that show before marking the date closed.` };
+  const week = buildWeekSlidePayload(schedule.events, instant);
+  return {
+    ok: true as const,
+    pageCount: weekSocialPageCount(withSocialClosures(week.days, spec.closures), formatId),
+  };
+}
+
+export async function prepareWeekSocialClosuresAction(input: {
+  weekStart: string;
+  closures: { dateKey: string; label: string }[];
+  formatId: string;
+}) {
+  const access = await staffForSocial();
+  if (!access.ok) return access;
+  const spec = parseSocialClosureSpec(input);
+  if (!spec) return { ok: false as const, message: "Select unique dates in this week and use short closure labels." };
+  if (spec.weekStart !== socialClosureWeekStart()) {
+    return { ok: false as const, message: "A new week has started. Refresh the composer to select its dates." };
+  }
+  const formatId = isWeekSocialFormatId(input.formatId) ? input.formatId : DEFAULT_WEEK_SOCIAL_FORMAT;
+  const prepared = await loadClosurePages(spec, formatId);
+  if (!prepared.ok) return prepared;
+  const token = issueSocialClosureToken(spec);
+  if (!token) return { ok: false as const, message: "Closure graphics aren’t available right now. Ask an administrator to check the Social settings." };
+  return { ok: true as const, token, pageCount: prepared.pageCount };
 }
 
 export async function createWeekSocialPostAction(input: {
@@ -37,6 +89,7 @@ export async function createWeekSocialPostAction(input: {
   formatId?: string;
   templateId?: string;
   pageCount?: number;
+  closureToken?: string;
 }): Promise<ActionResult & { id?: string }> {
   const access = await staffForSocial();
   if (!access.ok) return access;
@@ -57,6 +110,16 @@ export async function createWeekSocialPostAction(input: {
     return { ok: false, message: "Select at least one social account." };
   }
 
+  let pageCount = typeof input.pageCount === "number" && Number.isInteger(input.pageCount)
+    ? Math.min(17, Math.max(1, input.pageCount)) : 1;
+  if (input.closureToken !== undefined) {
+    const spec = readSocialClosureToken(input.closureToken);
+    if (!spec) return { ok: false, message: "Apply the closed dates to the graphic again before sending." };
+    const prepared = await loadClosurePages(spec, formatId);
+    if (!prepared.ok) return prepared;
+    pageCount = prepared.pageCount;
+  }
+
   const payload: CreateSocialPostInput = {
     accountIds,
     summary,
@@ -65,7 +128,8 @@ export async function createWeekSocialPostAction(input: {
     media: weekSocialMediaItems({
       formatId,
       templateId,
-      pageCount: Math.max(1, input.pageCount ?? 1),
+      pageCount,
+      closureToken: input.closureToken,
       altText: summary,
     }),
     type: "post",

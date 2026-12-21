@@ -18,7 +18,7 @@ import { EmptyState, ErrorState } from "@/components/states";
 import { ImportEventsCsvButton } from "@/components/events/import-events-csv";
 import { ProgrammingEventList } from "@/components/events/programming-list";
 import { ImportLegacyButton } from "@/components/events/import-legacy-button";
-import { ExportWeekSocialButton } from "@/components/print/export-week-social-button";
+import { DownloadWeekSocialButton, ExportWeekSocialButton } from "@/components/print/export-week-social-button";
 import { PrintWeekFlyerButton } from "@/components/print/print-week-flyer-button";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +57,7 @@ export default async function EventsPage({
           <p className="hidden text-muted-foreground sm:block">Find, add, and update shows at {context.venue.name}.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <DownloadWeekSocialButton />
           {canViewBandCosts(context) && <Button variant="outline" render={<Link href="/programming/history" />}>Artist costs</Button>}
           {canAdd && <Button render={<Link href={addHref} scroll={false} prefetch={false} />}>Add event</Button>}
         </div>
