@@ -14,6 +14,7 @@ import { listStaffLedPlaylistItems, listStaffLedPlaylists } from "@/lib/queries/
 import { listStaffMenuSpecials, listStaffPlaylistItems, listStaffPlaylists } from "@/lib/queries/playlists";
 import { getStaffTakeover, listStaffScreenAds } from "@/lib/queries/screens";
 import { getStaffTriviaSession, listTriviaPacks } from "@/lib/queries/trivia";
+import { LedEventSchedulePanel } from "@/components/screens/led-event-schedule-panel";
 import { LedPlaylistsPanel } from "@/components/screens/led-playlists-panel";
 import { LedPreloadPanel } from "@/components/screens/led-preload-panel";
 import { LedSchedulePanel } from "@/components/screens/led-schedule-panel";
@@ -305,6 +306,7 @@ export default async function ScreensPage({
             <WallObsVisibilityToggle />
           </details>
         )}
+        {canConfigure && (wallSection === "scenes" || wallSection === "schedule") && <LedEventSchedulePanel />}
         {(wallSection === "scenes" || wallSection === "setup") && (
         <LedWallPanel
           view={wallSection === "setup" ? "setup" : "scenes"}

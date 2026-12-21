@@ -156,7 +156,11 @@ const PORTRAIT_SCALE = {
 };
 
 export function socialPosterScale(id: WeekSocialFormatId) {
-  const scales = { "ig-portrait": PORTRAIT_SCALE } satisfies Record<WeekSocialFormatId, typeof PORTRAIT_SCALE>;
+  const scales = {
+    "ig-portrait": PORTRAIT_SCALE,
+    "ig-square": { ...PORTRAIT_SCALE, header: 345, logo: 355, title: 47 },
+    story: { ...PORTRAIT_SCALE, header: 470, logo: 445, title: 52 },
+  } satisfies Record<WeekSocialFormatId, typeof PORTRAIT_SCALE>;
   return scales[id];
 }
 

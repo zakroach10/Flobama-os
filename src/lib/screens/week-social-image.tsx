@@ -1,17 +1,15 @@
 import {
   SOCIAL_POSTER,
-  SOCIAL_TEMPLATE_HEADING,
   SOCIAL_TEMPLATE_LOGO,
   SOCIAL_TICKET_THEME,
   socialPosterColumns,
   socialPosterRows,
-  socialPosterNameSize,
   socialPosterScale,
   socialPosterStackTheme,
   type SocialPosterRow,
   type SocialStackTheme,
 } from "@/lib/screens/social-poster";
-import { weekSocialTemplate, type WeekSocialFormat } from "@/lib/screens/social";
+import { DEFAULT_WEEK_SOCIAL_HEADLINE, weekSocialHeadline, weekSocialTemplate, type WeekSocialFormat } from "@/lib/screens/social";
 import type { WeekSlideDay } from "@/lib/screens/week";
 
 function Text({
@@ -24,6 +22,26 @@ function Text({
   return <div style={{ display: "flex", ...style }}>{children}</div>;
 }
 
+// Keep key text comfortably away from a phone's Story overlays, and shrink
+// typography on the busier pages instead of clipping the last performance.
+function posterMetrics(format: WeekSocialFormat, template: string, rows: number) {
+  const storyInset = format.id === "story" ? 150 : 0;
+  const headerHeight = template === "paper" ? socialPosterScale(format.id).header
+    : format.id === "ig-square" ? 310 : format.id === "story" ? 430 : 360;
+  const available = format.height - storyInset * 2 - headerHeight - 66;
+  const initialGap = template === "paper" ? 18 : 14;
+  const gap = Math.min(initialGap, rows > 6 ? 12 : 18);
+  const rowHeight = Math.floor((available - Math.max(0, rows - 1) * gap) / Math.max(1, rows));
+  return { storyInset, headerHeight, gap, rowHeight };
+}
+
+function fitName(row: SocialPosterRow, target: number) {
+  // Roboto’s W/M glyphs take nearly a full em; most letters are narrower.
+  const ems = Array.from(row.name).reduce((width, character) => width +
+    ("MW@%#".includes(character) ? 0.96 : " .,:I1’".includes(character) ? 0.38 : 0.75), 0);
+  return Math.max(22, Math.min(target, Math.floor(915 / Math.max(ems, 1))));
+}
+
 export function WeekSocialOgGraphic({
   format,
   days,
@@ -34,6 +52,7 @@ export function WeekSocialOgGraphic({
   logoSrc = null,
   rangeLabel,
   templateId,
+  headlineId,
 }: {
   format: WeekSocialFormat;
   rangeLabel?: string;
@@ -44,19 +63,25 @@ export function WeekSocialOgGraphic({
   stickerSrc: string | null;
   logoSrc?: string | null;
   templateId?: string | null;
+  headlineId?: string | null;
 }) {
   const template = weekSocialTemplate(templateId);
   const rows = socialPosterRows(days);
+  const headline = weekSocialHeadline(headlineId);
+  const title = headline.label.toUpperCase();
+  const metrics = posterMetrics(format, template.id, rows.length);
   if (template.id === "ticket") {
-    return <OgTicket format={format} rows={rows} pageLabel={pageLabel} rangeLabel={rangeLabel} logoSrc={logoSrc} />;
+    return <OgTicket format={format} rows={rows} pageLabel={pageLabel} rangeLabel={rangeLabel} logoSrc={logoSrc} title={title} metrics={metrics} />;
   }
   const stack = socialPosterStackTheme(template.id);
   if (stack) {
-    return <OgStack format={format} rows={rows} pageLabel={pageLabel} rangeLabel={rangeLabel} theme={stack} logoSrc={logoSrc} />;
+    return <OgStack format={format} rows={rows} pageLabel={pageLabel} rangeLabel={rangeLabel} theme={stack} logoSrc={logoSrc} title={title} metrics={metrics} />;
   }
   const scale = socialPosterScale(format.id);
   const columns = socialPosterColumns(rows, scale.columns);
   const split = columns.length === 2;
+  const dateSize = Math.min(scale.date, Math.floor(metrics.rowHeight * 0.35));
+  const nameSize = Math.min(scale.name, Math.floor(metrics.rowHeight * 0.49));
 
   return (
     <div
@@ -77,10 +102,11 @@ export function WeekSocialOgGraphic({
           alignItems: "center",
           justifyContent: "center",
           width: "100%",
-          height: scale.header,
+          height: scale.header + metrics.storyInset,
+          flexShrink: 0,
           position: "relative",
           overflow: "hidden",
-          paddingTop: 18,
+          paddingTop: 18 + metrics.storyInset,
           paddingBottom: Math.round(scale.header * 0.18),
         }}
       >
@@ -90,13 +116,13 @@ export function WeekSocialOgGraphic({
             src={paperSrc}
             alt=""
             width={format.width}
-            height={scale.header}
+            height={scale.header + metrics.storyInset}
             style={{
               position: "absolute",
               top: 0,
               left: 0,
               width: format.width,
-              height: scale.header,
+              height: scale.header + metrics.storyInset,
               objectFit: "cover",
             }}
           />
@@ -126,7 +152,7 @@ export function WeekSocialOgGraphic({
             textTransform: "uppercase",
           }}
         >
-          {SOCIAL_POSTER.heading}
+          {headline.id === DEFAULT_WEEK_SOCIAL_HEADLINE ? SOCIAL_POSTER.heading : title}
         </Text>
         {tearSrc ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -157,6 +183,7 @@ export function WeekSocialOgGraphic({
             textTransform: "uppercase",
             textAlign: "center",
             padding: scale.padX,
+            paddingBottom: scale.padX + metrics.storyInset,
           }}
         >
           No public shows this week
@@ -172,8 +199,8 @@ export function WeekSocialOgGraphic({
             paddingLeft: scale.padX,
             paddingRight: scale.padX,
             paddingTop: scale.listTop,
-            paddingBottom: pageLabel ? 28 : 36,
-            gap: split ? 32 : scale.gap,
+            paddingBottom: 36 + metrics.storyInset,
+            gap: split ? 32 : metrics.gap,
           }}
         >
           {columns.map((column, index) => (
@@ -185,7 +212,7 @@ export function WeekSocialOgGraphic({
                 flex: 1,
                 justifyContent: "center",
                 alignItems: "center",
-                gap: scale.gap,
+                gap: metrics.gap,
               }}
             >
               {column.map((row) => (
@@ -208,7 +235,7 @@ export function WeekSocialOgGraphic({
                   >
                     <Text
                       style={{
-                        fontSize: scale.date,
+                        fontSize: dateSize,
                         color: SOCIAL_POSTER.ink,
                         textTransform: "uppercase",
                       }}
@@ -217,7 +244,7 @@ export function WeekSocialOgGraphic({
                     </Text>
                     <Text
                       style={{
-                        fontSize: scale.ordinal,
+                        fontSize: Math.round(dateSize * 0.55),
                         color: SOCIAL_POSTER.ink,
                         marginTop: 2,
                         textTransform: "uppercase",
@@ -227,7 +254,7 @@ export function WeekSocialOgGraphic({
                     </Text>
                     <Text
                       style={{
-                        fontSize: scale.date,
+                        fontSize: dateSize,
                         fontWeight: 700,
                         color: SOCIAL_POSTER.ink,
                         marginLeft: 8,
@@ -240,7 +267,7 @@ export function WeekSocialOgGraphic({
                   <Text
                     style={{
                       marginTop: 2,
-                      fontSize: socialPosterNameSize(row, scale.name),
+                      fontSize: fitName(row, nameSize),
                       fontWeight: 700,
                       color: SOCIAL_POSTER.blue,
                       textTransform: "uppercase",
@@ -261,7 +288,7 @@ export function WeekSocialOgGraphic({
           style={{
             position: "absolute",
             right: 24,
-            bottom: 16,
+            bottom: 16 + metrics.storyInset,
             fontSize: 16,
             fontWeight: 700,
             letterSpacing: 3,
@@ -283,6 +310,8 @@ function OgStack({
   rangeLabel,
   theme,
   logoSrc,
+  title,
+  metrics,
 }: {
   format: WeekSocialFormat;
   rows: SocialPosterRow[];
@@ -290,7 +319,11 @@ function OgStack({
   rangeLabel?: string;
   theme: SocialStackTheme;
   logoSrc: string | null;
+  title: string;
+  metrics: ReturnType<typeof posterMetrics>;
 }) {
+  const dateSize = Math.min(theme.dateSize, Math.floor(metrics.rowHeight * 0.36));
+  const nameSize = Math.min(theme.nameSize, Math.floor(metrics.rowHeight * 0.50));
   return (
     <div
       style={{
@@ -308,8 +341,10 @@ function OgStack({
           display: "flex",
           flexDirection: "column",
           width: "100%",
-          height: 360,
+          height: metrics.headerHeight + metrics.storyInset,
+          flexShrink: 0,
           backgroundColor: theme.header,
+          paddingTop: metrics.storyInset,
         }}
       >
         {theme.bar > 0 ? (
@@ -343,7 +378,7 @@ function OgStack({
               textTransform: "uppercase",
             }}
           >
-            {SOCIAL_TEMPLATE_HEADING}
+            {title}
           </Text>
           {rangeLabel ? (
             <Text
@@ -375,6 +410,7 @@ function OgStack({
             textAlign: "center",
             paddingLeft: 48,
             paddingRight: 48,
+            paddingBottom: metrics.storyInset,
           }}
         >
           No public shows this week
@@ -390,8 +426,8 @@ function OgStack({
             paddingLeft: 56,
             paddingRight: 56,
             paddingTop: 24,
-            paddingBottom: 36,
-            gap: 14,
+            paddingBottom: 36 + metrics.storyInset,
+            gap: metrics.gap,
           }}
         >
           {rows.map((row) => (
@@ -405,14 +441,14 @@ function OgStack({
               }}
             >
               <div style={{ display: "flex", flexDirection: "row", alignItems: "flex-start" }}>
-                <Text style={{ fontSize: theme.dateSize, color: theme.date, textTransform: "uppercase" }}>{row.lead}</Text>
-                <Text style={{ fontSize: Math.round(theme.dateSize * 0.55), color: theme.date, marginTop: 2, textTransform: "uppercase" }}>{row.ordinal}</Text>
-                <Text style={{ fontSize: theme.dateSize, fontWeight: 700, color: theme.date, marginLeft: 8, textTransform: "uppercase" }}>{row.time}</Text>
+                <Text style={{ fontSize: dateSize, color: theme.date, textTransform: "uppercase" }}>{row.lead}</Text>
+                <Text style={{ fontSize: Math.round(dateSize * 0.55), color: theme.date, marginTop: 2, textTransform: "uppercase" }}>{row.ordinal}</Text>
+                <Text style={{ fontSize: dateSize, fontWeight: 700, color: theme.date, marginLeft: 8, textTransform: "uppercase" }}>{row.time}</Text>
               </div>
               <Text
                 style={{
                   marginTop: 2,
-                  fontSize: socialPosterNameSize(row, theme.nameSize),
+                  fontSize: fitName(row, nameSize),
                   fontWeight: 700,
                   color: theme.name,
                   textTransform: "uppercase",
@@ -430,7 +466,7 @@ function OgStack({
           style={{
             position: "absolute",
             right: 24,
-            bottom: 16,
+            bottom: 16 + metrics.storyInset,
             fontSize: 16,
             fontWeight: 700,
             letterSpacing: 3,
@@ -451,14 +487,21 @@ function OgTicket({
   pageLabel,
   rangeLabel,
   logoSrc,
+  title,
+  metrics,
 }: {
   format: WeekSocialFormat;
   rows: SocialPosterRow[];
   pageLabel: string | null;
   rangeLabel?: string;
   logoSrc: string | null;
+  title: string;
+  metrics: ReturnType<typeof posterMetrics>;
 }) {
   const theme = SOCIAL_TICKET_THEME;
+  const dateSize = Math.min(28, Math.floor(metrics.rowHeight * 0.34));
+  const nameSize = Math.min(58, Math.floor(metrics.rowHeight * 0.48));
+  const chipPadding = Math.min(10, Math.floor(metrics.rowHeight * 0.06));
   return (
     <div
       style={{
@@ -478,8 +521,10 @@ function OgTicket({
           alignItems: "center",
           justifyContent: "center",
           width: "100%",
-          height: 360,
+          height: metrics.headerHeight + metrics.storyInset,
+          flexShrink: 0,
           backgroundColor: theme.header,
+          paddingTop: metrics.storyInset,
           paddingLeft: 48,
           paddingRight: 48,
         }}
@@ -500,7 +545,7 @@ function OgTicket({
             textTransform: "uppercase",
           }}
         >
-          {SOCIAL_TEMPLATE_HEADING}
+          {title}
         </Text>
         {rangeLabel ? (
           <Text
@@ -530,6 +575,7 @@ function OgTicket({
             textAlign: "center",
             paddingLeft: 48,
             paddingRight: 48,
+            paddingBottom: metrics.storyInset,
           }}
         >
           No public shows this week
@@ -545,8 +591,8 @@ function OgTicket({
             paddingLeft: 48,
             paddingRight: 48,
             paddingTop: 24,
-            paddingBottom: 36,
-            gap: 16,
+            paddingBottom: 36 + metrics.storyInset,
+            gap: metrics.gap,
           }}
         >
           {rows.map((row) => (
@@ -558,20 +604,20 @@ function OgTicket({
                   alignItems: "flex-start",
                   justifyContent: "center",
                   backgroundColor: theme.chip,
-                  paddingTop: 10,
-                  paddingBottom: 10,
+                  paddingTop: chipPadding,
+                  paddingBottom: chipPadding,
                   paddingLeft: 22,
                   paddingRight: 22,
                 }}
               >
-                <Text style={{ fontSize: 28, fontWeight: 700, color: theme.chipText, textTransform: "uppercase" }}>{row.lead}</Text>
-                <Text style={{ fontSize: 14, color: theme.chipText, marginTop: 2 }}>{row.ordinal}</Text>
-                <Text style={{ fontSize: 28, fontWeight: 700, color: theme.chipText, marginLeft: 8 }}>{row.time}</Text>
+                <Text style={{ fontSize: dateSize, fontWeight: 700, color: theme.chipText, textTransform: "uppercase" }}>{row.lead}</Text>
+                <Text style={{ fontSize: Math.round(dateSize * 0.5), color: theme.chipText, marginTop: 2 }}>{row.ordinal}</Text>
+                <Text style={{ fontSize: dateSize, fontWeight: 700, color: theme.chipText, marginLeft: 8 }}>{row.time}</Text>
               </div>
               <Text
                 style={{
                   marginTop: 8,
-                  fontSize: socialPosterNameSize(row, 58),
+                  fontSize: fitName(row, nameSize),
                   fontWeight: 700,
                   color: theme.name,
                   textTransform: "uppercase",
@@ -589,7 +635,7 @@ function OgTicket({
           style={{
             position: "absolute",
             right: 24,
-            bottom: 16,
+            bottom: 16 + metrics.storyInset,
             fontSize: 16,
             fontWeight: 700,
             letterSpacing: 3,

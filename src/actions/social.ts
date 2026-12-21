@@ -8,10 +8,9 @@ import {
   deleteSocialPost,
   updateSocialPost,
   weekSocialMediaItems,
-  weekSocialPageCount,
   type CreateSocialPostInput,
 } from "@/lib/ghl/social";
-import { DEFAULT_WEEK_SOCIAL_FORMAT, isWeekSocialFormatId, weekSocialTemplate, type WeekSocialFormatId } from "@/lib/screens/social";
+import { DEFAULT_WEEK_SOCIAL_FORMAT, isWeekSocialFormatId, weekSocialHeadline, weekSocialPageCounts, weekSocialTemplate, type WeekSocialFormatId } from "@/lib/screens/social";
 import type { ActionResult } from "@/actions/records";
 import { GhlError } from "@/lib/ghl/client";
 import { FLO_BAMA_VENUE_ID } from "@/lib/constants";
@@ -46,7 +45,7 @@ function ghlMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
-async function loadClosurePages(spec: SocialClosureSpec, formatId: WeekSocialFormatId) {
+async function loadClosurePages(spec: SocialClosureSpec) {
   const instant = socialClosureWeekInstant(spec.weekStart);
   const client = createAnonSupabaseClient();
   if (!instant || !client) return { ok: false as const, message: "Could not load the show schedule." };
@@ -57,7 +56,7 @@ async function loadClosurePages(spec: SocialClosureSpec, formatId: WeekSocialFor
   const week = buildWeekSlidePayload(schedule.events, instant);
   return {
     ok: true as const,
-    pageCount: weekSocialPageCount(withSocialClosures(week.days, spec.closures), formatId),
+    pageCountByFormat: weekSocialPageCounts(withSocialClosures(week.days, spec.closures)),
   };
 }
 
@@ -74,11 +73,11 @@ export async function prepareWeekSocialClosuresAction(input: {
     return { ok: false as const, message: "A new week has started. Refresh the composer to select its dates." };
   }
   const formatId = isWeekSocialFormatId(input.formatId) ? input.formatId : DEFAULT_WEEK_SOCIAL_FORMAT;
-  const prepared = await loadClosurePages(spec, formatId);
+  const prepared = await loadClosurePages(spec);
   if (!prepared.ok) return prepared;
   const token = issueSocialClosureToken(spec);
   if (!token) return { ok: false as const, message: "Closure graphics aren’t available right now. Ask an administrator to check the Social settings." };
-  return { ok: true as const, token, pageCount: prepared.pageCount };
+  return { ok: true as const, token, pageCount: prepared.pageCountByFormat[formatId], pageCountByFormat: prepared.pageCountByFormat };
 }
 
 export async function createWeekSocialPostAction(input: {
@@ -88,6 +87,7 @@ export async function createWeekSocialPostAction(input: {
   scheduleDate?: string | null;
   formatId?: string;
   templateId?: string;
+  headlineId?: string;
   pageCount?: number;
   closureToken?: string;
 }): Promise<ActionResult & { id?: string }> {
@@ -95,7 +95,9 @@ export async function createWeekSocialPostAction(input: {
   if (!access.ok) return access;
 
   const formatId: WeekSocialFormatId = isWeekSocialFormatId(input.formatId) ? input.formatId : DEFAULT_WEEK_SOCIAL_FORMAT;
+  if (formatId === "story") return { ok: false, message: "Download the Story image or pick Portrait or Square for a regular post." };
   const templateId = weekSocialTemplate(input.templateId).id;
+  const headlineId = weekSocialHeadline(input.headlineId).id;
   const summary = input.summary.trim() || "Live music this week at FloBama.";
   const accountIds = Array.isArray(input.accountIds) ? input.accountIds.filter(Boolean) : [];
   const status =
@@ -115,9 +117,9 @@ export async function createWeekSocialPostAction(input: {
   if (input.closureToken !== undefined) {
     const spec = readSocialClosureToken(input.closureToken);
     if (!spec) return { ok: false, message: "Apply the closed dates to the graphic again before sending." };
-    const prepared = await loadClosurePages(spec, formatId);
+    const prepared = await loadClosurePages(spec);
     if (!prepared.ok) return prepared;
-    pageCount = prepared.pageCount;
+    pageCount = prepared.pageCountByFormat[formatId];
   }
 
   const payload: CreateSocialPostInput = {
@@ -128,6 +130,7 @@ export async function createWeekSocialPostAction(input: {
     media: weekSocialMediaItems({
       formatId,
       templateId,
+      headlineId,
       pageCount,
       closureToken: input.closureToken,
       altText: summary,

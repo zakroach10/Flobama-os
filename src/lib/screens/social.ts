@@ -12,6 +12,8 @@ export const WEEK_SOCIAL_FORMATS = [
     layout: "stack",
     maxEvents: 8,
   },
+  { id: "ig-square", label: "Square", hint: "1:1 · 1080×1080", width: 1080, height: 1080, layout: "stack", maxEvents: 6 },
+  { id: "story", label: "Story", hint: "9:16 · 1080×1920", width: 1080, height: 1920, layout: "stack", maxEvents: 8 },
 ] as const;
 
 export type WeekSocialFormat = (typeof WEEK_SOCIAL_FORMATS)[number];
@@ -19,7 +21,7 @@ export type WeekSocialFormatId = WeekSocialFormat["id"];
 
 export const DEFAULT_WEEK_SOCIAL_FORMAT: WeekSocialFormatId = "ig-portrait";
 
-/** Visual treatments for the 1080×1350 social graphic. Paper stays the default. */
+/** Visual treatments for the weekly graphic. Paper stays the default. */
 export const WEEK_SOCIAL_TEMPLATES = [
   { id: "paper", label: "Paper poster", hint: "Torn orange header on cream" },
   { id: "night", label: "Night hall", hint: "Cream type on a dark field" },
@@ -31,6 +33,23 @@ export type WeekSocialTemplate = (typeof WEEK_SOCIAL_TEMPLATES)[number];
 export type WeekSocialTemplateId = WeekSocialTemplate["id"];
 
 export const DEFAULT_WEEK_SOCIAL_TEMPLATE: WeekSocialTemplateId = "paper";
+
+export const WEEK_SOCIAL_HEADLINES = [
+  { id: "live-music", label: "Live Music This Week" },
+  { id: "this-week", label: "This Week at FloBama" },
+  { id: "lineup", label: "Weekly Lineup" },
+] as const;
+export type WeekSocialHeadline = (typeof WEEK_SOCIAL_HEADLINES)[number];
+export type WeekSocialHeadlineId = WeekSocialHeadline["id"];
+export const DEFAULT_WEEK_SOCIAL_HEADLINE: WeekSocialHeadlineId = "live-music";
+
+export function weekSocialHeadline(id: string | null | undefined): WeekSocialHeadline {
+  return WEEK_SOCIAL_HEADLINES.find((headline) => headline.id === id) ?? WEEK_SOCIAL_HEADLINES[0];
+}
+
+export function weekSocialFormatOptionLabel(format: WeekSocialFormat) {
+  return `${format.id === DEFAULT_WEEK_SOCIAL_FORMAT ? "Portrait" : format.label} · ${format.hint}`;
+}
 
 export function isWeekSocialFormatId(value: string | null | undefined): value is WeekSocialFormatId {
   return WEEK_SOCIAL_FORMATS.some((format) => format.id === value);
@@ -52,18 +71,29 @@ export function weekSocialPages(days: WeekSlideDay[], format: Pick<WeekSocialFor
   return paginateWeekDays(liveWeekDays(days), format.maxEvents);
 }
 
+export function weekSocialPageCounts(days: WeekSlideDay[]): Record<WeekSocialFormatId, number> {
+  return {
+    "ig-portrait": weekSocialPages(days, weekSocialFormat("ig-portrait")).length,
+    "ig-square": weekSocialPages(days, weekSocialFormat("ig-square")).length,
+    story: weekSocialPages(days, weekSocialFormat("story")).length,
+  };
+}
+
 export function socialGraphicFileName(
   rangeLabel: string,
   formatId: WeekSocialFormatId,
   page = 1,
   pageCount = 1,
   templateId?: string | null,
+  headlineId?: string | null,
 ) {
   const base = weekFlyerFileName(rangeLabel);
   const template = weekSocialTemplate(templateId);
   const templatePart = template.id === DEFAULT_WEEK_SOCIAL_TEMPLATE ? "" : `-${template.id}`;
+  const headline = weekSocialHeadline(headlineId);
+  const headlinePart = headline.id === DEFAULT_WEEK_SOCIAL_HEADLINE ? "" : `-${headline.id}`;
   const pagePart = pageCount > 1 ? `-p${page}` : "";
-  return `${base}-${formatId}${templatePart}${pagePart}.png`;
+  return `${base}-${formatId}${templatePart}${headlinePart}${pagePart}.png`;
 }
 
 export type WeekSocialLinkOptions = {
@@ -72,6 +102,7 @@ export type WeekSocialLinkOptions = {
   demo?: boolean;
   templateId?: string | null;
   closureToken?: string | null;
+  headlineId?: string | null;
 };
 
 function appendSocialTemplate(params: URLSearchParams, templateId?: string | null) {
@@ -79,9 +110,16 @@ function appendSocialTemplate(params: URLSearchParams, templateId?: string | nul
   if (template.id !== DEFAULT_WEEK_SOCIAL_TEMPLATE) params.set("template", template.id);
 }
 
-export function weekSocialQuery(options: WeekSocialLinkOptions) {
+function socialDesignParams(options: WeekSocialLinkOptions) {
   const params = new URLSearchParams({ size: options.formatId });
   appendSocialTemplate(params, options.templateId);
+  const headline = weekSocialHeadline(options.headlineId);
+  if (headline.id !== DEFAULT_WEEK_SOCIAL_HEADLINE) params.set("headline", headline.id);
+  return params;
+}
+
+export function weekSocialQuery(options: WeekSocialLinkOptions) {
+  const params = socialDesignParams(options);
   if (options.page && options.page > 1) params.set("page", String(options.page));
   if (options.demo) params.set("demo", "1");
   if (options.closureToken) params.set("closures", options.closureToken);
@@ -97,8 +135,7 @@ export function weekSocialExportPath(options: WeekSocialLinkOptions) {
 }
 
 export function weekSocialComposePath(options: WeekSocialLinkOptions) {
-  const params = new URLSearchParams({ size: options.formatId });
-  appendSocialTemplate(params, options.templateId);
+  const params = socialDesignParams(options);
   if (options.page && options.page > 1) params.set("page", String(options.page));
   return `/social/compose?${params.toString()}`;
 }

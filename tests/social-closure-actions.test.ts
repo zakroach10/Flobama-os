@@ -47,18 +47,28 @@ describe("authorized closure graphic preparation", () => {
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
+  it("does not send a Story download as a regular HighLevel post", async () => {
+    expect(await createWeekSocialPostAction({ ...draft, formatId: "story" })).toMatchObject({ ok: false });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
   it("only prepares the graphic; HighLevel is contacted only by explicit draft/send and the token is checked again", async () => {
     const prepared = await prepareWeekSocialClosuresAction(input);
     expect(prepared.ok).toBe(true);
     expect(mocks.post).not.toHaveBeenCalled();
     if (!prepared.ok) throw new Error(prepared.message);
+    expect(prepared.pageCountByFormat).toMatchObject({ "ig-portrait": 1, "ig-square": 1, story: 1 });
     expect(readSocialClosureToken(prepared.token)?.closures).toEqual(input.closures);
     expect((await createWeekSocialPostAction({ ...draft, closureToken: prepared.token + "invalid" })).ok).toBe(false);
     expect(mocks.post).not.toHaveBeenCalled();
-    expect((await createWeekSocialPostAction({ ...draft, closureToken: prepared.token })).ok).toBe(true);
+    expect((await createWeekSocialPostAction({ ...draft, formatId: "ig-square", headlineId: "lineup", closureToken: prepared.token })).ok).toBe(true);
     expect(mocks.post).toHaveBeenCalledTimes(1);
     const payload = mocks.post.mock.lastCall![0];
     expect(payload.status).toBe("draft");
-    expect(new URL(payload.media[0].url).searchParams.get("closures")).toBe(prepared.token);
+    const url = new URL(payload.media[0].url);
+    expect(url.searchParams.get("closures")).toBe(prepared.token);
+    expect(url.searchParams.get("size")).toBe("ig-square");
+    expect(url.searchParams.get("template")).toBe("night");
+    expect(url.searchParams.get("headline")).toBe("lineup");
   });
 });

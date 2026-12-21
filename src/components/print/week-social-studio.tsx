@@ -1,12 +1,15 @@
 import { buttonVariants } from "@/components/ui/button";
-import { ScaledPreview } from "@/components/print/scaled-preview";
-import { WeekSocialGraphic } from "@/components/print/week-social-graphic";
 import {
   socialGraphicFileName,
+  WEEK_SOCIAL_FORMATS,
+  WEEK_SOCIAL_GRAPHIC_LABEL,
+  WEEK_SOCIAL_HEADLINES,
   WEEK_SOCIAL_TEMPLATES,
   weekSocialComposePath,
   weekSocialExportPath,
   weekSocialFormat,
+  weekSocialFormatOptionLabel,
+  weekSocialHeadline,
   weekSocialPages,
   weekSocialStudioPath,
   weekSocialTemplate,
@@ -20,6 +23,7 @@ export function WeekSocialStudio({
   days,
   formatId,
   templateId,
+  headlineId,
   page = 1,
   demo = false,
 }: {
@@ -27,6 +31,7 @@ export function WeekSocialStudio({
   days: WeekSlideDay[];
   formatId: WeekSocialFormatId;
   templateId?: string | null;
+  headlineId?: string | null;
   page?: number;
   demo?: boolean;
 }) {
@@ -34,20 +39,20 @@ export function WeekSocialStudio({
   const template = weekSocialTemplate(templateId);
   const pages = weekSocialPages(days, format);
   const currentPage = Math.min(Math.max(page, 1), Math.max(pages.length, 1));
-  const current = pages[currentPage - 1] ?? [];
+  const headline = weekSocialHeadline(headlineId);
   const pageLabel = pages.length > 1 ? `${currentPage} / ${pages.length}` : null;
-  const link = { formatId: format.id, templateId: template.id, demo };
-  const filename = socialGraphicFileName(rangeLabel, format.id, currentPage, pages.length, template.id);
+  const link = { formatId: format.id, templateId: template.id, headlineId: headline.id, demo };
+  const filename = socialGraphicFileName(rangeLabel, format.id, currentPage, pages.length, template.id, headline.id);
   const exportHref = weekSocialExportPath({ ...link, page: currentPage });
-  const composeHref = weekSocialComposePath({ formatId: format.id, templateId: template.id, page: currentPage });
+  const composeHref = weekSocialComposePath({ ...link, page: currentPage });
 
   return (
     <div className="mx-auto max-w-6xl space-y-3 px-4 py-3 sm:space-y-4 sm:py-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#111] sm:text-2xl">This week · {format.label}</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-[#111] sm:text-2xl">This week · {WEEK_SOCIAL_GRAPHIC_LABEL}</h1>
           <p className="mt-1 max-w-xl text-xs text-[#444] sm:text-sm">
-            {template.label} · {format.width}×{format.height}. Download or share this week’s lineup.
+            {rangeLabel} · {template.label} · {format.width}×{format.height}. Download or share this week’s lineup.
             Busy weeks use more than one page to keep the text readable.
           </p>
         </div>
@@ -91,32 +96,34 @@ export function WeekSocialStudio({
         </div>
       </div>
 
-      <nav aria-label="Social graphic templates" className="flex flex-wrap gap-2">
-        {WEEK_SOCIAL_TEMPLATES.map((item) => {
-          const selected = item.id === template.id;
-          return (
-            <a
-              key={item.id}
-              href={weekSocialStudioPath({ ...link, templateId: item.id })}
-              aria-current={selected ? "page" : undefined}
-              className={cn(buttonVariants({ variant: selected ? "default" : "outline", size: "sm" }), "h-11 sm:h-7")}
-            >
-              {item.label}
-            </a>
-          );
-        })}
-      </nav>
+      <form action="/print/week/social" method="get" className="grid items-end gap-3 rounded-xl border bg-white p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
+        {demo ? <input type="hidden" name="demo" value="1" /> : null}
+        <label className="grid gap-1.5 text-sm font-medium">
+          Size
+          <select name="size" defaultValue={format.id} className="h-11 w-full rounded-lg border bg-white px-3">
+            {WEEK_SOCIAL_FORMATS.map((item) => <option key={item.id} value={item.id}>{weekSocialFormatOptionLabel(item)}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium">
+          Style
+          <select name="template" defaultValue={template.id} className="h-11 w-full rounded-lg border bg-white px-3">
+            {WEEK_SOCIAL_TEMPLATES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium">
+          Headline
+          <select name="headline" defaultValue={headline.id} className="h-11 w-full rounded-lg border bg-white px-3">
+            {WEEK_SOCIAL_HEADLINES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+        <button type="submit" className={buttonVariants({ variant: "outline" })}>Update preview</button>
+      </form>
 
       <figure className="overflow-hidden rounded-xl border bg-[#e4e2dd] p-2 sm:p-3">
-        <ScaledPreview width={format.width} height={format.height} className="rounded-lg shadow-md">
-          <WeekSocialGraphic
-            format={format}
-            rangeLabel={rangeLabel}
-            days={current}
-            pageLabel={pageLabel}
-            templateId={template.id}
-          />
-        </ScaledPreview>
+        {/* eslint-disable-next-line @next/next/no-img-element -- Show the exact PNG the download button saves. */}
+        <img src={exportHref} alt={`Weekly lineup for ${rangeLabel}${pageLabel ? `, page ${pageLabel}` : ""}`}
+          width={format.width} height={format.height}
+          className="mx-auto h-auto w-full max-w-[36rem] rounded-lg shadow-md" />
         <figcaption className="mt-2 text-center text-xs text-[#5c534c]">
           On-screen preview · {template.label} · {format.width}×{format.height}
           {pageLabel ? ` · page ${pageLabel}` : ""}

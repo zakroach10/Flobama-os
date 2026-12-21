@@ -14,7 +14,11 @@ import {
   defaultSelectedAccountIds,
   type SocialAccount,
 } from "@/lib/ghl/social";
-import { weekSocialExportPath, weekSocialFormat, weekSocialTemplate, type WeekSocialFormatId, type WeekSocialTemplateId } from "@/lib/screens/social";
+import {
+  WEEK_SOCIAL_FORMATS, WEEK_SOCIAL_HEADLINES, WEEK_SOCIAL_TEMPLATES,
+  weekSocialExportPath, weekSocialFormat, weekSocialFormatOptionLabel, weekSocialHeadline, weekSocialTemplate,
+  type WeekSocialFormatId, type WeekSocialHeadlineId, type WeekSocialTemplateId,
+} from "@/lib/screens/social";
 import { SOCIAL_CLOSURE_MAX_LABEL, type SocialClosure, type SocialClosureDate } from "@/lib/screens/social-closures";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +26,7 @@ export function SocialComposeForm({
   accounts,
   formatId: initialFormatId,
   templateId: initialTemplateId,
+  headlineId: initialHeadlineId,
   pageCountByFormat,
   canSend,
   weekStart,
@@ -30,6 +35,7 @@ export function SocialComposeForm({
   accounts: SocialAccount[];
   formatId: WeekSocialFormatId;
   templateId: WeekSocialTemplateId;
+  headlineId: WeekSocialHeadlineId;
   pageCountByFormat: Record<WeekSocialFormatId, number>;
   canSend: boolean;
   weekStart: string;
@@ -39,28 +45,30 @@ export function SocialComposeForm({
   const [pending, startTransition] = useTransition();
   const [preparing, startPrepare] = useTransition();
   const [closures, setClosures] = useState<SocialClosure[]>([]);
-  const [prepared, setPrepared] = useState<{ fingerprint: string; token: string; pageCount: number } | null>(null);
+  const [prepared, setPrepared] = useState<{ fingerprint: string; token: string; pageCountByFormat: Record<WeekSocialFormatId, number> } | null>(null);
   const [closureFeedback, setClosureFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const defaults = useMemo(() => defaultSelectedAccountIds(accounts), [accounts]);
   const [selected, setSelected] = useState<string[]>(defaults);
   const [summary, setSummary] = useState(DEFAULT_WEEK_SOCIAL_CAPTION);
-  const format = weekSocialFormat(initialFormatId);
-  const template = weekSocialTemplate(initialTemplateId);
-  const formatId = format.id;
+  const [formatId, setFormatId] = useState(initialFormatId);
+  const [templateId, setTemplateId] = useState(initialTemplateId);
+  const [headlineId, setHeadlineId] = useState(initialHeadlineId);
+  const format = weekSocialFormat(formatId);
+  const canSendFormat = canSend && formatId !== "story";
   const [status, setStatus] = useState<"draft" | "scheduled" | "published">("draft");
   const [scheduleLocal, setScheduleLocal] = useState("");
   const fingerprint = JSON.stringify(closures);
   const applied = prepared?.fingerprint === fingerprint ? prepared : null;
   const closureToken = applied?.token;
   const needsApply = closures.length > 0 && !applied;
-  const pageCount = applied?.pageCount ?? Math.max(1, pageCountByFormat[formatId] ?? 1);
+  const pageCount = applied?.pageCountByFormat[formatId] ?? Math.max(1, pageCountByFormat[formatId] ?? 1);
 
   const mediaPreviewUrls = useMemo(
     () =>
       Array.from({ length: pageCount }, (_, index) =>
-        weekSocialExportPath({ formatId, templateId: template.id, page: index + 1, closureToken }),
+        weekSocialExportPath({ formatId, templateId, headlineId, page: index + 1, closureToken }),
       ),
-    [closureToken, formatId, pageCount, template.id],
+    [closureToken, formatId, headlineId, pageCount, templateId],
   );
 
   function toggleAccount(id: string) {
@@ -73,7 +81,7 @@ export function SocialComposeForm({
       try {
         const result = await prepareWeekSocialClosuresAction({ weekStart, closures, formatId });
         if (!result.ok) { setClosureFeedback({ ok: false, message: result.message }); return; }
-        setPrepared({ fingerprint, token: result.token, pageCount: result.pageCount });
+        setPrepared({ fingerprint, token: result.token, pageCountByFormat: result.pageCountByFormat });
         setClosureFeedback({ ok: true, message: "Closed dates added to this graphic." });
       } catch {
         setClosureFeedback({ ok: false, message: "Could not prepare the closure graphic. Try again." });
@@ -89,7 +97,7 @@ export function SocialComposeForm({
   }
 
   function submit() {
-    if (!canSend || needsApply || preparing) return;
+    if (!canSendFormat || needsApply || preparing) return;
     startTransition(async () => {
       const scheduleDate =
         status === "scheduled" && scheduleLocal
@@ -101,7 +109,8 @@ export function SocialComposeForm({
         status,
         scheduleDate,
         formatId,
-        templateId: template.id,
+        templateId,
+        headlineId,
         pageCount,
         closureToken,
       });
@@ -116,32 +125,54 @@ export function SocialComposeForm({
     });
   }
 
-  const previewHref = weekSocialExportPath({ formatId, templateId: template.id, page: 1, closureToken });
+  const previewHref = mediaPreviewUrls[0];
   const submitLabel =
     status === "published" ? "Post now in GHL" : status === "scheduled" ? "Schedule in GHL" : "Save draft in GHL";
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
       <div className="space-y-5">
-        {canSend ? (
+        {canSendFormat ? (
           <div className="space-y-2">
             <Label htmlFor="social-summary">Caption</Label>
             <Textarea id="social-summary" value={summary} onChange={(event) => setSummary(event.target.value)} rows={4} />
           </div>
         ) : null}
 
-        <div className="space-y-2">
-          <Label>Graphic</Label>
-          <p className="text-sm">
-            <span className="font-medium">{format.label}</span>
-            <span className="text-muted-foreground"> · {template.label} · {format.hint}</span>
-          </p>
+        <fieldset disabled={preparing || pending} className="space-y-3 rounded-xl border bg-card px-4 py-3">
+          <legend className="px-1 text-sm font-semibold">Graphic design</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-2 text-sm font-medium">
+              Size
+              <select value={formatId} onChange={(event) => setFormatId(weekSocialFormat(event.target.value).id)}
+                className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                {WEEK_SOCIAL_FORMATS.map((item) => <option key={item.id} value={item.id}>{weekSocialFormatOptionLabel(item)}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-2 text-sm font-medium">
+              Style
+              <select value={templateId} onChange={(event) => setTemplateId(weekSocialTemplate(event.target.value).id)}
+                className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                {WEEK_SOCIAL_TEMPLATES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-2 text-sm font-medium sm:col-span-2">
+              Headline
+              <select value={headlineId} onChange={(event) => setHeadlineId(weekSocialHeadline(event.target.value).id)}
+                className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                {WEEK_SOCIAL_HEADLINES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+          </div>
+          {formatId === "story" && canSend ? (
+            <p className="text-xs text-muted-foreground">Story size is for download. Pick Portrait or Square to send a regular post to HighLevel.</p>
+          ) : null}
           {pageCount > 1 ? (
             <p className="text-xs text-muted-foreground">
-              This graphic has {pageCount} pages.{canSend ? " All pages will be attached." : ""}
+              This graphic has {pageCount} pages.{canSendFormat ? " All pages will be attached." : ""}
             </p>
           ) : null}
-        </div>
+        </fieldset>
 
         <details className="rounded-xl border bg-card px-4 py-2">
           <summary className="min-h-10 cursor-pointer py-2 text-sm font-medium">
@@ -191,7 +222,7 @@ export function SocialComposeForm({
           </fieldset>
         </details>
 
-        {canSend ? <>
+        {canSendFormat ? <>
         <div className="space-y-2">
           <Label>Accounts</Label>
           {accounts.length === 0 ? (
@@ -256,7 +287,7 @@ export function SocialComposeForm({
 
         </> : null}
         <div className="flex flex-wrap gap-2">
-          {canSend ? (
+          {canSendFormat ? (
             <Button type="button" disabled={pending || preparing || needsApply} onClick={submit}>
               {submitLabel}
             </Button>
@@ -288,7 +319,7 @@ export function SocialComposeForm({
             ))}
           </ul>
         )}
-        {canSend ? <p className="text-xs text-muted-foreground">
+        {canSendFormat ? <p className="text-xs text-muted-foreground">
           Save a draft to review in HighLevel before it goes live.
         </p> : null}
       </aside>

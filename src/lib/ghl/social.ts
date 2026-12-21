@@ -278,6 +278,7 @@ export function weekSocialMediaUrls(options: {
   formatId?: WeekSocialFormatId | string | null;
   templateId?: WeekSocialTemplateId | string | null;
   pageCount?: number;
+  headlineId?: string | null;
   closureToken?: string;
   origin?: string;
 }): string[] {
@@ -286,7 +287,7 @@ export function weekSocialMediaUrls(options: {
   const origin = options.origin ?? getPublicAppUrl();
   const pages = Math.max(1, options.pageCount ?? 1);
   return Array.from({ length: pages }, (_, index) => {
-    const path = weekSocialExportPath({ formatId, templateId, page: index + 1, closureToken: options.closureToken });
+    const path = weekSocialExportPath({ formatId, templateId, headlineId: options.headlineId, page: index + 1, closureToken: options.closureToken });
     return joinPublicUrl(origin, path);
   });
 }
@@ -295,6 +296,7 @@ export function weekSocialMediaItems(options: {
   formatId?: WeekSocialFormatId | string | null;
   templateId?: WeekSocialTemplateId | string | null;
   pageCount?: number;
+  headlineId?: string | null;
   closureToken?: string;
   origin?: string;
   altText?: string;

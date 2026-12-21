@@ -301,13 +301,15 @@ describe("this week slide", () => {
   it("exports this week as Social Graphic", () => {
     expect(WEEK_SOCIAL_FORMATS.map((format) => [format.id, format.label, format.width, format.height])).toEqual([
       ["ig-portrait", "Social Graphic", 1080, 1350],
+      ["ig-square", "Square", 1080, 1080],
+      ["story", "Story", 1080, 1920],
     ]);
     expect(isWeekSocialFormatId("ig-portrait")).toBe(true);
-    expect(isWeekSocialFormatId("ig-square")).toBe(false);
-    expect(isWeekSocialFormatId("story")).toBe(false);
+    expect(isWeekSocialFormatId("ig-square")).toBe(true);
+    expect(isWeekSocialFormatId("story")).toBe(true);
     expect(isWeekSocialFormatId("landscape")).toBe(false);
     expect(weekSocialFormat("nope").id).toBe("ig-portrait");
-    expect(weekSocialFormat("ig-square").id).toBe("ig-portrait");
+    expect(weekSocialFormat("ig-square").id).toBe("ig-square");
     expect(socialGraphicFileName("Sep 6–12, 2026", "ig-portrait")).toBe(
       "Flobama-this-week-Sep-6-12-2026-ig-portrait.png",
     );
