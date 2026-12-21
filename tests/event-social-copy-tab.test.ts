@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   supabase: vi.fn(),
   eventById: vi.fn(),
   panel: vi.fn(),
+  expenses: vi.fn(),
 }));
 
 vi.mock("next/link", () => ({
@@ -24,6 +25,8 @@ vi.mock("@/lib/queries/events", async (importOriginal) => ({
   getEventById: mocks.eventById,
 }));
 vi.mock("@/lib/queries/band-costs", () => ({ getBandCost: async () => null }));
+vi.mock("@/lib/queries/event-expenses", () => ({ getEventExpenses: mocks.expenses }));
+vi.mock("@/actions/event-expenses", () => ({ saveEventExpense: vi.fn() }));
 vi.mock("@/components/events/event-actions", () => ({ EventActions: () => null }));
 vi.mock("@/components/events/event-band-costs", () => ({ EventBandCosts: () => null }));
 vi.mock("@/components/events/facebook-copy-panel", () => ({
@@ -67,6 +70,7 @@ beforeEach(() => {
     venue: { id: "venue", name: "FloBama", timezone: "America/Chicago" },
   });
   mocks.supabase.mockResolvedValue({});
+  mocks.expenses.mockResolvedValue(null);
   mocks.eventById.mockResolvedValue({ event, error: null });
 });
 
@@ -76,7 +80,26 @@ describe("event Social copy tab", () => {
     expect(html).toMatch(/href="\/programming\/show\/social-copy"[^>]*>Social copy<\/a>/);
     expect(html).toMatch(/href="\/programming\/show" aria-current="page"/);
     expect(html).toContain(event.internal_notes);
+    expect(html).not.toContain("Other event expenses");
     expect(mocks.panel).not.toHaveBeenCalled();
+  });
+
+  it("renders private expense lines and their subtotal on the authorized event overview only", async () => {
+    mocks.expenses.mockResolvedValue({
+      available: true,
+      rows: [
+        { id: "rental", title: "Stage rental", amount_cents: 10999, created_at: "", updated_at: "" },
+        { id: "sound", title: "Sound gear", amount_cents: 2750, created_at: "", updated_at: "" },
+      ],
+    });
+    const overview = renderToStaticMarkup(await EventDetailPage({ params }));
+    expect(overview).toContain("Other event expenses");
+    expect(overview).toContain("Stage rental");
+    expect(overview).toContain("$137.49");
+    expect(overview).toContain("Add expense");
+    const social = renderToStaticMarkup(await EventSocialCopyPage({ params }));
+    expect(social).not.toContain("Stage rental");
+    expect(social).not.toContain("$137.49");
   });
 
   it("marks Social copy current and passes only public data to the same panel", async () => {
